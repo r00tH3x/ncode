@@ -27,6 +27,11 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 - **Pratinjau di samping editor** — tombol *split* di app bar membuka preview
   HTML/Markdown/CSS/JS di samping (tablet/landscape) atau di bawah editor (HP).
   Preview ikut menyegarkan setiap file disimpan.
+- **Viewport preview responsif** — pilih **Penuh**, **Ponsel 360 px**, atau
+  **Tablet 768 px** dari menu viewport; halaman menyesuaikan tanpa reload.
+- **Console JavaScript** — panel console di bawah preview menampilkan
+  `console.log`, peringatan, dan error. Filter **Semua/Peringatan/Error**,
+  hitung error, bersihkan, dan salin teks log (SelectableText).
 - **Rapikan dokumen** — formatter lokal untuk HTML, CSS, SCSS, dan JSON.
   Indentasi dirapikan, isi `<pre>`/`<script>` tetap aman, dan hasilnya bisa
   di-undo.
@@ -73,6 +78,8 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 - **Live preview** lewat server HTTP lokal:
   - HTML dimuat apa adanya (CSS/JS/gambar relatif tetap jalan),
   - file JS dijalankan dengan panel **console output**,
+  - panel **console** menangkap log halaman dan bisa difilter per level,
+  - viewport bisa dipersempit ke 360 px / 768 px untuk cek layout HP/tablet,
   - CSS, JSON, dan teks punya halaman pratinjau sendiri,
   - **Markdown dirender** jadi HTML (heading, tabel, code block, kutipan),
   - **auto-reload** setiap file disimpan.
@@ -224,6 +231,8 @@ lib/
 │   ├── editor_theme.dart        # daftar tema syntax highlight
 │   ├── language_registry.dart   # ekstensi file -> mode highlight + spec
 │   ├── text_diff.dart           # diff baris (Myers) + pelipatan konteks
+│   ├── console_log.dart         # model + filter pesan console
+│   ├── preview_viewport.dart    # preset lebar preview (HP/tablet)
 │   └── file_utils.dart          # helper nama file, ukuran, indentasi
 ├── models/
 │   ├── editor_document.dart     # satu tab editor
@@ -248,7 +257,7 @@ lib/
 └── screens/
     ├── home_screen.dart         # beranda: pohon proyek + menu alat
     ├── editor_screen.dart       # tab, toolbar, panel proyek, autocomplete
-    ├── preview_screen.dart      # WebView live preview
+    ├── preview_screen.dart      # WebView live preview + console + viewport
     ├── project_search_screen.dart  # cari di seluruh proyek
     ├── template_picker_screen.dart # pilih template proyek
     ├── snippet_manager_screen.dart # kelola snippet
@@ -288,7 +297,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   `/__ncode/version`.
 - Setiap kali editor menyimpan file, versi dinaikkan → halaman auto-reload.
 - File JS dibungkus halaman yang menangkap `console.log`, error, dan promise
-  rejection.
+  rejection. WebView juga meneruskan pesan console ke panel console Flutter.
+- Preview bisa dibatasi selebar 360 px (ponsel) atau 768 px (tablet); kalau
+  layar lebih sempit, lebar dipangkas otomatis agar tidak terpotong.
 - File Markdown dirender dengan `package:markdown` (GitHub-flavored) di dalam
   tema gelap yang konsisten.
 - Server hanya melayani file di dalam folder workspace (path traversal

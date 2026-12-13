@@ -127,8 +127,8 @@ biaya server; langganan hanya untuk yang malas setting.
 - [x] Split view editor ↔ preview (samping di tablet, bawah di HP)
 - [x] Cari simbol dokumen (outline)
 - [x] Format dokumen sederhana (HTML/CSS/SCSS/JSON)
-- [ ] Panel console terpisah untuk JS (filter log/error)
-- [ ] Preview responsif (pilih lebar viewport)
+- [x] Panel console terpisah untuk JS (filter log/error)
+- [x] Preview responsif (pilih lebar viewport 360/768/penuh)
 - [x] Diff sederhana di riwayat file (Myers + pelipatan konteks)
 
 ### v2.0 — Git (butuh plugin native, 4–6 minggu)
@@ -224,8 +224,9 @@ memakainya.
 
 1. **v1.2 "Proyek" (rilis ini)** — template, impor/ekspor, snippet, riwayat,
    pencarian proyek, preview Markdown.
-2. **v1.3 "Preview & rapikan"** — split view, viewport responsif, formatter,
-   console filter, diff riwayat.
+2. **v1.3 "Preview & rapikan" (rilis ini)** — split view, viewport responsif,
+   formatter, console filter, diff riwayat. Sisa: formatter JS/TS dan
+   rapikan seluruh proyek.
 3. **v1.4 "Multi-workspace"** — pilih folder proyek + SAF native.
 4. **v2.0 "Git & plugin"** — baru setelah ada pengguna aktif.
 5. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
@@ -240,7 +241,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.3.0+5` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.3.0+6` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
