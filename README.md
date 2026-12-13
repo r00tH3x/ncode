@@ -20,6 +20,8 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   Di layar utama tampil penuh; di editor ada di panel samping (drawer di HP,
   panel permanen di tablet/landscape).
 - **Multi-tab** dengan indikator file belum tersimpan.
+- **Identitas Ncode** — ikon launcher adaptif (gradien biru→cyan), splash
+  screen gelap dengan logo, dan kartu *Tentang* berlogo.
 - **Ikon tipe file** — logo/ikon khas (Python, JavaScript, HTML, CSS, Dart,
   PHP, Java, Go, Rust, Swift, Markdown, JSON, SQL, gambar, ZIP, dsb.) tampil
   di tab editor, judul editor, preview, pohon proyek, dan quick open.
@@ -357,6 +359,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 ## Kredit & lisensi
 
+- Aset merek (ikon launcher, splash, logo) dibuat ulang secara deterministik
+  oleh `tool/branding/make_branding.py` (butuh Pillow); hasilnya disimpan di
+  `android_res/` dan `assets/branding/`, lalu dipasang CI ke scaffold Android.
 - Ikon merek bahasa/framework memakai **Font Awesome Free**
   (`font_awesome_flutter`) — ikon CC BY 4.0, font SIL OFL 1.1, kode MIT.
   Lisensi paket otomatis ikut di halaman lisensi aplikasi.

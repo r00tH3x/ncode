@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.3)
+## 1. Status sekarang (v1.3.1)
 
 Sudah jalan di source:
 
@@ -28,7 +28,8 @@ Sudah jalan di source:
 - **formatter lokal** HTML/CSS/SCSS/JSON/JS/TS (aman untuk string & `<pre>`,
   bisa di-undo; JSX ditolak supaya aman),
 - **outline dokumen** dengan lompat ke simbol,
-- tema editor dan preferensi.
+- tema editor dan preferensi,
+- **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo.
 
 Catatan **impor folder**: pemilih folder sistem memberi path, tetapi Android
 11+ bisa menolak akses langsung ke folder bersama. Karena itu tersedia
@@ -36,7 +37,7 @@ Catatan **impor folder**: pemilih folder sistem memberi path, tetapi Android
 izin "semua file" yang berisiko ditolak Play Store. Jalur SAF native bisa
 ditambahkan nanti lewat plugin khusus.
 
-Belum ada: ikon aplikasi kustom, signing key rilis, kebijakan privasi,
+Belum ada: signing key rilis, kebijakan privasi,
 in-app purchase, telemetri, CI signing, multi-workspace, Git.
 
 ---
@@ -111,7 +112,7 @@ biaya server; langganan hanya untuk yang malas setting.
 - [ ] Reorder tab (drag) + tutup tab lain
 - [ ] Recent files
 - [ ] Go to line
-- [ ] Ikon aplikasi kustom + splash
+- [x] Ikon aplikasi kustom + splash
 
 ### v1.2 — Proyek (inti selesai)
 - [x] Template proyek + "New from template"
@@ -243,7 +244,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.3.0+7` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.3.1+8` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

@@ -54,6 +54,11 @@ jobs:
           sed -i 's/compileSdkVersion 34/compileSdkVersion 35/' "$BUILD_GRADLE"
           grep -nE 'compileSdk' "$BUILD_GRADLE"
 
+      - name: Pasang ikon & splash Ncode
+        run: |
+          cp -R android_res/. android/app/src/main/res/
+          find android/app/src/main/res -name 'ic_launcher*' -o -name 'splash_logo*' | sort
+
       - name: Patch AndroidManifest
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
@@ -63,7 +68,11 @@ jobs:
           if ! grep -q 'usesCleartextTraffic' "$MANIFEST"; then
             sed -i 's|<application|<application\n        android:usesCleartextTraffic="true"|' "$MANIFEST"
           fi
+          if ! grep -q 'android:roundIcon' "$MANIFEST"; then
+            sed -i 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"|' "$MANIFEST"
+          fi
           sed -i 's/android:label="ncode"/android:label="Ncode"/' "$MANIFEST"
+          grep -nE 'android:(icon|roundIcon|label)' "$MANIFEST"
 
       - name: Ambil dependency
         run: flutter pub get

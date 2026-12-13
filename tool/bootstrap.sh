@@ -26,6 +26,9 @@ flutter create \
 rm -rf "$ROOT/android"
 cp -R "$TMP_DIR/scaffold/android" "$ROOT/android"
 
+echo "==> Memasang ikon & splash Ncode"
+cp -R "$ROOT/android_res/." "$ROOT/android/app/src/main/res/"
+
 MANIFEST="$ROOT/android/app/src/main/AndroidManifest.xml"
 
 if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
@@ -37,6 +40,12 @@ fi
 if ! grep -q 'usesCleartextTraffic' "$MANIFEST"; then
   echo "==> Mengizinkan HTTP ke 127.0.0.1"
   sed -i.bak 's|<application|<application\n        android:usesCleartextTraffic="true"|' "$MANIFEST"
+  rm -f "$MANIFEST.bak"
+fi
+
+if ! grep -q 'android:roundIcon' "$MANIFEST"; then
+  echo "==> Menambahkan roundIcon"
+  sed -i.bak 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"|' "$MANIFEST"
   rm -f "$MANIFEST.bak"
 fi
 
