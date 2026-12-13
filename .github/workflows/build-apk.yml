@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -64,7 +67,31 @@ jobs:
         run: flutter test || true
 
       - name: Build APK
-        run: flutter build apk --release --split-per-abi
+        run: |
+          set -o pipefail
+          yes | flutter doctor --android-licenses || true
+          flutter build apk --release --split-per-abi 2>&1 | tee build-apk.log
+
+      - name: Simpan log build saat gagal
+        if: failure()
+        run: |
+          flutter doctor -v > flutter-doctor.log 2>&1 || true
+          git config user.name "ncode-ci"
+          git config user.email "ci@nusacode.local"
+          git checkout -B ci-logs
+          git add -f build-apk.log flutter-doctor.log || true
+          git commit -m "ci: log build gagal ${GITHUB_RUN_ID}" || true
+          git push -f origin ci-logs || true
+
+      - name: Upload log build
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build-apk.log
+            flutter-doctor.log
+          if-no-files-found: ignore
 
       - name: Ganti nama APK
         run: |
