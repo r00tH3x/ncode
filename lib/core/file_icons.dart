@@ -45,8 +45,8 @@ FileTypeIcon folderTypeIcon({required bool expanded}) => FileTypeIcon(
     );
 
 const Map<String, FileTypeIcon> _specialFileIcons = <String, FileTypeIcon>{
-  'pubspec.yaml': FileTypeIcon(FontAwesomeIcons.dartLang, Color(0xFF40C4FF)),
-  'pubspec.lock': FileTypeIcon(FontAwesomeIcons.dartLang, Color(0xFF40C4FF)),
+  'pubspec.yaml': FileTypeIcon(FontAwesomeIcons.code, Color(0xFF40C4FF)),
+  'pubspec.lock': FileTypeIcon(FontAwesomeIcons.code, Color(0xFF40C4FF)),
   'package.json': FileTypeIcon(FontAwesomeIcons.nodeJs, Color(0xFF8CC84B)),
   'package-lock.json': FileTypeIcon(
     FontAwesomeIcons.nodeJs,
@@ -87,7 +87,7 @@ const Map<String, FileTypeIcon> _extensionIcons = <String, FileTypeIcon>{
   // Backend & bahasa
   'py': FileTypeIcon(FontAwesomeIcons.python, Color(0xFFFFD43B)),
   'pyw': FileTypeIcon(FontAwesomeIcons.python, Color(0xFFFFD43B)),
-  'dart': FileTypeIcon(FontAwesomeIcons.dartLang, Color(0xFF40C4FF)),
+  'dart': FileTypeIcon(FontAwesomeIcons.code, Color(0xFF40C4FF)),
   'java': FileTypeIcon(FontAwesomeIcons.java, Color(0xFFF89820)),
   'kt': FileTypeIcon(Icons.code, Color(0xFFA97BFF)),
   'kts': FileTypeIcon(Icons.code, Color(0xFFA97BFF)),
