@@ -46,6 +46,13 @@ jobs:
           cp -R "$TMP_DIR/scaffold/android" ./android
           rm -rf "$TMP_DIR"
 
+      - name: Patch compileSdk
+        run: |
+          BUILD_GRADLE=android/app/build.gradle
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' "$BUILD_GRADLE"
+          sed -i 's/compileSdkVersion 34/compileSdkVersion 35/' "$BUILD_GRADLE"
+          grep -nE 'compileSdk' "$BUILD_GRADLE"
+
       - name: Patch AndroidManifest
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
