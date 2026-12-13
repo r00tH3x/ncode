@@ -21,6 +21,8 @@ const Set<String> kFormattableLanguages = <String>{
   'css',
   'scss',
   'json',
+  'js',
+  'ts',
 };
 
 bool supportsFormatting(String languageId) =>
@@ -43,6 +45,9 @@ FormatResult formatDocument({
     case 'css':
     case 'scss':
       return _formatCss(text);
+    case 'js':
+    case 'ts':
+      return _formatJavaScript(text);
     default:
       return FormatResult.failure(
         'Formatter belum tersedia untuk bahasa ini.',
@@ -286,6 +291,622 @@ FormatResult _formatCss(String text) {
   }
 
   return (delta: delta, inComment: comment);
+}
+
+// ---------------------------------------------------------------------------
+// JavaScript / TypeScript
+// ---------------------------------------------------------------------------
+
+const Set<String> _jsRegexKeywords = <String>{
+  'return',
+  'typeof',
+  'instanceof',
+  'in',
+  'of',
+  'new',
+  'delete',
+  'void',
+  'throw',
+  'case',
+  'do',
+  'else',
+  'yield',
+  'await',
+};
+
+/// JSX/TSX punya aturan spasi sendiri; formatter ini sengaja menolak file
+/// seperti itu daripada merusak tampilan React.
+bool _looksLikeJsx(String text) => RegExp(r'</[\w>]|/>').hasMatch(text);
+
+FormatResult _formatJavaScript(String text) {
+  final normalized = _normalizeNewlines(text);
+  if (normalized.trim().isEmpty) {
+    return FormatResult.success('');
+  }
+  if (_looksLikeJsx(normalized)) {
+    return FormatResult.failure(
+      'Formatter JS/TS belum mendukung JSX/TSX. Kode dibiarkan apa adanya '
+      'supaya tidak rusak.',
+    );
+  }
+
+  final out = StringBuffer();
+  var indent = 0;
+  var parenDepth = 0;
+  var atLineStart = true;
+  var pendingSpace = false;
+  var lastChar = '';
+  var previous = '';
+
+  void writeToken(String value) {
+    if (value.isEmpty) {
+      return;
+    }
+    if (atLineStart) {
+      out.write('  ' * indent);
+      atLineStart = false;
+      pendingSpace = false;
+    } else if (pendingSpace) {
+      out.write(' ');
+    }
+    pendingSpace = false;
+    out.write(value);
+    lastChar = value[value.length - 1];
+    if (lastChar == '\n') {
+      atLineStart = true;
+    }
+  }
+
+  /// Menulis string/komentar/template apa adanya tanpa mengubah isinya.
+  void writeBlob(String value) {
+    if (value.isEmpty) {
+      return;
+    }
+    if (atLineStart) {
+      out.write('  ' * indent);
+      atLineStart = false;
+      pendingSpace = false;
+    } else if (pendingSpace) {
+      out.write(' ');
+    }
+    pendingSpace = false;
+    out.write(value);
+    lastChar = value[value.length - 1];
+    if (lastChar == '\n') {
+      atLineStart = true;
+    }
+  }
+
+  void requestSpace() {
+    if (!atLineStart) {
+      pendingSpace = true;
+    }
+  }
+
+  void breakLine() {
+    pendingSpace = false;
+    if (!atLineStart) {
+      out.write('\n');
+      atLineStart = true;
+    }
+  }
+
+  var i = 0;
+  while (i < normalized.length) {
+    final char = normalized[i];
+
+    if (char == '\n') {
+      breakLine();
+      i++;
+      continue;
+    }
+
+    if (char == ' ' || char == '\t' || char == '\r') {
+      i++;
+      requestSpace();
+      continue;
+    }
+
+    if (char == '/' && i + 1 < normalized.length) {
+      final next = normalized[i + 1];
+      if (next == '/') {
+        final end = normalized.indexOf('\n', i);
+        final stop = end < 0 ? normalized.length : end;
+        writeBlob(normalized.substring(i, stop));
+        i = stop;
+        continue;
+      }
+      if (next == '*') {
+        final close = normalized.indexOf('*/', i + 2);
+        final stop = close < 0 ? normalized.length : close + 2;
+        writeBlob(normalized.substring(i, stop));
+        i = stop;
+        continue;
+      }
+    }
+
+    if (char == '"' || char == "'") {
+      final end = _scanJsString(normalized, i);
+      writeBlob(normalized.substring(i, end));
+      i = end;
+      previous = 'value';
+      continue;
+    }
+
+    if (char == '`') {
+      final end = _scanJsTemplate(normalized, i);
+      writeBlob(normalized.substring(i, end));
+      i = end;
+      previous = 'value';
+      continue;
+    }
+
+    if (char == '/' && previous != 'value') {
+      final end = _scanJsRegex(normalized, i);
+      if (end > i) {
+        writeBlob(normalized.substring(i, end));
+        i = end;
+        previous = 'value';
+        continue;
+      }
+    }
+
+    if (_isJsWordStart(char)) {
+      var end = i + 1;
+      while (end < normalized.length && _isJsWordPart(normalized[end])) {
+        end++;
+      }
+      final word = normalized.substring(i, end);
+      writeToken(word);
+      previous = _jsRegexKeywords.contains(word) ? 'operator' : 'value';
+      i = end;
+      continue;
+    }
+
+    if (_isDigit(char)) {
+      var end = i + 1;
+      while (end < normalized.length && _isJsNumberPart(normalized[end])) {
+        end++;
+      }
+      writeToken(normalized.substring(i, end));
+      previous = 'value';
+      i = end;
+      continue;
+    }
+
+    switch (char) {
+      case '{':
+        var nextIndex = i + 1;
+        while (
+            nextIndex < normalized.length && _isSpace(normalized[nextIndex])) {
+          nextIndex++;
+        }
+        final empty =
+            nextIndex < normalized.length && normalized[nextIndex] == '}';
+        if (_needsSpaceBeforeBrace(lastChar)) {
+          requestSpace();
+        }
+        if (empty) {
+          writeToken('{}');
+          previous = 'value';
+          i = nextIndex + 1;
+          var after = i;
+          while (after < normalized.length && _isSpace(normalized[after])) {
+            after++;
+          }
+          final afterChar = after < normalized.length ? normalized[after] : '';
+          if (_isJsWordStart(afterChar)) {
+            var end = after + 1;
+            while (end < normalized.length && _isJsWordPart(normalized[end])) {
+              end++;
+            }
+            final word = normalized.substring(after, end);
+            if (word == 'else' ||
+                word == 'catch' ||
+                word == 'finally' ||
+                word == 'while') {
+              requestSpace();
+            } else {
+              breakLine();
+            }
+          } else if (afterChar == ';' ||
+              afterChar == ',' ||
+              afterChar == ')' ||
+              afterChar == ']' ||
+              afterChar == '.' ||
+              afterChar == '(' ||
+              afterChar == ':') {
+            // Tetap menempel: `{};`, `{},`, `{}()`.
+          } else {
+            requestSpace();
+          }
+          continue;
+        }
+        writeToken('{');
+        indent++;
+        breakLine();
+        previous = 'operator';
+        i++;
+        continue;
+
+      case '}':
+        breakLine();
+        if (indent > 0) {
+          indent--;
+        }
+        writeToken('}');
+        i++;
+        previous = 'value';
+        var nextIndex = i;
+        while (
+            nextIndex < normalized.length && _isSpace(normalized[nextIndex])) {
+          nextIndex++;
+        }
+        final nextChar =
+            nextIndex < normalized.length ? normalized[nextIndex] : '';
+        if (_staysAfterClosingBrace(nextChar)) {
+          // `};`, `},`, `})`, `].` tetap menempel.
+        } else if (_isJsWordStart(nextChar)) {
+          var end = nextIndex + 1;
+          while (end < normalized.length && _isJsWordPart(normalized[end])) {
+            end++;
+          }
+          final word = normalized.substring(nextIndex, end);
+          if (word == 'else' ||
+              word == 'catch' ||
+              word == 'finally' ||
+              word == 'while') {
+            requestSpace();
+          } else {
+            breakLine();
+          }
+        } else {
+          breakLine();
+        }
+        continue;
+
+      case ';':
+        writeToken(';');
+        i++;
+        if (parenDepth == 0) {
+          breakLine();
+        } else {
+          var after = i;
+          while (after < normalized.length && _isSpace(normalized[after])) {
+            after++;
+          }
+          final afterChar = after < normalized.length ? normalized[after] : '';
+          if (afterChar != ';' && afterChar != ')') {
+            requestSpace();
+          }
+        }
+        previous = 'operator';
+        continue;
+
+      case '(':
+        writeToken('(');
+        parenDepth++;
+        previous = 'operator';
+        i++;
+        continue;
+
+      case ')':
+        pendingSpace = false;
+        writeToken(')');
+        if (parenDepth > 0) {
+          parenDepth--;
+        }
+        previous = 'value';
+        i++;
+        continue;
+
+      case '[':
+        writeToken('[');
+        previous = 'operator';
+        i++;
+        continue;
+
+      case ']':
+        pendingSpace = false;
+        writeToken(']');
+        previous = 'value';
+        i++;
+        continue;
+
+      case ',':
+        writeToken(',');
+        requestSpace();
+        previous = 'operator';
+        i++;
+        continue;
+
+      case ':':
+        writeToken(':');
+        requestSpace();
+        previous = 'operator';
+        i++;
+        continue;
+
+      case '?':
+        if (normalized.startsWith('??=', i)) {
+          requestSpace();
+          writeToken('??=');
+          requestSpace();
+          i += 3;
+        } else if (normalized.startsWith('??', i)) {
+          requestSpace();
+          writeToken('??');
+          requestSpace();
+          i += 2;
+        } else if (normalized.startsWith('?.', i)) {
+          writeToken('?.');
+          i += 2;
+        } else {
+          writeToken('?');
+          requestSpace();
+          i++;
+        }
+        previous = 'operator';
+        continue;
+    }
+
+    final operator = _jsOperatorAt(normalized, i);
+    if (operator != null) {
+      final spaced = _jsSpacedOperators.contains(operator);
+      if (spaced) {
+        requestSpace();
+      }
+      writeToken(operator);
+      if (spaced) {
+        requestSpace();
+      }
+      previous = (operator == '++' || operator == '--') ? 'value' : 'operator';
+      i += operator.length;
+      continue;
+    }
+
+    writeToken(char);
+    previous = 'operator';
+    i++;
+  }
+
+  return FormatResult.success(out.toString().trimRight());
+}
+
+bool _needsSpaceBeforeBrace(String lastChar) {
+  if (lastChar.isEmpty) {
+    return false;
+  }
+  if (lastChar == '>') {
+    return true;
+  }
+  if (lastChar == ')' ||
+      lastChar == ']' ||
+      lastChar == '}' ||
+      lastChar == '"' ||
+      lastChar == "'" ||
+      lastChar == '`') {
+    return true;
+  }
+  return _isJsWordPart(lastChar);
+}
+
+bool _staysAfterClosingBrace(String nextChar) {
+  return nextChar == ';' ||
+      nextChar == ',' ||
+      nextChar == ')' ||
+      nextChar == ']' ||
+      nextChar == '.' ||
+      nextChar == '(' ||
+      nextChar == ':';
+}
+
+const Set<String> _jsSpacedOperators = <String>{
+  '=',
+  '+=',
+  '-=',
+  '*=',
+  '/=',
+  '%=',
+  '&=',
+  '|=',
+  '^=',
+  '**=',
+  '&&=',
+  '||=',
+  '??=',
+  '=>',
+};
+
+const List<String> _jsOperators = <String>[
+  '>>>=',
+  '===',
+  '!==',
+  '**=',
+  '&&=',
+  '||=',
+  '??=',
+  '>>>',
+  '<<=',
+  '>>=',
+  '==',
+  '!=',
+  '<=',
+  '>=',
+  '=>',
+  '+=',
+  '-=',
+  '*=',
+  '/=',
+  '%=',
+  '&=',
+  '|=',
+  '^=',
+  '++',
+  '--',
+  '&&',
+  '||',
+  '??',
+  '?.',
+  '**',
+];
+
+/// Operator terpanjang yang cocok di posisi [index], atau `null`.
+String? _jsOperatorAt(String text, int index) {
+  for (final operator in _jsOperators) {
+    if (text.startsWith(operator, index)) {
+      return operator;
+    }
+  }
+  const singles = '=+-*/%<>!&|^~';
+  final char = text[index];
+  if (singles.contains(char)) {
+    return char;
+  }
+  return null;
+}
+
+bool _isJsWordStart(String char) {
+  if (char.isEmpty) {
+    return false;
+  }
+  final code = char.codeUnitAt(0);
+  return (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      char == '_' ||
+      char == r'$';
+}
+
+bool _isJsWordPart(String char) {
+  if (_isJsWordStart(char)) {
+    return true;
+  }
+  return _isDigit(char);
+}
+
+bool _isDigit(String char) {
+  if (char.isEmpty) {
+    return false;
+  }
+  final code = char.codeUnitAt(0);
+  return code >= 48 && code <= 57;
+}
+
+bool _isJsNumberPart(String char) {
+  return _isJsWordPart(char) || char == '.' || char == '#';
+}
+
+bool _isSpace(String char) {
+  return char == ' ' || char == '\t' || char == '\r' || char == '\n';
+}
+
+/// Mengembalikan indeks setelah string, atau posisi newline kalau tidak
+/// ditutup (supaya sisa file tidak ikut ditelan).
+int _scanJsString(String text, int start) {
+  final quote = text[start];
+  var i = start + 1;
+  while (i < text.length) {
+    final char = text[i];
+    if (char == r'\') {
+      i += 2;
+      continue;
+    }
+    if (char == '\n') {
+      return i;
+    }
+    if (char == quote) {
+      return i + 1;
+    }
+    i++;
+  }
+  return text.length;
+}
+
+/// Memindai template literal termasuk `${...}` bersarang. Isinya tidak
+/// diubah, jadi kalau pemindaian salah pun kode tetap utuh.
+int _scanJsTemplate(String text, int start) {
+  var i = start + 1;
+  var expressionDepth = 0;
+  while (i < text.length) {
+    final char = text[i];
+    if (char == r'\') {
+      i += 2;
+      continue;
+    }
+    if (expressionDepth == 0) {
+      if (char == '`') {
+        return i + 1;
+      }
+      if (char == r'$' && i + 1 < text.length && text[i + 1] == '{') {
+        expressionDepth = 1;
+        i += 2;
+        continue;
+      }
+      i++;
+      continue;
+    }
+
+    if (char == '{') {
+      expressionDepth++;
+    } else if (char == '}') {
+      expressionDepth--;
+    } else if (char == '"' || char == "'") {
+      i = _scanJsString(text, i);
+      continue;
+    } else if (char == '`') {
+      i = _scanJsTemplate(text, i);
+      continue;
+    } else if (char == '/' && i + 1 < text.length) {
+      if (text[i + 1] == '/') {
+        final newline = text.indexOf('\n', i);
+        i = newline < 0 ? text.length : newline;
+        continue;
+      }
+      if (text[i + 1] == '*') {
+        final close = text.indexOf('*/', i + 2);
+        i = close < 0 ? text.length : close + 2;
+        continue;
+      }
+    }
+    i++;
+  }
+  return text.length;
+}
+
+/// Memindai regex literal. Mengembalikan [start] kalau bukan regex yang valid
+/// (misalnya operator pembagian biasa).
+int _scanJsRegex(String text, int start) {
+  var i = start + 1;
+  var inClass = false;
+  var hasContent = false;
+  while (i < text.length) {
+    final char = text[i];
+    if (char == '\n') {
+      return start;
+    }
+    if (char == r'\') {
+      hasContent = true;
+      i += 2;
+      continue;
+    }
+    if (char == '[') {
+      inClass = true;
+    } else if (char == ']') {
+      inClass = false;
+    } else if (char == '/' && !inClass) {
+      if (!hasContent) {
+        return start;
+      }
+      i++;
+      while (i < text.length && _isJsWordPart(text[i])) {
+        i++;
+      }
+      return i;
+    }
+    hasContent = true;
+    i++;
+  }
+  return start;
 }
 
 // ---------------------------------------------------------------------------

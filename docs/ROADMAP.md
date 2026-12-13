@@ -25,7 +25,8 @@ Sudah jalan di source:
 - pohon proyek (buat / ganti nama / hapus) di beranda dan panel editor,
 - live preview HTML/CSS/JS/JSON lokal dengan auto-reload,
 - **split preview** editor ↔ preview (samping di layar lebar, bawah di HP),
-- **formatter lokal** HTML/CSS/SCSS/JSON (aman untuk `<pre>` dan bisa di-undo),
+- **formatter lokal** HTML/CSS/SCSS/JSON/JS/TS (aman untuk string & `<pre>`,
+  bisa di-undo; JSX ditolak supaya aman),
 - **outline dokumen** dengan lompat ke simbol,
 - tema editor dan preferensi.
 
@@ -77,7 +78,7 @@ Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
 - semua tema + tema kustom
 - multi-workspace + impor folder SAF native
 - **ganti massal di seluruh proyek** (bukan cuma cari)
-- viewport preview responsif + formatter JS/TS atau seluruh proyek
+- **rapikan seluruh proyek** dan dukungan format JSX/TSX
 - Git lokal (status/diff/commit)
 - plugin deklaratif (tema/snippet/template)
 
@@ -126,7 +127,7 @@ biaya server; langganan hanya untuk yang malas setting.
 ### v1.3 — Preview & editor (inti selesai)
 - [x] Split view editor ↔ preview (samping di tablet, bawah di HP)
 - [x] Cari simbol dokumen (outline)
-- [x] Format dokumen sederhana (HTML/CSS/SCSS/JSON)
+- [x] Format dokumen sederhana (HTML/CSS/SCSS/JSON/JS/TS)
 - [x] Panel console terpisah untuk JS (filter log/error)
 - [x] Preview responsif (pilih lebar viewport 360/768/penuh)
 - [x] Diff sederhana di riwayat file (Myers + pelipatan konteks)
@@ -208,8 +209,9 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Local history** | "File saya rusak" → bisa kembali ke versi sebelumnya | Sedang | ✅ |
 | **Markdown editor + preview** | Menarik penulis dokumentasi, bukan cuma programmer | Rendah | ✅ |
 | **Ekspor ZIP / share file** | Kebutuhan nyata saat pindah proyek | Rendah | ✅ |
-| **Split preview** | Tablet makin umum; terasa seperti IDE | Sedang | ✅ (viewport responsif berikutnya) |
-| **Formatter (HTML/CSS/SCSS/JSON)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JS/TS berikutnya) |
+| **Split preview + viewport** | Tablet makin umum; terasa seperti IDE | Sedang | ✅ |
+| **Console preview** | Debug JS tanpa buka browser desktop | Sedang | ✅ |
+| **Formatter (HTML/CSS/JSON/JS/TS)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JSX menyusul) |
 | **HTTP/API client (.http)** | Pembeda unik: edit kode + uji endpoint di satu app | Sedang-tinggi | Ide |
 | **Git lokal** | Fitur "wow", tapi mahal dan rawan bug | Tinggi | Nanti |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
@@ -225,8 +227,8 @@ memakainya.
 1. **v1.2 "Proyek" (rilis ini)** — template, impor/ekspor, snippet, riwayat,
    pencarian proyek, preview Markdown.
 2. **v1.3 "Preview & rapikan" (rilis ini)** — split view, viewport responsif,
-   formatter, console filter, diff riwayat. Sisa: formatter JS/TS dan
-   rapikan seluruh proyek.
+   formatter HTML/CSS/JSON/JS/TS, console filter, diff riwayat. Sisa:
+   dukungan JSX/TSX dan rapikan seluruh proyek.
 3. **v1.4 "Multi-workspace"** — pilih folder proyek + SAF native.
 4. **v2.0 "Git & plugin"** — baru setelah ada pengguna aktif.
 5. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
@@ -241,7 +243,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.3.0+6` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.3.0+7` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
@@ -268,7 +270,7 @@ memakainya.
 2. ~~Find & replace, quick open, Emmet, pencarian proyek, template, snippet,
    riwayat file, impor/ekspor~~ (sudah).
 3. Multi-workspace + impor folder SAF native.
-4. Viewport preview responsif + formatter JS/TS.
+4. ~~Viewport preview responsif + formatter JS/TS~~ (sudah).
 5. Rapikan signing + CI + rilis **closed testing**.
 6. Kumpulkan feedback, baru tentukan fitur Pro.
 

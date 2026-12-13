@@ -90,6 +90,84 @@ void main() {
       expect(result.text, contains('<pre>  satu\n dua</pre>'));
     });
 
+    test('merapikan JavaScript: indentasi, else, dan titik koma', () {
+      final result = formatDocument(
+        languageId: 'js',
+        text: 'function hello(name){if(name){console.log("hi "+name);}'
+            'else{console.log("no");}}',
+      );
+
+      expect(result.ok, isTrue);
+      expect(
+        result.text,
+        'function hello(name) {\n'
+        '  if(name) {\n'
+        '    console.log("hi "+name);\n'
+        '  } else {\n'
+        '    console.log("no");\n'
+        '  }\n'
+        '}',
+      );
+    });
+
+    test('tidak memecah titik koma di header for', () {
+      final result = formatDocument(
+        languageId: 'js',
+        text: 'for(let i=0;i<3;i++){console.log(i);}',
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.text, contains('for(let i = 0; i<3; i++) {'));
+    });
+
+    test('menjaga isi string, komentar, template, dan regex', () {
+      final result = formatDocument(
+        languageId: 'js',
+        text: r'const re=/a{2}\/b/g;const s=`x${y}`;'
+            'const t="a;{b}";// komentar ; }\n/* blok { } */',
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.text, contains(r'const re = /a{2}\/b/g;'));
+      expect(result.text, contains(r'const s = `x${y}`;'));
+      expect(result.text, contains('const t = "a;{b}";'));
+      expect(result.text, contains('// komentar ; }'));
+      expect(result.text, contains('/* blok { } */'));
+    });
+
+    test('merapikan TypeScript dan spasi operator ??', () {
+      final result = formatDocument(
+        languageId: 'ts',
+        text: 'interface User<T>{name:string;age:number;}'
+            'const n=a??b;const m=a??=3;',
+      );
+
+      expect(result.ok, isTrue);
+      expect(
+        result.text,
+        contains(
+          'interface User<T> {\n'
+          '  name: string;\n'
+          '  age: number;\n'
+          '}',
+        ),
+      );
+      expect(result.text, contains('const n = a ?? b;'));
+      expect(result.text, contains('const m = a ??= 3;'));
+    });
+
+    test('menolak JSX supaya tidak merusak kode React', () {
+      final result = formatDocument(
+        languageId: 'js',
+        text: 'const el=<div>Halo {name}</div>;',
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.error, contains('JSX'));
+      expect(supportsFormatting('js'), isTrue);
+      expect(supportsFormatting('ts'), isTrue);
+    });
+
     test('memberi pesan untuk bahasa yang belum didukung', () {
       final result = formatDocument(
         languageId: 'python',

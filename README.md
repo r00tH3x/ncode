@@ -32,9 +32,11 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 - **Console JavaScript** — panel console di bawah preview menampilkan
   `console.log`, peringatan, dan error. Filter **Semua/Peringatan/Error**,
   hitung error, bersihkan, dan salin teks log (SelectableText).
-- **Rapikan dokumen** — formatter lokal untuk HTML, CSS, SCSS, dan JSON.
-  Indentasi dirapikan, isi `<pre>`/`<script>` tetap aman, dan hasilnya bisa
-  di-undo.
+- **Rapikan dokumen** — formatter lokal untuk HTML, CSS, SCSS, JSON,
+  JavaScript, dan TypeScript. Indentasi + pemecahan baris dirapikan, isi
+  string/komentar/template/regex dan `<pre>`/`<script>` tetap aman, dan
+  hasilnya bisa di-undo. File JSX/TSX sengaja ditolak agar tidak merusak
+  kode React.
 - **Outline dokumen** — daftar heading, class, fungsi/metode, selector CSS,
   id HTML, dan key JSON. Ketuk simbol untuk melompat ke barisnya.
 - **Nomor baris** di tepi kiri editor (bisa dimatikan di Pengaturan).
@@ -328,7 +330,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 ## Ide pengembangan lanjutan
 
 - Multi-workspace (pilih folder proyek sendiri) + impor folder lewat SAF native.
-- Viewport preview responsif (HP/tablet) dan formatter JS/TS.
+- Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
 - Terminal ringan (via `pty`) dan integrasi Git.
 - AI completion opsional (endpoint sendiri + API key).
