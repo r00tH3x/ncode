@@ -19,8 +19,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      # Runner ubuntu-latest sudah membawa Android SDK (build-tools,
+      # platform, dan lisensi). Memakai SDK bawaan lebih tahan terhadap
+      # gangguan unduhan dibanding android-actions/setup-android.
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -28,6 +29,11 @@ jobs:
           channel: stable
           flutter-version: "3.24.5"
           cache: true
+
+      - name: Cek Flutter & Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
+          flutter doctor -v
 
       - name: Buat scaffold android/
         run: |
