@@ -1,0 +1,61 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_code_editor/flutter_code_editor.dart';
+import 'package:highlight/highlight_core.dart';
+
+import '../autocomplete/models.dart';
+
+/// Satu file yang sedang dibuka di editor.
+class EditorDocument extends ChangeNotifier {
+  EditorDocument({
+    required this.path,
+    required this.title,
+    required this.languageId,
+    required this.spec,
+    required String text,
+    this.mode,
+  }) : controller = CodeController(text: text, language: mode);
+
+  String path;
+  String title;
+  final String languageId;
+  final LanguageSpec spec;
+  final Mode? mode;
+  final CodeController controller;
+
+  bool _dirty = false;
+  bool _disposed = false;
+
+  bool get isDirty => _dirty;
+
+  bool get isDisposed => _disposed;
+
+  /// Dipakai saat file/folder di workspace diganti nama.
+  void renameTo(String newPath, String newTitle) {
+    path = newPath;
+    title = newTitle;
+    notifyListeners();
+  }
+
+  void markDirty() {
+    if (_dirty) {
+      return;
+    }
+    _dirty = true;
+    notifyListeners();
+  }
+
+  void markSaved() {
+    if (!_dirty) {
+      return;
+    }
+    _dirty = false;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    controller.dispose();
+    super.dispose();
+  }
+}

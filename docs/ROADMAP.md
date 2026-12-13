@@ -1,0 +1,295 @@
+# Roadmap & Rencana Monetisasi
+
+Dokumen ini bukan janji pendapatan — ini peta jalan supaya fitur, lisensi, dan
+Play Store tidak saling bertabrakan. Harga di bawah hanya kisaran pasar, bukan
+patokan wajib.
+
+---
+
+## 1. Status sekarang (v1.3)
+
+Sudah jalan di source:
+
+- editor multi-tab + auto-save + undo/redo,
+- autocomplete offline + snippet bawaan + **snippet buatan pengguna**,
+- **Emmet-lite** (`!`, `div.container`, `ul>li*3`, `input:text`, dll),
+- **find & replace** dalam file (case-sensitive + regex, ganti satu/semua),
+- **quick open** cari nama file dengan fuzzy matching,
+- **pencarian teks seluruh proyek** (case-sensitive + regex, hasil per file),
+- **template proyek** (HTML, landing page, Markdown, Python, Express, Flutter),
+- **riwayat file lokal** (snapshot otomatis + pemulihan + diff),
+- **impor file / folder / ZIP** dan **ekspor ZIP** + dialog berbagi,
+- **preview Markdown** yang dirender,
+- **nomor baris** (bisa dimatikan) + baris tombol cepat saat keyboard terbuka,
+- syntax highlight 22 bahasa,
+- pohon proyek (buat / ganti nama / hapus) di beranda dan panel editor,
+- live preview HTML/CSS/JS/JSON lokal dengan auto-reload,
+- **split preview** editor ↔ preview (samping di layar lebar, bawah di HP),
+- **formatter lokal** HTML/CSS/SCSS/JSON (aman untuk `<pre>` dan bisa di-undo),
+- **outline dokumen** dengan lompat ke simbol,
+- tema editor dan preferensi.
+
+Catatan **impor folder**: pemilih folder sistem memberi path, tetapi Android
+11+ bisa menolak akses langsung ke folder bersama. Karena itu tersedia
+**Impor ZIP** dan **Impor file** sebagai jalur yang lebih andal, tanpa meminta
+izin "semua file" yang berisiko ditolak Play Store. Jalur SAF native bisa
+ditambahkan nanti lewat plugin khusus.
+
+Belum ada: ikon aplikasi kustom, signing key rilis, kebijakan privasi,
+in-app purchase, telemetri, CI signing, multi-workspace, Git.
+
+---
+
+## 2. Nama & merek
+
+- Nama tampilan: **Ncode**. Payung merek: **Nusacode**.
+- applicationId: `com.nusacode.ncode` (dibuat oleh `tool/bootstrap.sh` / CI).
+- Sebelum rilis publik, cek apakah nama **Ncode** sudah dipakai produk lain di
+  Play Store dan daftar merek. Kalau bentrok, ganti sebelum listing pertama.
+
+Kalau mau rebranding lagi:
+
+1. edit `lib/core/app_info.dart` (`kAppName`, `kAppTagline`),
+2. ganti label Android di `tool/bootstrap.sh` dan
+   `.github/workflows/build-apk.yml`,
+3. ganti `--project-name` / `--org` kalau applicationId ikut berubah,
+4. ganti nama repo/artifact.
+
+---
+
+## 3. Model bisnis yang realistis
+
+Prinsip: **fitur inti gratis** supaya ulasan/traction bagus, ambil uang di
+fitur yang butuh biaya server atau dipakai "power user". Jangan memagari
+find & replace, Emmet, atau quick open — itu fitur dasar yang dicari pengguna.
+
+### Gratis (selamanya)
+- editor, autocomplete, Emmet, find & replace, quick open
+- **pencarian seluruh proyek**, template proyek, snippet manager
+- **riwayat file lokal**, impor file/ZIP, ekspor ZIP + share
+- live preview + console + preview Markdown
+- pohon proyek + CRUD file
+- 1 workspace lokal
+- 4–5 tema editor
+
+### Pro (sekali bayar)
+Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
+- semua tema + tema kustom
+- multi-workspace + impor folder SAF native
+- **ganti massal di seluruh proyek** (bukan cuma cari)
+- viewport preview responsif + formatter JS/TS atau seluruh proyek
+- Git lokal (status/diff/commit)
+- plugin deklaratif (tema/snippet/template)
+
+### Pro+ / Langganan (fitur server)
+Kisaran **Rp 19.000–29.000/bulan**:
+- AI completion & chat (biaya API ditanggung kamu)
+- sinkronisasi workspace (opsional, butuh backend)
+- Git cloud integration dengan kuota
+- prioritas dukungan
+
+Alternatif: **BYO API key** (gratis, user bawa key sendiri) untuk menghindari
+biaya server; langganan hanya untuk yang malas setting.
+
+### Yang sebaiknya TIDAK dijual
+- menyimpan file / membuka file (bikin marah + melanggar ekspektasi),
+- menghapus iklan yang tidak ada,
+- "unlock" yang cuma ganti warna tombol.
+
+---
+
+## 4. Roadmap fitur
+
+### v1.1 — Produktivitas (inti selesai)
+- [x] Find & replace dalam file (case, regex, replace all)
+- [x] Pencarian nama file (quick open, fuzzy)
+- [x] Emmet-lite (`!`, `div.container`, `ul>li*3`)
+- [x] Nomor baris + toggle di Pengaturan
+- [x] Toolbar simbol cepat di atas keyboard (`< > { } ( ) ; " ' = /` + panah)
+- [x] Pencarian teks seluruh proyek (grep, regex, hasil per file)
+- [ ] Reorder tab (drag) + tutup tab lain
+- [ ] Recent files
+- [ ] Go to line
+- [ ] Ikon aplikasi kustom + splash
+
+### v1.2 — Proyek (inti selesai)
+- [x] Template proyek + "New from template"
+- [x] Ekspor ZIP + dialog berbagi
+- [x] Impor file / folder / ZIP (folder best-effort di Android 11+)
+- [x] Snippet manager (snippet buatan pengguna)
+- [x] Riwayat file lokal (snapshot + pemulihan + diff)
+- [x] Preview Markdown
+- [ ] Multi-workspace (pilih folder proyek)
+- [ ] Deteksi `.gitignore` saat menampilkan pohon
+- [ ] Pengaturan per-proyek (indentasi, tab size)
+
+### v1.3 — Preview & editor (inti selesai)
+- [x] Split view editor ↔ preview (samping di tablet, bawah di HP)
+- [x] Cari simbol dokumen (outline)
+- [x] Format dokumen sederhana (HTML/CSS/SCSS/JSON)
+- [ ] Panel console terpisah untuk JS (filter log/error)
+- [ ] Preview responsif (pilih lebar viewport)
+- [x] Diff sederhana di riwayat file (Myers + pelipatan konteks)
+
+### v2.0 — Git (butuh plugin native, 4–6 minggu)
+- [ ] Status, diff, stage, commit
+- [ ] Clone/pull/push via HTTPS + token
+- [ ] Branch sederhana
+- [ ] Konflik: minimal tampilkan penanda
+
+Catatan: jangan pakai shell `git`; Android tidak menyediakannya. Opsi:
+`libgit2` lewat FFI/native plugin, atau implementasi protokol terbatas. Ini
+fitur paling mahal secara teknis — jadikan pembeda Pro.
+
+### v2.1 — Sistem plugin (4–8 minggu)
+Target awal: plugin **deklaratif** (tema, snippet, template, perintah
+sederhana), bukan kode arbitrer.
+
+Struktur usulan:
+
+```
+plugins/<id>/
+├── plugin.json      # id, nama, versi, author, contributes
+├── themes/*.json
+├── snippets/*.json
+└── templates/*
+```
+
+`plugin.json`:
+
+```json
+{
+  "id": "com.contoh.tema",
+  "name": "Tema Senja",
+  "version": "1.0.0",
+  "type": "theme",
+  "contributes": {
+    "themes": ["themes/senja.json"]
+  }
+}
+```
+
+Lalu di aplikasi:
+- `PluginManager` membaca folder plugin + validasi skema,
+- plugin tema masuk ke `kEditorThemes`,
+- plugin snippet masuk ke `LanguageSpec`,
+- plugin template masuk ke menu "New from template",
+- plugin **tidak** boleh mengakses file di luar workspace.
+
+Kalau nanti mau plugin berupa kode: pakai sandbox (QuickJS/WASM) dengan API
+terbatas. Jangan jalankan Dart/JS bebas dengan akses `dart:io` — risiko
+keamanan dan melanggar kebijakan Play kalau bisa mencuri data.
+
+### v2.2 — Terminal (TIDAK diprioritaskan)
+- Butuh native `pty` + shell binary (Termux-style), ukuran APK naik.
+- Kebijakan Play sensitif terhadap eksekusi kode; dokumentasikan jelas.
+- Sesuai keputusan produk: lewati dulu. Daya jual lebih besar ada di impor
+  folder, pencarian proyek, template, dan Git.
+
+### v3.0 — AI
+- Completion/chat dengan endpoint sendiri,
+- mode "BYO key" gratis + mode langganan,
+- riwayat percakapan lokal,
+- tombol "jelaskan error" dari console preview.
+
+---
+
+## 5. Ide fitur dengan daya jual tinggi
+
+Diurutkan dari yang paling cepat terasa dan paling sering diminta pengguna
+editor Android. Kolom "effort" kasar untuk satu orang.
+
+| Fitur | Kenapa laku | Effort | Status |
+| --- | --- | --- | --- |
+| **Impor folder (SAF)** | Pengguna ingin membuka proyek dari Download/Drive, bukan menyalin manual | Sedang | Best-effort; ZIP/file sudah ada |
+| **Pencarian seluruh proyek** | Fitur wajib editor "serius"; sangat terasa di proyek banyak file | Sedang | ✅ |
+| **Template proyek** | Onboarding kilat: HTML, landing page, Flutter, Express, Python | Rendah | ✅ |
+| **Snippet manager** | Pengguna menyimpan potongan kode sendiri; bikin betah | Rendah | ✅ |
+| **Local history** | "File saya rusak" → bisa kembali ke versi sebelumnya | Sedang | ✅ |
+| **Markdown editor + preview** | Menarik penulis dokumentasi, bukan cuma programmer | Rendah | ✅ |
+| **Ekspor ZIP / share file** | Kebutuhan nyata saat pindah proyek | Rendah | ✅ |
+| **Split preview** | Tablet makin umum; terasa seperti IDE | Sedang | ✅ (viewport responsif berikutnya) |
+| **Formatter (HTML/CSS/SCSS/JSON)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JS/TS berikutnya) |
+| **HTTP/API client (.http)** | Pembeda unik: edit kode + uji endpoint di satu app | Sedang-tinggi | Ide |
+| **Git lokal** | Fitur "wow", tapi mahal dan rawan bug | Tinggi | Nanti |
+| **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
+| **Tema & ikon marketplace** | Monetisasi konten, bukan cuma fitur | Sedang | Ide |
+| **FTP/WebDAV/SFTP** | Ceruk hosting statis; sedikit pesaing | Tinggi | Ide |
+
+Fitur yang **jangan** dijadikan prioritas: terminal, multi-cursor penuh,
+debugger, LSP lengkap, dan emulator. Biaya teknisnya besar, pengguna HP jarang
+memakainya.
+
+### Urutan rilis yang disarankan
+
+1. **v1.2 "Proyek" (rilis ini)** — template, impor/ekspor, snippet, riwayat,
+   pencarian proyek, preview Markdown.
+2. **v1.3 "Preview & rapikan"** — split view, viewport responsif, formatter,
+   console filter, diff riwayat.
+3. **v1.4 "Multi-workspace"** — pilih folder proyek + SAF native.
+4. **v2.0 "Git & plugin"** — baru setelah ada pengguna aktif.
+5. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+
+---
+
+## 6. Checklist Play Store
+
+1. **Nama & merek** — selesaikan dulu (lihat bagian 2).
+2. **Application ID final** — sekarang `com.nusacode.ncode`; kalau mau ganti,
+   lakukan sebelum rilis pertama (tidak bisa diubah setelah publish).
+3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
+   `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
+   Play Store.
+4. **Versioning** — `version: 1.3.0+5` di `pubspec.yaml`; naikkan `+build`
+   setiap upload.
+5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
+6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
+   (HP), deskripsi Indonesia + Inggris.
+7. **Kebijakan privasi** — wajib kalau ada INTERNET/IAP. Jelaskan: file tetap
+   di perangkat, preview hanya `127.0.0.1`, AI mengirim kode ke endpoint user.
+8. **Data safety** — deklarasikan data yang dikumpulkan (kemungkinan: tidak
+   ada, kecuali crash reporting/AI).
+9. **Content rating** — isi kuesioner; aplikasi editor biasanya "Everyone".
+10. **Closed testing** — akun developer personal baru biasanya butuh 20 tester
+    selama 14 hari sebelum produksi.
+11. **In-app purchase** — gunakan **Google Play Billing**, jangan tautan
+    pembayaran eksternal untuk konten digital.
+12. **Kebijakan plugin** — kalau plugin bisa mengeksekusi kode, jelaskan
+    risikonya; lebih aman mulai dari plugin deklaratif.
+
+---
+
+## 7. Urutan eksekusi yang disarankan
+
+30 hari pertama:
+
+1. Ikon + splash + nama final (Ncode/Nusacode).
+2. ~~Find & replace, quick open, Emmet, pencarian proyek, template, snippet,
+   riwayat file, impor/ekspor~~ (sudah).
+3. Multi-workspace + impor folder SAF native.
+4. Viewport preview responsif + formatter JS/TS.
+5. Rapikan signing + CI + rilis **closed testing**.
+6. Kumpulkan feedback, baru tentukan fitur Pro.
+
+Kalau sudah ada 100+ penguji aktif, baru masuk Git/AI/plugin. Membangun plugin
+system sebelum ada pengguna biasanya membuang waktu.
+
+---
+
+## 8. Utang teknis yang perlu dibereskan
+
+- Test widget untuk alur buka file → edit → simpan → find & replace.
+- Test integrasi untuk pencarian proyek, template, snippet, dan riwayat file.
+- Test `WorkspaceService` dengan folder sementara (butuh injeksi path).
+- Ganti `MediaQuery.sizeOf(context)` breakpoint dengan layout adaptif yang
+  diuji di tablet.
+- Preview server: dukung `HEAD`, range request untuk video, dan header MIME
+  tambahan.
+- Autocomplete: batasi pemindaian simbol dengan cache per-dokumen.
+- Find & replace: tampilkan highlight semua hasil (sekarang hanya seleksi
+  hasil aktif).
+- Impor folder: pindahkan ke plugin SAF native supaya andal di Android 11+.
+- Riwayat file: tambahkan pengaturan batas ukuran/umur, diff antar snapshot
+  sudah ada; berikutnya bisa diff dua snapshot sekaligus.
+- Tambahkan crash reporting opt-in (mis. Sentry) sebelum rilis publik.
+- Signing config + `key.properties` (jangan commit).

@@ -1,0 +1,355 @@
+# Ncode (Nusacode)
+
+Editor kode untuk Android — terinspirasi Acode/VS Code, dengan **autocomplete
+offline**, **Emmet**, **find & replace**, **quick open**, **pencarian seluruh
+proyek**, **template proyek**, **snippet buatan sendiri**, **riwayat file**,
+**live preview**, dan **pohon proyek di dalam editor**.
+
+Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
+(tidak butuh internet kecuali untuk preview lokal `127.0.0.1`).
+
+> **Nama & paket:** nama tampilan **Ncode**, payung merek **Nusacode**,
+> applicationId `com.nusacode.ncode`. Sebelum rilis publik, cek dulu
+> ketersediaan nama/merek di Play Store dan pencarian merek.
+
+---
+
+## Fitur
+
+- **File manager + pohon proyek** — buat file/folder, ganti nama, hapus.
+  Di layar utama tampil penuh; di editor ada di panel samping (drawer di HP,
+  panel permanen di tablet/landscape).
+- **Multi-tab** dengan indikator file belum tersimpan.
+- **Ikon tipe file** — logo/ikon khas (Python, JavaScript, HTML, CSS, Dart,
+  PHP, Java, Go, Rust, Swift, Markdown, JSON, SQL, gambar, ZIP, dsb.) tampil
+  di tab editor, judul editor, preview, pohon proyek, dan quick open.
+- **Auto-save** (debounce 900 ms) + tombol simpan manual.
+- **Pratinjau di samping editor** — tombol *split* di app bar membuka preview
+  HTML/Markdown/CSS/JS di samping (tablet/landscape) atau di bawah editor (HP).
+  Preview ikut menyegarkan setiap file disimpan.
+- **Rapikan dokumen** — formatter lokal untuk HTML, CSS, SCSS, dan JSON.
+  Indentasi dirapikan, isi `<pre>`/`<script>` tetap aman, dan hasilnya bisa
+  di-undo.
+- **Outline dokumen** — daftar heading, class, fungsi/metode, selector CSS,
+  id HTML, dan key JSON. Ketuk simbol untuk melompat ke barisnya.
+- **Nomor baris** di tepi kiri editor (bisa dimatikan di Pengaturan).
+- **Undo / redo** lewat toolbar editor (tanpa perlu keyboard fisik).
+- **Find & replace dalam file** — cari, navigasi hasil sebelumnya/berikutnya,
+  ganti satu, ganti semua, mode **case-sensitive** dan **regex** (termasuk
+  penggantian grup `$1`).
+- **Quick open** — ketuk ikon kaca pembesar, lalu cari nama file dengan
+  pencocokan fuzzy (huruf berurutan, tanpa peduli posisi).
+- **Pencarian seluruh proyek** — cari teks di semua file sekaligus, dengan
+  dukungan **case-sensitive** dan **regex**, hasil dikelompokkan per file.
+  Ketuk hasil untuk membuka file pada baris/kolom yang cocok.
+- **Template proyek** — HTML+CSS+JS, landing page, Markdown, Python, API
+  Express, dan aplikasi Flutter. Template membuat folder baru tanpa menimpa
+  file yang sudah ada.
+- **Snippet buatan sendiri** — simpan potongan kode dengan kata kunci, bahasa,
+  dan penanda kursor `$0`. Snippet muncul di autocomplete bersama saran bawaan.
+- **Riwayat file lokal** — snapshot otomatis setiap kali file disimpan
+  (maksimal tiap 45 detik, 20 snapshot per file). Menu **Riwayat file**
+  menampilkan **diff** antara snapshot dan isi editor, lengkap dengan jumlah
+  baris ditambah/dihapus, lalu bisa dipulihkan (tetap bisa di-undo).
+- **Impor / ekspor proyek** — impor file, folder, atau ZIP ke workspace;
+  ekspor seluruh workspace sebagai ZIP lalu bagikan lewat aplikasi lain.
+  File `.git`, `node_modules`, `build`, dan folder sejenis dilewati.
+- **Emmet-lite** — ketik `!` lalu pilih saran untuk boilerplate HTML5, atau
+  `div.container`, `ul>li*3`, `a#home.link`, `input:text`, dan sejenisnya.
+  Ada juga tombol **perluas Emmet** di toolbar HTML.
+- **Baris tombol cepat** (`Tab`, panah kiri/kanan, `{}`, `[]`, `< >`, `=`,
+  `;`, kutip, dll) muncul otomatis saat keyboard terbuka — penting karena
+  keyboard HP tidak punya tombol `Tab`.
+- **Syntax highlighting** untuk 20+ bahasa (HTML, CSS, SCSS, JS, TS, JSON,
+  Dart, Python, Java, Kotlin, C#, C/C++, PHP, SQL, Shell, Markdown, YAML, Go,
+  Rust, Swift, Ruby).
+- **Autocomplete offline**:
+  - tag HTML & atribut (sadar konteks: di dalam tag vs atribut),
+  - properti CSS,
+  - kata kunci + snippet setiap bahasa,
+  - simbol yang sudah ada di dokumen,
+  - snippet dengan penanda kursor (`div`, `html5`, `flex-center`, `fetch`,
+    `tryc`, `ifmain`, dll).
+- **Live preview** lewat server HTTP lokal:
+  - HTML dimuat apa adanya (CSS/JS/gambar relatif tetap jalan),
+  - file JS dijalankan dengan panel **console output**,
+  - CSS, JSON, dan teks punya halaman pratinjau sendiri,
+  - **Markdown dirender** jadi HTML (heading, tabel, code block, kutipan),
+  - **auto-reload** setiap file disimpan.
+- **Tema editor** (Monokai, Atom One Dark, Dracula, Nord, Night Owl, dll),
+  ukuran font, word wrap, tema terang/gelap.
+
+### Pohon proyek saat mengedit
+
+- Di HP: ketuk ikon **pohon** di kanan atas editor (atau geser dari tepi kiri)
+  untuk membuka panel proyek.
+- Di tablet/landscape (lebar ≥ 900 px): panel proyek tampil permanen di kiri.
+- Ketuk file untuk membuka tab; **tekan lama** file/folder untuk ganti nama,
+  buat file/folder di dalamnya, atau hapus.
+- Tombol **File baru** / **Folder baru** ada di atas daftar.
+
+### Cari, ganti, dan Emmet
+
+- **Quick open:** ikon kaca pembesar di app bar (beranda maupun editor), lalu
+  ketik potongan nama file. Huruf tidak harus berurutan rapat.
+- **Find & replace:** ikon `search` di toolbar editor. Ketik kata kunci, lalu
+  gunakan panah atas/bawah, **Ganti**, atau **Semua**. Tombol **Aa** untuk
+  case-sensitive dan **.*** untuk regex.
+- **Emmet:** di file HTML, ketik `!` lalu pilih saran **Emmet: !** untuk
+  boilerplate HTML5. Contoh lain: `div.container`, `ul>li*3`, `a#home.link`,
+  `input:text`. Tombol **auto_fix** di toolbar juga bisa memperluas singkatan
+  yang sudah diketik.
+
+### Proyek, template, impor, dan snippet
+
+Semua ada di menu **⋮** pada app bar beranda maupun editor:
+
+- **Cari di proyek** — ketik kata kunci; aktifkan **Aa** untuk case-sensitive
+  atau ikon regex untuk pola. Ketuk hasil untuk langsung membuka file.
+- **Proyek dari template** — pilih template; folder baru dibuat di workspace.
+- **Snippet saya** — buka untuk menambah, mengedit, atau menghapus snippet.
+  Contoh: kata kunci `logx`, isi `console.log($0);`.
+- **Riwayat file** (khusus editor) — pilih snapshot untuk melihat **diff**
+  baris per baris terhadap isi editor, lalu **Pulihkan**. Pemulihan tetap
+  bisa di-undo.
+- **Impor folder / Impor file / Impor ZIP** — menyalin proyek ke workspace.
+- **Ekspor ZIP** — membuat ZIP workspace lalu membuka dialog berbagi.
+
+> Android 11+ membatasi akses langsung ke folder bersama. Kalau **Impor
+> folder** ditolak, gunakan **Impor ZIP** (paling andal) atau **Impor file**.
+
+---
+
+## Push ke GitHub
+
+Jalankan dari folder project:
+
+```bash
+git init -b main
+git add .
+git commit -m "Ncode: editor kode Android"
+
+# Buat repo KOSONG di github.com (jangan centang README/gitignore),
+# lalu ganti USERNAME dan NAMA-REPO:
+git remote add origin https://github.com/USERNAME/NAMA-REPO.git
+git push -u origin main
+```
+
+Kalau pakai GitHub CLI:
+
+```bash
+gh auth login
+gh repo create ncode --private --source=. --remote=origin --push
+```
+
+Setiap push ke `main`/`master` otomatis menjalankan workflow **Build APK**.
+Buka tab **Actions** untuk melihat progres, lalu unduh artifact **`ncode-apk`**.
+
+> `.gitignore` sudah mengecualikan `android/`, `build/`, dan `.dart_tool/`,
+> jadi yang di-push hanya source Dart + konfigurasi.
+
+---
+
+## Build
+
+Butuh **Flutter 3.22+** dan **JDK 17**. Folder `android/` sengaja tidak
+di-commit — dibuat otomatis oleh skrip/CI.
+
+### Opsi A — GitHub Actions (tanpa install Flutter)
+
+1. Push project ini ke GitHub (lihat bagian di atas).
+2. Buka tab **Actions** → **Build APK** → **Run workflow**.
+3. Setelah selesai, unduh artifact **`ncode-apk`**.
+4. Di dalamnya ada APK per-ABI. Untuk HP Android modern pilih
+   **`ncode-arm64-v8a-release.apk`** (HP lama 32-bit: `armeabi-v7a`).
+5. Install APK ke HP (aktifkan "Install dari sumber tidak dikenal").
+
+### Opsi B — build lokal
+
+```bash
+bash tool/bootstrap.sh
+```
+
+Skrip itu akan:
+
+1. membuat scaffold `android/` dari template Flutter,
+2. menambahkan izin `INTERNET` + `usesCleartextTraffic` (untuk preview lokal),
+3. menaikkan `minSdk` ke 21,
+4. menjalankan `flutter pub get`, `flutter analyze`, dan build APK.
+
+Hasil: `build/app/outputs/flutter-apk/ncode-release.apk`.
+
+### Manual (kalau tidak mau pakai skrip)
+
+```bash
+flutter create --no-pub --platforms=android --project-name=ncode --org com.nusacode /tmp/scaffold
+cp -R /tmp/scaffold/android ./android
+```
+
+Lalu edit `android/app/src/main/AndroidManifest.xml`:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+
+<application
+    android:usesCleartextTraffic="true"
+    android:label="Ncode"
+    ... >
+```
+
+```bash
+flutter pub get
+flutter build apk --release
+```
+
+> `usesCleartextTraffic` hanya dipakai untuk `http://127.0.0.1` (preview lokal),
+> bukan untuk membuka situs HTTP luar.
+
+---
+
+## Struktur project
+
+```
+lib/
+├── main.dart                    # bootstrap: settings, workspace, session, snippet, history
+├── app.dart                     # MaterialApp + provider
+├── theme/app_theme.dart         # tema UI (Material 3)
+├── autocomplete/
+│   ├── engine.dart              # saran: prefix, skor, scope HTML
+│   ├── emmet.dart               # Emmet-lite: !, div.container, ul>li*3
+│   ├── models.dart              # CompletionItem, LanguageSpec
+│   └── specs.dart               # kata kunci, tag, atribut, snippet
+├── core/
+│   ├── app_info.dart            # nama & versi tampilan (rebranding)
+│   ├── editor_theme.dart        # daftar tema syntax highlight
+│   ├── language_registry.dart   # ekstensi file -> mode highlight + spec
+│   ├── text_diff.dart           # diff baris (Myers) + pelipatan konteks
+│   └── file_utils.dart          # helper nama file, ukuran, indentasi
+├── models/
+│   ├── editor_document.dart     # satu tab editor
+│   └── workspace_entry.dart     # node pohon file/folder
+├── services/
+│   ├── workspace_service.dart   # folder kerja + CRUD + migrasi Ncode
+│   ├── editor_session.dart      # tab, auto-save, undo/redo
+│   ├── settings_service.dart    # preferensi (tema, font, nomor baris)
+│   ├── project_search_service.dart  # pencarian teks seluruh proyek
+│   ├── project_io_service.dart  # impor file/folder/ZIP + ekspor + share
+│   ├── template_service.dart    # template proyek bawaan
+│   ├── snippet_service.dart     # snippet buatan pengguna
+│   ├── local_history_service.dart   # snapshot file untuk pemulihan
+│   └── preview_server.dart      # HTTP lokal + auto-reload
+├── widgets/
+│   ├── file_explorer.dart       # pohon proyek + CRUD (dipakai home & editor)
+│   ├── find_replace_bar.dart    # cari & ganti dalam file
+│   ├── quick_open_sheet.dart    # pencarian cepat nama file
+│   ├── history_sheet.dart       # daftar snapshot + aksi pulihkan
+│   ├── history_diff_sheet.dart  # tampilan diff snapshot vs editor
+│   └── completion_bar.dart      # bar saran di atas keyboard
+└── screens/
+    ├── home_screen.dart         # beranda: pohon proyek + menu alat
+    ├── editor_screen.dart       # tab, toolbar, panel proyek, autocomplete
+    ├── preview_screen.dart      # WebView live preview
+    ├── project_search_screen.dart  # cari di seluruh proyek
+    ├── template_picker_screen.dart # pilih template proyek
+    ├── snippet_manager_screen.dart # kelola snippet
+    └── settings_screen.dart     # pengaturan
+
+docs/
+└── ROADMAP.md                   # rencana fitur & monetisasi Play Store
+```
+
+---
+
+## Cara kerja autocomplete
+
+1. Setiap perubahan teks/kursor, `AutocompleteEngine` mengambil **prefix**
+   (kata sebelum kursor).
+2. Kandidat diambil dari: **snippet pengguna** (paling atas), snippet bahasa,
+   tag/atribut HTML, kata kunci bahasa, lalu simbol unik di dokumen.
+3. Skor: cocok persis > `startsWith` > `contains`; snippet diberi bobot lebih.
+4. Untuk HTML, engine mendeteksi apakah kursor berada di dalam `<tag` atau di
+   area atribut, jadi saran yang muncul relevan. Emmet otomatis nonaktif di
+   dalam blok `<style>`/`<script>`.
+5. Saat item dipilih, prefix diganti dengan teks snippet; `$0` menentukan
+   posisi kursor terakhir, dan indentasi baris otomatis dipertahankan.
+
+Menambah bahasa/snippet bawaan: cukup edit `lib/autocomplete/specs.dart` dan
+daftarkan ekstensinya di `lib/core/language_registry.dart`. Snippet pribadi
+tidak perlu mengubah kode — buat lewat menu **Snippet saya**.
+
+---
+
+## Cara kerja live preview
+
+`PreviewServer` menjalankan `HttpServer` di `127.0.0.1` dengan port acak, lalu
+WebView membuka `http://127.0.0.1:<port>/...`.
+
+- File HTML disajikan dengan tambahan script kecil yang mem-poll
+  `/__ncode/version`.
+- Setiap kali editor menyimpan file, versi dinaikkan → halaman auto-reload.
+- File JS dibungkus halaman yang menangkap `console.log`, error, dan promise
+  rejection.
+- File Markdown dirender dengan `package:markdown` (GitHub-flavored) di dalam
+  tema gelap yang konsisten.
+- Server hanya melayani file di dalam folder workspace (path traversal
+  diblokir).
+
+---
+
+## Keterbatasan saat ini
+
+- Hanya scaffold **Android** (iOS/desktop belum disiapkan).
+- Belum ada terminal, Git, multi-workspace, atau reorder tab.
+- Autocomplete berbasis kamus/snippet, **bukan** Language Server (LSP) — jadi
+  belum ada go-to-definition atau type checking.
+- File biner tidak bisa dibuka; file > 2 MB diberi peringatan karena editor
+  akan lambat.
+- **Impor folder** mengandalkan path dari pemilih sistem. Di Android 11+ folder
+  bersama bisa ditolak sistem; gunakan **Impor ZIP** atau **Impor file**.
+  Fitur ini tidak meminta izin "semua file" agar tetap aman di Play Store.
+- Riwayat file disimpan di penyimpanan aplikasi (bukan di workspace), maksimal
+  20 snapshot per file, dan tidak ikut saat ekspor ZIP.
+- APK release memakai debug signing key (cukup untuk pemakaian pribadi).
+  Untuk distribusi, buat keystore sendiri dan atur `signingConfigs`.
+
+---
+
+## Ide pengembangan lanjutan
+
+- Multi-workspace (pilih folder proyek sendiri) + impor folder lewat SAF native.
+- Viewport preview responsif (HP/tablet) dan formatter JS/TS.
+- Breadcrumb file, go to line, dan drag untuk reorder tab.
+- Terminal ringan (via `pty`) dan integrasi Git.
+- AI completion opsional (endpoint sendiri + API key).
+- Plugin deklaratif untuk tema/snippet/template.
+
+---
+
+## Troubleshooting
+
+| Masalah | Solusi |
+| --- | --- |
+| `minSdkVersion` error saat build | pastikan `minSdk` di `android/app/build.gradle(.kts)` = 21 |
+| Preview kosong / "Preview gagal dimuat" | cek izin `INTERNET` di manifest, lalu rebuild |
+| Halaman preview tidak auto-reload | pastikan `usesCleartextTraffic="true"` ada |
+| Impor folder ditolak / "Folder tidak bisa dibaca" | Android membatasi folder bersama; pakai **Impor ZIP** atau **Impor file** |
+| Snippet tidak muncul | pastikan bahasa snippet `any` atau sesuai file, dan kata kunci diketik sebagai awalan |
+| Riwayat kosong | snapshot dibuat saat file disimpan; tunggu auto-save atau tekan simpan |
+| `flutter analyze` banyak warning | warning deprecation dari Flutter baru, tidak menggagalkan build |
+| Build gagal di dalam `flutter_code_editor` | pakai Flutter **3.24.x** (versi yang dipakai CI); package editor ini belum diperbarui untuk Flutter terbaru |
+| Ingin ganti nama app | ubah `lib/core/app_info.dart` **dan** label di `tool/bootstrap.sh` / `.github/workflows/build-apk.yml` |
+| Ingin ganti applicationId | ubah `--project-name` / `--org` di `tool/bootstrap.sh` dan workflow CI **sebelum rilis pertama** |
+
+---
+
+## Kredit & lisensi
+
+- Ikon merek bahasa/framework memakai **Font Awesome Free**
+  (`font_awesome_flutter`) — ikon CC BY 4.0, font SIL OFL 1.1, kode MIT.
+  Lisensi paket otomatis ikut di halaman lisensi aplikasi.
+- Editor inti memakai `flutter_code_editor`, `highlight`, dan ekosistem
+  Flutter/Dart (BSD-3-Clause).
+
+---
+
+Dibuat untuk belajar dan dipakai sendiri. Silakan modifikasi sesuai kebutuhan.

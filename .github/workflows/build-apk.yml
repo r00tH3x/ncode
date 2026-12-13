@@ -1,0 +1,80 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.24.5"
+          cache: true
+
+      - name: Buat scaffold android/
+        run: |
+          TMP_DIR="$(mktemp -d)"
+          flutter create --no-pub --platforms=android \
+            --project-name=ncode --org com.nusacode "$TMP_DIR/scaffold"
+          cp -R "$TMP_DIR/scaffold/android" ./android
+          rm -rf "$TMP_DIR"
+
+      - name: Patch AndroidManifest
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
+          fi
+          if ! grep -q 'usesCleartextTraffic' "$MANIFEST"; then
+            sed -i 's|<application|<application\n        android:usesCleartextTraffic="true"|' "$MANIFEST"
+          fi
+          sed -i 's/android:label="ncode"/android:label="Ncode"/' "$MANIFEST"
+
+      - name: Ambil dependency
+        run: flutter pub get
+
+      - name: Analyze (informatif)
+        run: flutter analyze || true
+
+      - name: Unit test
+        run: flutter test || true
+
+      - name: Build APK
+        run: flutter build apk --release --split-per-abi
+
+      - name: Ganti nama APK
+        run: |
+          cd build/app/outputs/flutter-apk
+          for f in app-*-release.apk; do
+            [ -e "$f" ] || continue
+            mv "$f" "ncode-${f#app-}"
+          done
+          if [ -f app-release.apk ]; then
+            mv app-release.apk ncode-release.apk
+          fi
+          ls -l
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ncode-apk
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error

@@ -1,0 +1,243 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/file_utils.dart';
+import '../core/language_registry.dart';
+import '../models/editor_document.dart';
+import 'local_history_service.dart';
+import 'preview_server.dart';
+import 'workspace_service.dart';
+
+/// Menyimpan daftar tab yang sedang dibuka dan menangani auto-save.
+class EditorSession extends ChangeNotifier {
+  EditorSession({required this.workspace, this.history});
+
+  final WorkspaceService workspace;
+
+  /// Kalau diisi, setiap simpanan juga dicatat sebagai snapshot pemulihan.
+  final LocalHistoryService? history;
+
+  final List<EditorDocument> _documents = <EditorDocument>[];
+  final Map<String, Timer> _saveTimers = <String, Timer>{};
+  final Map<String, String> _lastSavedText = <String, String>{};
+  int _activeIndex = -1;
+
+  List<EditorDocument> get documents =>
+      List<EditorDocument>.unmodifiable(_documents);
+
+  int get activeIndex => _activeIndex;
+
+  bool get isEmpty => _documents.isEmpty;
+
+  EditorDocument? get active {
+    if (_activeIndex < 0 || _activeIndex >= _documents.length) {
+      return null;
+    }
+    return _documents[_activeIndex];
+  }
+
+  EditorDocument open({
+    required String path,
+    required String text,
+    required LanguageDefinition language,
+  }) {
+    final existing = _documents.indexWhere((doc) => doc.path == path);
+    if (existing >= 0) {
+      _activeIndex = existing;
+      notifyListeners();
+      return _documents[existing];
+    }
+
+    final doc = EditorDocument(
+      path: path,
+      title: baseNameOf(path),
+      languageId: language.id,
+      spec: language.spec,
+      text: text,
+      mode: language.mode,
+    );
+    _lastSavedText[path] = text;
+    doc.controller.addListener(() => _onDocumentChanged(doc));
+
+    _documents.add(doc);
+    _activeIndex = _documents.length - 1;
+    notifyListeners();
+    return doc;
+  }
+
+  void _onDocumentChanged(EditorDocument doc) {
+    final text = doc.controller.fullText;
+    if (_lastSavedText[doc.path] == text) {
+      return;
+    }
+
+    final wasDirty = doc.isDirty;
+    doc.markDirty();
+    if (!wasDirty) {
+      notifyListeners();
+    }
+
+    _saveTimers[doc.path]?.cancel();
+    _saveTimers[doc.path] = Timer(const Duration(milliseconds: 900), () {
+      unawaited(save(doc));
+    });
+  }
+
+  Future<void> save(EditorDocument doc) async {
+    _saveTimers.remove(doc.path)?.cancel();
+
+    final text = doc.controller.fullText;
+    if (_lastSavedText[doc.path] == text) {
+      if (doc.isDirty) {
+        doc.markSaved();
+        notifyListeners();
+      }
+      return;
+    }
+
+    try {
+      await workspace.writeText(doc.path, text);
+      _lastSavedText[doc.path] = text;
+      final wasDirty = doc.isDirty;
+      doc.markSaved();
+      if (wasDirty) {
+        notifyListeners();
+      }
+      PreviewServer.instance.notifyFileChanged();
+      await history?.record(doc.path, text);
+    } catch (error) {
+      debugPrint('Gagal menyimpan ${doc.path}: $error');
+    }
+  }
+
+  Future<void> saveActive() async {
+    final doc = active;
+    if (doc != null) {
+      await save(doc);
+    }
+  }
+
+  Future<void> saveAll() async {
+    for (final doc in List<EditorDocument>.of(_documents)) {
+      await save(doc);
+    }
+  }
+
+  Future<void> setActive(int index) async {
+    if (index == _activeIndex || index < 0 || index >= _documents.length) {
+      return;
+    }
+    await saveActive();
+    _activeIndex = index;
+    notifyListeners();
+  }
+
+  /// Menyesuaikan tab kalau file/folder di workspace diganti nama.
+  void handlePathRenamed(String oldPath, String newPath) {
+    var changed = false;
+    for (final doc in _documents) {
+      if (!_isSameOrInside(doc.path, oldPath)) {
+        continue;
+      }
+      final updated = '$newPath${doc.path.substring(oldPath.length)}';
+      final oldDocPath = doc.path;
+      doc.renameTo(updated, baseNameOf(updated));
+
+      final saved = _lastSavedText.remove(oldDocPath);
+      if (saved != null) {
+        _lastSavedText[updated] = saved;
+      }
+      final timer = _saveTimers.remove(oldDocPath);
+      if (timer != null) {
+        _saveTimers[updated] = timer;
+      }
+      changed = true;
+    }
+    if (changed) {
+      notifyListeners();
+    }
+  }
+
+  /// Menutup tab (tanpa menyimpan) kalau file/foldernya dihapus.
+  void handlePathDeleted(String path) {
+    final removed = <EditorDocument>[];
+    final activeDoc = active;
+    for (final doc in List<EditorDocument>.of(_documents)) {
+      if (_isSameOrInside(doc.path, path)) {
+        removed.add(doc);
+      }
+    }
+    if (removed.isEmpty) {
+      return;
+    }
+
+    for (final doc in removed) {
+      final index = _documents.indexOf(doc);
+      _saveTimers.remove(doc.path)?.cancel();
+      _lastSavedText.remove(doc.path);
+      doc.dispose();
+      _documents.removeAt(index);
+      if (index < _activeIndex) {
+        _activeIndex -= 1;
+      }
+    }
+
+    if (_documents.isEmpty) {
+      _activeIndex = -1;
+    } else if (activeDoc != null && !removed.contains(activeDoc)) {
+      _activeIndex = _documents.indexOf(activeDoc);
+    } else if (_activeIndex >= _documents.length) {
+      _activeIndex = _documents.length - 1;
+    } else if (_activeIndex < 0) {
+      _activeIndex = 0;
+    }
+
+    notifyListeners();
+  }
+
+  bool _isSameOrInside(String path, String parent) =>
+      path == parent || path.startsWith('$parent/');
+
+  Future<void> close(int index) async {
+    if (index < 0 || index >= _documents.length) {
+      return;
+    }
+
+    final doc = _documents[index];
+    await save(doc);
+    _saveTimers.remove(doc.path)?.cancel();
+    _lastSavedText.remove(doc.path);
+    doc.dispose();
+    _documents.removeAt(index);
+
+    if (_documents.isEmpty) {
+      _activeIndex = -1;
+    } else if (index < _activeIndex) {
+      _activeIndex -= 1;
+    } else if (_activeIndex >= _documents.length) {
+      _activeIndex = _documents.length - 1;
+    }
+
+    notifyListeners();
+  }
+
+  Future<void> closeAll() async {
+    while (_documents.isNotEmpty) {
+      await close(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final timer in _saveTimers.values) {
+      timer.cancel();
+    }
+    _saveTimers.clear();
+    for (final doc in _documents) {
+      doc.dispose();
+    }
+    _documents.clear();
+    super.dispose();
+  }
+}

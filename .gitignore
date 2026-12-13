@@ -1,0 +1,21 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+*.iml
+.idea/
+.vscode/
+
+# Folder platform dibuat otomatis oleh tool/bootstrap.sh
+/android/
+/ios/
+/web/
+/linux/
+/macos/
+/windows/
+
+# OS
+.DS_Store

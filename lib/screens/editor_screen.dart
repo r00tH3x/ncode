@@ -1,0 +1,1306 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_code_editor/flutter_code_editor.dart';
+import 'package:provider/provider.dart';
+
+import '../autocomplete/emmet.dart';
+import '../autocomplete/engine.dart';
+import '../autocomplete/models.dart';
+import '../autocomplete/specs.dart' show kCursorMarker;
+import '../core/editor_theme.dart';
+import '../core/file_icons.dart';
+import '../core/file_utils.dart';
+import '../core/formatter.dart';
+import '../core/language_registry.dart';
+import '../models/editor_document.dart';
+import '../services/editor_session.dart';
+import '../services/outline_service.dart';
+import '../services/project_io_service.dart';
+import '../services/settings_service.dart';
+import '../services/snippet_service.dart';
+import '../services/template_service.dart';
+import '../services/workspace_service.dart';
+import '../widgets/completion_bar.dart';
+import '../widgets/file_explorer.dart';
+import '../widgets/find_replace_bar.dart';
+import '../widgets/history_sheet.dart';
+import '../widgets/outline_sheet.dart';
+import '../widgets/quick_open_sheet.dart';
+import 'preview_screen.dart';
+import 'project_search_screen.dart';
+import 'settings_screen.dart';
+import 'snippet_manager_screen.dart';
+import 'template_picker_screen.dart';
+
+class EditorScreen extends StatefulWidget {
+  const EditorScreen({super.key});
+
+  @override
+  State<EditorScreen> createState() => _EditorScreenState();
+}
+
+class _EditorScreenState extends State<EditorScreen> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final GlobalKey<_EditorBodyState> _editorBodyKey =
+      GlobalKey<_EditorBodyState>();
+  bool _showFind = false;
+  bool _showSplitPreview = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.watch<EditorSession>();
+    final doc = session.active;
+    final isWide = MediaQuery.sizeOf(context).width >= 900;
+
+    final explorer = FileExplorer(
+      compact: true,
+      activePath: doc?.path,
+      onOpenDocument: _openFromExplorer,
+    );
+
+    final canPreview = doc != null && !isBinaryFile(doc.path);
+    final splitActive = _showSplitPreview && canPreview;
+
+    final editorBody = doc == null
+        ? const _EmptyEditor()
+        : _EditorBody(
+            key: _editorBodyKey,
+            doc: doc,
+            showFind: _showFind,
+            onCloseFind: () => setState(() => _showFind = false),
+          );
+
+    final editor = doc == null
+        ? editorBody
+        : Column(
+            children: [
+              _EditorToolbar(
+                session: session,
+                doc: doc,
+                onPreview: () => _openPreview(context, doc),
+                onFind: () => setState(() => _showFind = !_showFind),
+                onFormat: supportsFormatting(doc.languageId)
+                    ? () => _formatActive(doc)
+                    : null,
+                onOutline: () => _openOutline(doc),
+                onEmmet:
+                    doc.languageId == 'html' ? () => _expandEmmet(doc) : null,
+              ),
+              _TabStrip(session: session),
+              Expanded(
+                child: splitActive
+                    ? _SplitPreviewLayout(doc: doc, editor: editorBody)
+                    : editorBody,
+              ),
+            ],
+          );
+
+    final panel = SafeArea(
+      child: Column(
+        children: [
+          const _PanelHeader(),
+          const Divider(height: 1),
+          Expanded(child: explorer),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      key: _scaffoldKey,
+      appBar: AppBar(
+        leading: const BackButton(),
+        title: _EditorTitle(doc: doc),
+        actions: [
+          if (doc != null && !isBinaryFile(doc.path))
+            IconButton(
+              tooltip: splitActive
+                  ? 'Tutup pratinjau samping'
+                  : 'Pratinjau di samping',
+              icon: Icon(
+                Icons.vertical_split,
+                color:
+                    splitActive ? Theme.of(context).colorScheme.primary : null,
+              ),
+              onPressed: () => _toggleSplitPreview(doc),
+            ),
+          IconButton(
+            tooltip: 'Cari file (quick open)',
+            icon: const Icon(Icons.manage_search),
+            onPressed: _openQuickOpen,
+          ),
+          if (!isWide)
+            IconButton(
+              tooltip: 'Pohon proyek',
+              icon: const Icon(Icons.account_tree_outlined),
+              onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+            ),
+          PopupMenuButton<String>(
+            onSelected: (value) async {
+              if (value == 'settings') {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                );
+              } else if (value == 'find_project') {
+                await _openProjectSearch();
+              } else if (value == 'template') {
+                await _newFromTemplate();
+              } else if (value == 'snippets') {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SnippetManagerScreen(),
+                  ),
+                );
+              } else if (value == 'history') {
+                final active = context.read<EditorSession>().active;
+                if (active != null) {
+                  await showFileHistorySheet(
+                    context,
+                    path: active.path,
+                    title: active.title,
+                    controller: active.controller,
+                  );
+                }
+              } else if (value == 'import_folder') {
+                await _importFolder();
+              } else if (value == 'import_files') {
+                await _importFiles();
+              } else if (value == 'import_zip') {
+                await _importZip();
+              } else if (value == 'export_zip') {
+                await _exportZip();
+              } else if (value == 'close_all') {
+                await session.closeAll();
+                if (context.mounted) {
+                  Navigator.of(context).maybePop();
+                }
+              }
+            },
+            itemBuilder: (context) => const <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                value: 'find_project',
+                child: Text('Cari di proyek'),
+              ),
+              PopupMenuItem<String>(
+                value: 'template',
+                child: Text('Proyek dari template'),
+              ),
+              PopupMenuItem<String>(
+                value: 'snippets',
+                child: Text('Snippet saya'),
+              ),
+              PopupMenuItem<String>(
+                value: 'history',
+                child: Text('Riwayat file'),
+              ),
+              PopupMenuDivider(),
+              PopupMenuItem<String>(
+                value: 'import_folder',
+                child: Text('Impor folder'),
+              ),
+              PopupMenuItem<String>(
+                value: 'import_files',
+                child: Text('Impor file'),
+              ),
+              PopupMenuItem<String>(
+                value: 'import_zip',
+                child: Text('Impor ZIP'),
+              ),
+              PopupMenuItem<String>(
+                value: 'export_zip',
+                child: Text('Ekspor ZIP'),
+              ),
+              PopupMenuDivider(),
+              PopupMenuItem<String>(
+                value: 'settings',
+                child: Text('Pengaturan'),
+              ),
+              PopupMenuItem<String>(
+                value: 'close_all',
+                child: Text('Tutup semua tab'),
+              ),
+            ],
+          ),
+        ],
+      ),
+      drawer: isWide
+          ? null
+          : Drawer(
+              width: 300,
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    const _PanelHeader(),
+                    const Divider(height: 1),
+                    Expanded(child: explorer),
+                  ],
+                ),
+              ),
+            ),
+      body: isWide
+          ? Row(
+              children: [
+                SizedBox(width: 290, child: panel),
+                const VerticalDivider(width: 1),
+                Expanded(child: editor),
+              ],
+            )
+          : editor,
+    );
+  }
+
+  Future<void> _openFromExplorer(String path, String text) async {
+    final session = context.read<EditorSession>();
+    session.open(path: path, text: text, language: languageForPath(path));
+
+    final scaffold = _scaffoldKey.currentState;
+    if (scaffold != null && scaffold.isDrawerOpen) {
+      scaffold.closeDrawer();
+    }
+  }
+
+  Future<void> _openQuickOpen() async {
+    final workspace = context.read<WorkspaceService>();
+    if (workspace.allFiles.isEmpty) {
+      await workspace.refresh();
+      if (!mounted) {
+        return;
+      }
+    }
+
+    await showQuickOpenSheet(
+      context: context,
+      files: workspace.allFiles,
+      onSelected: (entry) async {
+        if (isBinaryFile(entry.path)) {
+          if (!mounted) {
+            return;
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('File biner tidak bisa dibuka')),
+          );
+          return;
+        }
+        try {
+          final text = await workspace.readText(entry.path);
+          if (!mounted) {
+            return;
+          }
+          await _openFromExplorer(entry.path, text);
+        } catch (error) {
+          if (!mounted) {
+            return;
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Gagal membuka file: $error')),
+          );
+        }
+      },
+    );
+  }
+
+  Future<void> _openProjectSearch() async {
+    await openProjectSearch(
+      context,
+      onOpen: (match) async {
+        final workspace = context.read<WorkspaceService>();
+        try {
+          final text = await workspace.readText(match.path);
+          if (!mounted) {
+            return;
+          }
+          await _openFromExplorer(match.path, text);
+          final doc = context.read<EditorSession>().active;
+          if (doc != null && doc.path == match.path) {
+            doc.controller.selection = TextSelection.collapsed(
+              offset: match.offset.clamp(0, doc.controller.text.length).toInt(),
+            );
+          }
+        } catch (error) {
+          if (!mounted) {
+            return;
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Gagal membuka hasil: $error')),
+          );
+        }
+      },
+    );
+  }
+
+  Future<void> _newFromTemplate() async {
+    final template = await showTemplatePicker(context);
+    if (template == null || !mounted) {
+      return;
+    }
+    final workspace = context.read<WorkspaceService>();
+    try {
+      final path = await applyTemplate(workspace, template);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Folder "${baseNameOf(path)}" dibuat dari template'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuat template: $error')),
+      );
+    }
+  }
+
+  Future<void> _importFolder() async {
+    final workspace = context.read<WorkspaceService>();
+    try {
+      final summary = await ProjectIoService.importFolder(workspace);
+      if (summary == null || !mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${summary.fileCount} file diimpor ke "${summary.folderName}"',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengimpor folder: $error')),
+      );
+    }
+  }
+
+  Future<void> _importFiles() async {
+    final workspace = context.read<WorkspaceService>();
+    try {
+      final summary = await ProjectIoService.importFiles(workspace);
+      if (summary == null || !mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${summary.fileCount} file diimpor ke "${summary.folderName}"',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengimpor file: $error')),
+      );
+    }
+  }
+
+  Future<void> _importZip() async {
+    final workspace = context.read<WorkspaceService>();
+    try {
+      final summary = await ProjectIoService.importZip(workspace);
+      if (summary == null || !mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${summary.fileCount} file diimpor ke "${summary.folderName}"',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengimpor ZIP: $error')),
+      );
+    }
+  }
+
+  Future<void> _exportZip() async {
+    final workspace = context.read<WorkspaceService>();
+    try {
+      final file = await ProjectIoService.exportZip(workspace);
+      if (file == null || !mounted) {
+        return;
+      }
+      await ProjectIoService.shareFile(file);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('ZIP proyek siap dibagikan (${baseNameOf(file.path)})'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengekspor ZIP: $error')),
+      );
+    }
+  }
+
+  void _expandEmmet(EditorDocument doc) {
+    final controller = doc.controller;
+    final selection = controller.selection;
+    if (!selection.isValid) {
+      return;
+    }
+
+    final text = controller.text;
+    final cursor = selection.baseOffset;
+    const engine = AutocompleteEngine();
+    final abbreviation = engine.abbreviationAt(text, cursor);
+    final expanded = EmmetExpander.expand(abbreviation);
+
+    if (abbreviation.isEmpty || expanded == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Letakkan kursor setelah singkatan Emmet, misalnya ! atau div.container',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final start = cursor - abbreviation.length;
+    final before = text.substring(0, start);
+    final lineStart = before.lastIndexOf('\n') + 1;
+    final indent = leadingWhitespace(before.substring(lineStart));
+
+    var insert = expanded;
+    if (indent.isNotEmpty) {
+      insert = insert.replaceAll('\n', '\n$indent');
+    }
+
+    var caret = start + insert.length;
+    final marker = insert.indexOf(kCursorMarker);
+    if (marker >= 0) {
+      insert = insert.replaceFirst(kCursorMarker, '');
+      caret = start + marker;
+    }
+
+    controller.selection = TextSelection(
+      baseOffset: start,
+      extentOffset: cursor,
+    );
+    controller.insertStr(insert);
+    controller.setCursor(caret.clamp(0, controller.text.length).toInt());
+  }
+
+  Future<void> _openPreview(BuildContext context, EditorDocument doc) async {
+    if (isBinaryFile(doc.path)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('File biner tidak bisa di-preview')),
+      );
+      return;
+    }
+
+    final session = context.read<EditorSession>();
+    await session.save(doc);
+    if (!context.mounted) {
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PreviewScreen(filePath: doc.path),
+      ),
+    );
+  }
+
+  Future<void> _toggleSplitPreview(EditorDocument doc) async {
+    if (_showSplitPreview) {
+      setState(() => _showSplitPreview = false);
+      return;
+    }
+
+    await context.read<EditorSession>().save(doc);
+    if (!mounted) {
+      return;
+    }
+    setState(() => _showSplitPreview = true);
+  }
+
+  void _formatActive(EditorDocument doc) {
+    final text = doc.controller.fullText;
+    final result = formatDocument(languageId: doc.languageId, text: text);
+
+    if (!result.ok) {
+      _notify(result.error ?? 'Dokumen gagal dirapikan.');
+      return;
+    }
+
+    final formatted = result.text!;
+    if (formatted == text) {
+      _notify('Dokumen sudah rapi.');
+      return;
+    }
+
+    final selection = doc.controller.selection;
+    final offset = selection.start;
+
+    // Guard against CodeController's "auto close bracket" heuristic, which
+    // can trigger when the replacement happens to be exactly one character
+    // longer. Selecting everything makes the heuristic skip (selection is
+    // not collapsed).
+    if (formatted.length == text.length + 1 &&
+        selection.isValid &&
+        selection.isCollapsed &&
+        formatted.isNotEmpty) {
+      final riskyOffset = offset.clamp(0, formatted.length - 1).toInt();
+      final riskyChar = formatted[riskyOffset];
+      if (const <String>{'{', '[', '(', '`', '"', "'"}.contains(riskyChar)) {
+        doc.controller.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: text.length,
+        );
+      }
+    }
+
+    doc.controller.value = TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(
+        offset: offset.clamp(0, formatted.length).toInt(),
+      ),
+    );
+    _notify('Dokumen dirapikan.');
+  }
+
+  Future<void> _openOutline(EditorDocument doc) async {
+    final symbols = extractOutline(
+      languageId: doc.languageId,
+      text: doc.controller.fullText,
+    );
+
+    await showOutlineSheet(
+      context,
+      fileName: doc.title,
+      symbols: symbols,
+      onSelected: (symbol) {
+        if (doc.isDisposed) {
+          return;
+        }
+        doc.controller.setCursor(
+          symbol.offset.clamp(0, doc.controller.text.length).toInt(),
+        );
+      },
+    );
+  }
+
+  void _notify(String message) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _EditorTitle extends StatelessWidget {
+  const _EditorTitle({required this.doc});
+
+  final EditorDocument? doc;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = doc;
+    if (active == null) {
+      return const Text('Editor', overflow: TextOverflow.ellipsis);
+    }
+
+    final icon = fileTypeIconForPath(
+      active.path,
+      fallbackColor: Theme.of(context).colorScheme.primary,
+    );
+
+    return Row(
+      children: [
+        Icon(icon.icon, size: 17, color: icon.color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(active.title, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    );
+  }
+}
+
+class _PanelHeader extends StatelessWidget {
+  const _PanelHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+      child: Row(
+        children: [
+          Icon(Icons.account_tree_outlined, size: 18, color: scheme.primary),
+          const SizedBox(width: 8),
+          const Text(
+            'Pohon proyek',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditorToolbar extends StatelessWidget {
+  const _EditorToolbar({
+    required this.session,
+    required this.doc,
+    required this.onPreview,
+    required this.onFind,
+    required this.onOutline,
+    this.onEmmet,
+    this.onFormat,
+  });
+
+  final EditorSession session;
+  final EditorDocument doc;
+  final VoidCallback onPreview;
+  final VoidCallback onFind;
+  final VoidCallback onOutline;
+  final VoidCallback? onEmmet;
+  final VoidCallback? onFormat;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Container(
+      height: 42,
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(
+          bottom: BorderSide(color: scheme.outlineVariant, width: 0.6),
+        ),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Urungkan',
+            visualDensity: VisualDensity.compact,
+            iconSize: 20,
+            icon: const Icon(Icons.undo),
+            onPressed: () => doc.controller.historyController.undo(),
+          ),
+          IconButton(
+            tooltip: 'Ulangi',
+            visualDensity: VisualDensity.compact,
+            iconSize: 20,
+            icon: const Icon(Icons.redo),
+            onPressed: () => doc.controller.historyController.redo(),
+          ),
+          IconButton(
+            tooltip: 'Cari & ganti (dalam file)',
+            visualDensity: VisualDensity.compact,
+            iconSize: 20,
+            icon: const Icon(Icons.search),
+            onPressed: onFind,
+          ),
+          if (onFormat != null)
+            IconButton(
+              tooltip: 'Rapikan dokumen',
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              icon: const Icon(Icons.format_align_left),
+              onPressed: onFormat,
+            ),
+          IconButton(
+            tooltip: 'Outline dokumen',
+            visualDensity: VisualDensity.compact,
+            iconSize: 20,
+            icon: const Icon(Icons.list_alt),
+            onPressed: onOutline,
+          ),
+          if (onEmmet != null)
+            IconButton(
+              tooltip: 'Perluas Emmet (mis. ! atau div.container)',
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              icon: const Icon(Icons.auto_fix_high),
+              onPressed: onEmmet,
+            ),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Simpan',
+            visualDensity: VisualDensity.compact,
+            iconSize: 20,
+            icon: const Icon(Icons.save_outlined),
+            onPressed: () => session.saveActive(),
+          ),
+          IconButton(
+            tooltip: 'Live preview',
+            visualDensity: VisualDensity.compact,
+            iconSize: 20,
+            icon: const Icon(Icons.play_arrow_rounded),
+            onPressed: onPreview,
+          ),
+          const SizedBox(width: 2),
+        ],
+      ),
+    );
+  }
+}
+
+class _SplitPreviewLayout extends StatelessWidget {
+  const _SplitPreviewLayout({required this.doc, required this.editor});
+
+  final EditorDocument doc;
+  final Widget editor;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final preview = PreviewPane(
+          filePath: doc.path,
+          showToolbar: true,
+        );
+
+        if (constraints.maxWidth >= 700) {
+          final width =
+              (constraints.maxWidth * 0.42).clamp(260.0, 460.0).toDouble();
+          return Row(
+            children: [
+              Expanded(child: editor),
+              const VerticalDivider(width: 1),
+              SizedBox(width: width, child: preview),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            Expanded(flex: 3, child: editor),
+            const Divider(height: 1),
+            Expanded(flex: 2, child: preview),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _EmptyEditor extends StatelessWidget {
+  const _EmptyEditor();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.code_off_rounded, size: 48, color: scheme.outline),
+          const SizedBox(height: 12),
+          Text(
+            'Belum ada file yang dibuka',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabStrip extends StatelessWidget {
+  const _TabStrip({required this.session});
+
+  final EditorSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Container(
+      height: 44,
+      color: scheme.surfaceContainerHighest,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: session.documents.length,
+        itemBuilder: (context, index) {
+          final doc = session.documents[index];
+          final selected = index == session.activeIndex;
+          final icon = fileTypeIconForPath(
+            doc.path,
+            fallbackColor: scheme.primary,
+          );
+
+          return InkWell(
+            onTap: () => session.setActive(index),
+            child: Container(
+              padding: const EdgeInsets.only(left: 12, right: 2),
+              decoration: BoxDecoration(
+                color: selected ? scheme.surface : Colors.transparent,
+                border: Border(
+                  right: BorderSide(color: scheme.outlineVariant),
+                  bottom: BorderSide(
+                    color: selected ? scheme.primary : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(icon.icon, size: 14, color: icon.color),
+                  const SizedBox(width: 6),
+                  if (doc.isDirty)
+                    Container(
+                      width: 7,
+                      height: 7,
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  Text(
+                    doc.title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                  IconButton(
+                    iconSize: 16,
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Tutup tab',
+                    icon: const Icon(Icons.close),
+                    onPressed: () async {
+                      await session.close(index);
+                      if (session.isEmpty && context.mounted) {
+                        Navigator.of(context).maybePop();
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _EditorBody extends StatefulWidget {
+  const _EditorBody({
+    super.key,
+    required this.doc,
+    required this.showFind,
+    required this.onCloseFind,
+  });
+
+  final EditorDocument doc;
+  final bool showFind;
+  final VoidCallback onCloseFind;
+
+  @override
+  State<_EditorBody> createState() => _EditorBodyState();
+}
+
+class _EditorBodyState extends State<_EditorBody> {
+  static const AutocompleteEngine _engine = AutocompleteEngine();
+
+  List<CompletionItem> _items = const <CompletionItem>[];
+  String _prefix = '';
+  bool _dismissed = false;
+
+  CodeController get _controller => widget.doc.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_handleChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _EditorBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.doc != widget.doc) {
+      if (!oldWidget.doc.isDisposed) {
+        oldWidget.doc.controller.removeListener(_handleChange);
+      }
+      widget.doc.controller.addListener(_handleChange);
+      _items = const <CompletionItem>[];
+      _prefix = '';
+      _dismissed = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (!widget.doc.isDisposed) {
+      widget.doc.controller.removeListener(_handleChange);
+    }
+    super.dispose();
+  }
+
+  void _handleChange() {
+    if (!mounted) {
+      return;
+    }
+
+    final selection = _controller.selection;
+    if (!selection.isValid || !selection.isCollapsed) {
+      _setSuggestions(const <CompletionItem>[], '');
+      return;
+    }
+
+    final text = _controller.text;
+    final cursor = selection.baseOffset;
+    if (cursor < 0 || cursor > text.length) {
+      _setSuggestions(const <CompletionItem>[], '');
+      return;
+    }
+
+    final prefix = _engine.prefixAt(text, cursor);
+    if (prefix != _prefix) {
+      _dismissed = false;
+    }
+
+    // Emmet-lite: `!`, `div.container`, `ul>li*3`, dll. Ditangani sebelum
+    // prefix biasa karena `!`, `.`, `>` bukan karakter kata.
+    if (widget.doc.languageId == 'html' &&
+        !_engine.inHtmlRawText(text, cursor)) {
+      final abbreviation = _engine.abbreviationAt(text, cursor);
+      if (EmmetExpander.shouldOffer(abbreviation)) {
+        final expanded = EmmetExpander.expand(abbreviation);
+        if (expanded != null) {
+          final key = '\u0000emmet:$abbreviation';
+          if (key != _prefix) {
+            _dismissed = false;
+          }
+          _setSuggestions(
+            _dismissed
+                ? const <CompletionItem>[]
+                : <CompletionItem>[
+                    CompletionItem(
+                      label: 'Emmet: $abbreviation',
+                      insert: expanded,
+                      replaceStart: cursor - abbreviation.length,
+                      detail: 'Perluas singkatan',
+                      kind: CompletionKind.snippet,
+                    ),
+                  ],
+            key,
+          );
+          return;
+        }
+      }
+    }
+
+    if (prefix.isEmpty || _dismissed) {
+      _setSuggestions(const <CompletionItem>[], prefix);
+      return;
+    }
+
+    final items = _engine.suggest(
+      text: text,
+      cursor: cursor,
+      spec: widget.doc.spec,
+      languageId: widget.doc.languageId,
+    );
+    _setSuggestions(
+      _withUserSnippets(items, prefix, widget.doc.languageId, cursor),
+      prefix,
+    );
+  }
+
+  /// Menambahkan snippet buatan pengguna di atas saran bawaan.
+  List<CompletionItem> _withUserSnippets(
+    List<CompletionItem> items,
+    String prefix,
+    String languageId,
+    int cursor,
+  ) {
+    if (prefix.isEmpty) {
+      return items;
+    }
+    final lower = prefix.toLowerCase();
+    final custom = <CompletionItem>[];
+    for (final snippet in context.read<SnippetService>().forLanguage(
+          languageId,
+        )) {
+      if (!snippet.label.toLowerCase().startsWith(lower)) {
+        continue;
+      }
+      custom.add(
+        CompletionItem(
+          label: snippet.label,
+          insert: snippet.body,
+          replaceStart: cursor - prefix.length,
+          detail: snippet.description.isEmpty
+              ? 'Snippet saya'
+              : snippet.description,
+          kind: CompletionKind.snippet,
+        ),
+      );
+      if (custom.length >= 4) {
+        break;
+      }
+    }
+    if (custom.isEmpty) {
+      return items;
+    }
+    return <CompletionItem>[...custom, ...items];
+  }
+
+  void _setSuggestions(List<CompletionItem> items, String prefix) {
+    if (prefix == _prefix && _sameItems(items, _items)) {
+      return;
+    }
+    setState(() {
+      _items = items;
+      _prefix = prefix;
+    });
+  }
+
+  bool _sameItems(List<CompletionItem> a, List<CompletionItem> b) {
+    if (a.length != b.length) {
+      return false;
+    }
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].label != b[i].label ||
+          a[i].insertText != b[i].insertText ||
+          a[i].kind != b[i].kind) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _dismiss() {
+    setState(() {
+      _dismissed = true;
+      _items = const <CompletionItem>[];
+    });
+  }
+
+  void _insert(CompletionItem item) {
+    final controller = _controller;
+    final text = controller.text;
+    final selection = controller.selection;
+    if (!selection.isValid) {
+      return;
+    }
+
+    final cursor = selection.baseOffset;
+    if (cursor < 0 || cursor > text.length) {
+      return;
+    }
+
+    final prefix = _engine.prefixAt(text, cursor);
+    final start = item.replaceStart ?? (cursor - prefix.length);
+
+    final before = start > 0 ? text.substring(0, start) : '';
+    final lineStart = before.lastIndexOf('\n') + 1;
+    final indent = leadingWhitespace(text.substring(lineStart, start));
+
+    var insert = _engine.contextualInsert(
+      text: text,
+      prefixStart: start,
+      item: item,
+    );
+    if (indent.isNotEmpty) {
+      insert = insert.replaceAll('\n', '\n$indent');
+    }
+
+    var caret = start + insert.length;
+    final marker = insert.indexOf(kCursorMarker);
+    if (marker >= 0) {
+      insert = insert.replaceFirst(kCursorMarker, '');
+      caret = start + marker;
+    }
+
+    controller.selection = TextSelection(
+      baseOffset: start,
+      extentOffset: cursor,
+    );
+    controller.insertStr(insert);
+    controller.setCursor(caret.clamp(0, controller.text.length).toInt());
+
+    setState(() {
+      _items = const <CompletionItem>[];
+      _prefix = '';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsService>();
+    final theme = editorThemeById(settings.editorThemeId);
+    final gutterWidth = 20 + settings.fontSize * 3;
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+
+    return Column(
+      children: [
+        if (widget.showFind)
+          FindReplaceBar(
+            controller: _controller,
+            onClose: widget.onCloseFind,
+          ),
+        Expanded(
+          child: CodeTheme(
+            data: CodeThemeData(styles: theme.styles),
+            child: Container(
+              color: theme.background,
+              child: CodeField(
+                controller: _controller,
+                expands: true,
+                wrap: settings.wordWrap,
+                background: theme.background,
+                cursorColor: theme.foreground,
+                padding: const EdgeInsets.only(right: 12, bottom: 32),
+                textStyle: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: settings.fontSize,
+                  height: 1.45,
+                  color: theme.foreground,
+                ),
+                gutterStyle: settings.showLineNumbers
+                    ? GutterStyle(
+                        width: gutterWidth,
+                        background: theme.background,
+                        showErrors: false,
+                        showFoldingHandles: true,
+                        textStyle: TextStyle(
+                          fontSize: settings.fontSize * 0.85,
+                          color: theme.foreground.withAlpha(115),
+                        ),
+                      )
+                    : GutterStyle.none,
+              ),
+            ),
+          ),
+        ),
+        if (settings.showAutocomplete && _items.isNotEmpty)
+          CompletionBar(
+            items: _items,
+            onSelected: _insert,
+            onDismiss: _dismiss,
+          ),
+        if (keyboardVisible) _QuickKeysBar(controller: _controller),
+      ],
+    );
+  }
+}
+
+class _QuickKeysBar extends StatelessWidget {
+  const _QuickKeysBar({required this.controller});
+
+  final CodeController controller;
+
+  static const List<String> _keys = <String>[
+    'Tab',
+    '←',
+    '→',
+    '(',
+    ')',
+    '{',
+    '}',
+    '[',
+    ']',
+    '<',
+    '>',
+    '=',
+    ';',
+    ':',
+    '"',
+    "'",
+    '/',
+    '*',
+    '+',
+    '-',
+    '_',
+    '!',
+    '?',
+    '@',
+    '#',
+    '.',
+    ',',
+  ];
+
+  void _handle(String key) {
+    final selection = controller.selection;
+    if (!selection.isValid) {
+      return;
+    }
+
+    switch (key) {
+      case 'Tab':
+        controller.insertStr('  ');
+      case '←':
+        final back = selection.baseOffset - 1;
+        controller.setCursor(back < 0 ? 0 : back);
+      case '→':
+        final forward = selection.baseOffset + 1;
+        final max = controller.text.length;
+        controller.setCursor(forward > max ? max : forward);
+      default:
+        controller.insertStr(key);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Material(
+      color: scheme.surfaceContainerHighest,
+      child: SizedBox(
+        height: 40,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          itemCount: _keys.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 4),
+          itemBuilder: (context, index) {
+            final key = _keys[index];
+            final isTab = key == 'Tab';
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _handle(key),
+              child: Container(
+                alignment: Alignment.center,
+                padding: EdgeInsets.symmetric(horizontal: isTab ? 12 : 9),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: scheme.outlineVariant, width: 0.6),
+                ),
+                child: Text(
+                  key,
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 13,
+                    fontWeight: isTab ? FontWeight.w600 : FontWeight.w400,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

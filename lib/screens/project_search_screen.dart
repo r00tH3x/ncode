@@ -1,0 +1,280 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/file_icons.dart';
+import '../services/project_search_service.dart';
+import '../services/workspace_service.dart';
+
+/// Membuka layar pencarian teks di seluruh proyek.
+Future<void> openProjectSearch(
+  BuildContext context, {
+  required ValueChanged<ProjectSearchMatch> onOpen,
+}) {
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ProjectSearchScreen(onOpen: onOpen),
+    ),
+  );
+}
+
+class ProjectSearchScreen extends StatefulWidget {
+  const ProjectSearchScreen({super.key, required this.onOpen});
+
+  final ValueChanged<ProjectSearchMatch> onOpen;
+
+  @override
+  State<ProjectSearchScreen> createState() => _ProjectSearchScreenState();
+}
+
+class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
+  final TextEditingController _query = TextEditingController();
+  final ProjectSearchService _service = const ProjectSearchService();
+
+  List<ProjectSearchMatch> _matches = const <ProjectSearchMatch>[];
+  bool _caseSensitive = false;
+  bool _regex = false;
+  bool _searching = false;
+  bool _truncated = false;
+  int _scanned = 0;
+  String? _error;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _query.addListener(_scheduleSearch);
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _scheduleSearch() {
+    setState(() {});
+    final request = ++_request;
+    Future<void>.delayed(const Duration(milliseconds: 320), () async {
+      if (!mounted || request != _request) {
+        return;
+      }
+      await _runSearch();
+    });
+  }
+
+  Future<void> _runSearch() async {
+    final workspace = context.read<WorkspaceService>();
+    final query = _query.text.trim();
+    if (query.isEmpty) {
+      setState(() {
+        _matches = const <ProjectSearchMatch>[];
+        _error = null;
+        _truncated = false;
+        _scanned = 0;
+      });
+      return;
+    }
+
+    setState(() {
+      _searching = true;
+      _error = null;
+    });
+
+    final queryAtStart = query;
+    try {
+      final result = await _service.search(
+        workspace: workspace,
+        query: query,
+        caseSensitive: _caseSensitive,
+        regex: _regex,
+      );
+      if (!mounted || _query.text.trim() != queryAtStart) {
+        return;
+      }
+      setState(() {
+        _matches = result.matches;
+        _scanned = result.filesScanned;
+        _truncated = result.truncated;
+        _searching = false;
+      });
+    } catch (error) {
+      if (!mounted || _query.text.trim() != queryAtStart) {
+        return;
+      }
+      setState(() {
+        _error = error is FormatException
+            ? 'Pola regex tidak valid: ${error.message}'
+            : 'Pencarian gagal: $error';
+        _matches = const <ProjectSearchMatch>[];
+        _searching = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final byFile = <String, List<ProjectSearchMatch>>{};
+    for (final match in _matches) {
+      byFile.putIfAbsent(match.path, () => <ProjectSearchMatch>[]).add(match);
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Cari di proyek'),
+        actions: [
+          IconButton(
+            tooltip: 'Case-sensitive',
+            isSelected: _caseSensitive,
+            icon: const Icon(Icons.text_fields),
+            onPressed: () {
+              setState(() => _caseSensitive = !_caseSensitive);
+              _scheduleSearch();
+            },
+          ),
+          IconButton(
+            tooltip: 'Regex',
+            isSelected: _regex,
+            icon: const Icon(Icons.data_object),
+            onPressed: () {
+              setState(() => _regex = !_regex);
+              _scheduleSearch();
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            child: TextField(
+              controller: _query,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _runSearch(),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: 'Kata kunci di semua file',
+                border: const OutlineInputBorder(),
+                isDense: true,
+                suffixIcon: _query.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Bersihkan',
+                        icon: const Icon(Icons.close),
+                        onPressed: _query.clear,
+                      ),
+              ),
+            ),
+          ),
+          if (_searching) const LinearProgressIndicator(minHeight: 2),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          Expanded(
+            child: _matches.isEmpty
+                ? Center(
+                    child: Text(
+                      _searching
+                          ? 'Mencari…'
+                          : _query.text.trim().isEmpty
+                              ? 'Ketik untuk mencari di seluruh proyek'
+                              : 'Tidak ada hasil',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : ListView(
+                    children: [
+                      for (final entry in byFile.entries)
+                        _FileGroup(
+                          matches: entry.value,
+                          onOpen: (match) {
+                            Navigator.of(context).pop();
+                            widget.onOpen(match);
+                          },
+                        ),
+                      if (_truncated)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            'Hasil dipotong. Persempit kata kunci untuk '
+                            'melihat sisanya.',
+                            style: TextStyle(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                        child: Text(
+                          '${_matches.length} hasil di $_scanned file',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FileGroup extends StatelessWidget {
+  const _FileGroup({required this.matches, required this.onOpen});
+
+  final List<ProjectSearchMatch> matches;
+  final ValueChanged<ProjectSearchMatch> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = matches.first;
+    final segments = first.relativePath.split('/');
+    final name = segments.isEmpty ? first.relativePath : segments.last;
+    final folder = segments.length > 1
+        ? segments.sublist(0, segments.length - 1).join('/')
+        : '';
+    final icon = fileTypeIconForPath(
+      first.path,
+      fallbackColor: Theme.of(context).colorScheme.primary,
+    );
+
+    return ExpansionTile(
+      initiallyExpanded: true,
+      leading: Icon(icon.icon, color: icon.color),
+      title: Text(name, overflow: TextOverflow.ellipsis),
+      subtitle: folder.isEmpty ? null : Text(folder),
+      trailing: Text(
+        '${matches.length}',
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
+      children: [
+        for (final match in matches)
+          ListTile(
+            dense: true,
+            title: Text(
+              match.preview,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            ),
+            subtitle: Text('Baris ${match.line}, kolom ${match.column}'),
+            onTap: () => onOpen(match),
+          ),
+      ],
+    );
+  }
+}

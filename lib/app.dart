@@ -1,0 +1,53 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'core/app_info.dart';
+import 'screens/home_screen.dart';
+import 'services/editor_session.dart';
+import 'services/local_history_service.dart';
+import 'services/settings_service.dart';
+import 'services/snippet_service.dart';
+import 'services/workspace_service.dart';
+import 'theme/app_theme.dart';
+
+class NcodeApp extends StatelessWidget {
+  const NcodeApp({
+    super.key,
+    required this.settings,
+    required this.workspace,
+    required this.session,
+    required this.snippets,
+    required this.history,
+  });
+
+  final SettingsService settings;
+  final WorkspaceService workspace;
+  final EditorSession session;
+  final SnippetService snippets;
+  final LocalHistoryService history;
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+        ChangeNotifierProvider<WorkspaceService>.value(value: workspace),
+        ChangeNotifierProvider<EditorSession>.value(value: session),
+        ChangeNotifierProvider<SnippetService>.value(value: snippets),
+        Provider<LocalHistoryService>.value(value: history),
+      ],
+      child: Consumer<SettingsService>(
+        builder: (context, settingsService, _) {
+          return MaterialApp(
+            title: kAppName,
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: settingsService.themeMode,
+            home: const HomeScreen(),
+          );
+        },
+      ),
+    );
+  }
+}
