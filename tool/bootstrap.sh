@@ -44,10 +44,13 @@ sed -i.bak 's/android:label="ncode"/android:label="Ncode"/' "$MANIFEST"
 rm -f "$MANIFEST.bak"
 
 # webview_flutter butuh minSdk 21.
+# flutter_plugin_android_lifecycle butuh compileSdk 35.
 for GRADLE in "$ROOT/android/app/build.gradle" "$ROOT/android/app/build.gradle.kts"; do
   [ -f "$GRADLE" ] || continue
   sed -i.bak 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/' "$GRADLE" || true
   sed -i.bak 's/minSdk = flutter.minSdkVersion/minSdk = 21/' "$GRADLE" || true
+  sed -i.bak 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' "$GRADLE" || true
+  sed -i.bak 's/compileSdkVersion 34/compileSdkVersion 35/' "$GRADLE" || true
   rm -f "$GRADLE.bak"
 done
 
