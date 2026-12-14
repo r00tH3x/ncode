@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../core/file_utils.dart';
 import '../core/large_file.dart';
@@ -127,6 +128,36 @@ class EditorSession extends ChangeNotifier {
       }
     } catch (error) {
       debugPrint('Gagal menyimpan ${doc.path}: $error');
+    }
+  }
+
+  /// Memuat ulang isi dokumen dari disk setelah file diubah di luar editor
+  /// (mis. oleh "Ganti di proyek").
+  ///
+  /// Perubahan yang belum tersimpan sebaiknya disimpan dulu lewat [saveAll].
+  Future<void> reloadFromDisk(String path) async {
+    final index = _documents.indexWhere((doc) => doc.path == path);
+    if (index < 0) {
+      return;
+    }
+    final doc = _documents[index];
+    _saveTimers.remove(path)?.cancel();
+    try {
+      final text = await File(path).readAsString();
+      final offset =
+          doc.controller.selection.start.clamp(0, text.length).toInt();
+      _lastSavedText[path] = text;
+      doc.controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: offset),
+      );
+      final wasDirty = doc.isDirty;
+      doc.markSaved();
+      if (wasDirty) {
+        notifyListeners();
+      }
+    } catch (error) {
+      debugPrint('Gagal memuat ulang $path: $error');
     }
   }
 

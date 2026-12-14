@@ -62,6 +62,11 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 - **Pencarian seluruh proyek** — cari teks di semua file sekaligus, dengan
   dukungan **case-sensitive** dan **regex**, hasil dikelompokkan per file.
   Ketuk hasil untuk membuka file pada baris/kolom yang cocok.
+- **Ganti di seluruh proyek** — dari layar pencarian, ketuk ikon
+  **find_replace**, isi teks pengganti, lalu konfirmasi. Semua kemunculan di
+  file yang cocok diganti sekaligus (bisa case-sensitive), file ditulis aman
+  lewat file sementara, dan tab yang sedang terbuka dimuat ulang otomatis.
+  Mode regex tetap khusus pencarian.
 - **Template proyek** — HTML+CSS+JS, landing page, Markdown, Python, API
   Express, dan aplikasi Flutter. Template membuat folder baru tanpa menimpa
   file yang sudah ada.
@@ -140,6 +145,12 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
 
 - **Cari di proyek** — ketik kata kunci; aktifkan **Aa** untuk case-sensitive
   atau ikon regex untuk pola. Ketuk hasil untuk langsung membuka file.
+- **Ganti di proyek** — setelah hasil muncul, ketuk ikon **find_replace** di
+  kanan atas. Isi teks pengganti, centang **Bedakan huruf besar/kecil** bila
+  perlu, lalu **Ganti**. Dialog menjelaskan berapa file/hasil yang akan
+  diubah; hasil pencarian yang dipotong akan diberi peringatan. File yang
+  sedang terbuka disimpan dulu, lalu dimuat ulang dari disk agar isinya tidak
+  menimpa hasil penggantian.
 - **Proyek dari template** — pilih template; folder baru dibuat di workspace.
 - **Snippet saya** — buka untuk menambah, mengedit, atau menghapus snippet.
   Contoh: kata kunci `logx`, isi `console.log($0);`.

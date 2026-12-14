@@ -93,6 +93,21 @@ const Map<String, String> kEnglishText = <String, String>{
   'Mencari…': 'Searching…',
   'Ketik untuk mencari di seluruh proyek': 'Type to search the whole project',
   'Tidak ada hasil': 'No results',
+  'Mode regex belum mendukung ganti massal. Matikan regex dulu.':
+      'Project replace is not available in regex mode yet. Turn regex off '
+          'first.',
+  'Tidak ada hasil untuk diganti.': 'There are no results to replace.',
+  'Ganti di proyek': 'Replace in project',
+  '{files} file, {count} hasil. Semua kemunculan di file yang cocok akan diganti dan langsung disimpan.':
+      '{files} files, {count} results. Every occurrence in matching files '
+          'will be replaced and saved immediately.',
+  'Hasil pencarian dipotong; hanya file yang terlihat yang akan diganti.':
+      'Search results are truncated; only the visible files will be replaced.',
+  'Ganti massal gagal: {error}': 'Project replace failed: {error}',
+  '{count} teks diganti, {failed} file gagal.':
+      '{count} occurrences replaced, {failed} files failed.',
+  '{count} teks diganti di {files} file':
+      '{count} occurrences replaced in {files} files',
   'Console': 'Console',
   'Live preview': 'Live preview',
   'Error': 'Error',

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../core/file_icons.dart';
 import '../core/i18n.dart';
+import '../core/project_replace.dart';
+import '../services/editor_session.dart';
 import '../services/project_search_service.dart';
 import '../services/workspace_service.dart';
 
@@ -35,6 +37,7 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
   bool _caseSensitive = false;
   bool _regex = false;
   bool _searching = false;
+  bool _replacing = false;
   bool _truncated = false;
   int _scanned = 0;
   String? _error;
@@ -114,6 +117,157 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
     }
   }
 
+  void _showMessage(String message) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _replaceInProject() async {
+    if (_regex) {
+      _showMessage(
+        context.tr(
+          'Mode regex belum mendukung ganti massal. Matikan regex dulu.',
+        ),
+      );
+      return;
+    }
+    final query = _query.text.trim();
+    if (query.isEmpty || _matches.isEmpty) {
+      _showMessage(context.tr('Tidak ada hasil untuk diganti.'));
+      return;
+    }
+
+    final paths = <String>{for (final match in _matches) match.path}.toList();
+    final input = TextEditingController();
+    final confirmed =
+        await showDialog<({String replacement, bool caseSensitive})>(
+      context: context,
+      builder: (dialogContext) {
+        var caseSensitive = _caseSensitive;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(context.tr('Ganti di proyek')),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    context.tr(
+                      '{files} file, {count} hasil. Semua kemunculan di file '
+                      'yang cocok akan diganti dan langsung disimpan.',
+                      {'files': paths.length, 'count': _matches.length},
+                    ),
+                  ),
+                  if (_truncated) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      context.tr(
+                        'Hasil pencarian dipotong; hanya file yang terlihat '
+                        'yang akan diganti.',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: input,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: context.tr('Teks pengganti'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  CheckboxListTile(
+                    value: caseSensitive,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(context.tr('Bedakan huruf besar/kecil')),
+                    onChanged: (value) {
+                      setDialogState(() => caseSensitive = value ?? false);
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: Text(context.tr('Batal')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop((
+                  replacement: input.text,
+                  caseSensitive: caseSensitive,
+                )),
+                child: Text(context.tr('Ganti')),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    input.dispose();
+    if (confirmed == null || !mounted) {
+      return;
+    }
+
+    final session = context.read<EditorSession>();
+    // Simpan dulu perubahan yang masih tertunda supaya tidak menimpa hasil
+    // penggantian saat editor memuat ulang file.
+    await session.saveAll();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _replacing = true);
+
+    ProjectReplaceResult result;
+    try {
+      result = await replaceInFiles(
+        paths,
+        query,
+        confirmed.replacement,
+        caseSensitive: confirmed.caseSensitive,
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _replacing = false);
+      _showMessage(
+        context.tr('Ganti massal gagal: {error}', {'error': error}),
+      );
+      return;
+    }
+
+    for (final path in result.changedPaths) {
+      await session.reloadFromDisk(path);
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _replacing = false);
+    if (result.hasFailures) {
+      _showMessage(
+        context.tr('{count} teks diganti, {failed} file gagal.', {
+          'count': result.replacements,
+          'failed': result.failures.length,
+        }),
+      );
+    } else {
+      _showMessage(
+        context.tr('{count} teks diganti di {files} file', {
+          'count': result.replacements,
+          'files': result.filesChanged,
+        }),
+      );
+    }
+    await _runSearch();
+  }
+
   @override
   Widget build(BuildContext context) {
     final byFile = <String, List<ProjectSearchMatch>>{};
@@ -143,6 +297,11 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
               _scheduleSearch();
             },
           ),
+          IconButton(
+            tooltip: context.tr('Ganti di proyek'),
+            icon: const Icon(Icons.find_replace),
+            onPressed: _replacing || _searching ? null : _replaceInProject,
+          ),
         ],
       ),
       body: Column(
@@ -169,7 +328,8 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
               ),
             ),
           ),
-          if (_searching) const LinearProgressIndicator(minHeight: 2),
+          if (_searching || _replacing)
+            const LinearProgressIndicator(minHeight: 2),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
