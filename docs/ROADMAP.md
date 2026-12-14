@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.3.1)
+## 1. Status sekarang (v1.4)
 
 Sudah jalan di source:
 
@@ -29,13 +29,11 @@ Sudah jalan di source:
   bisa di-undo; JSX ditolak supaya aman),
 - **outline dokumen** dengan lompat ke simbol,
 - tema editor dan preferensi,
-- **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo.
-
-Catatan **impor folder**: pemilih folder sistem memberi path, tetapi Android
-11+ bisa menolak akses langsung ke folder bersama. Karena itu tersedia
-**Impor ZIP** dan **Impor file** sebagai jalur yang lebih andal, tanpa meminta
-izin "semua file" yang berisiko ditolak Play Store. Jalur SAF native bisa
-ditambahkan nanti lewat plugin khusus.
+- **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
+- **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
+  *mode ringan* untuk file 1–5 MB,
+- **impor folder via SAF** — isi folder dan subfolder ikut tersalin, tanpa
+  izin "semua file".
 
 Belum ada: signing key rilis, kebijakan privasi,
 in-app purchase, telemetri, CI signing, multi-workspace, Git.
@@ -117,7 +115,7 @@ biaya server; langganan hanya untuk yang malas setting.
 ### v1.2 — Proyek (inti selesai)
 - [x] Template proyek + "New from template"
 - [x] Ekspor ZIP + dialog berbagi
-- [x] Impor file / folder / ZIP (folder best-effort di Android 11+)
+- [x] Impor file / folder / ZIP (folder via SAF di Android 11+)
 - [x] Snippet manager (snippet buatan pengguna)
 - [x] Riwayat file lokal (snapshot + pemulihan + diff)
 - [x] Preview Markdown
@@ -132,6 +130,12 @@ biaya server; langganan hanya untuk yang malas setting.
 - [x] Panel console terpisah untuk JS (filter log/error)
 - [x] Preview responsif (pilih lebar viewport 360/768/penuh)
 - [x] Diff sederhana di riwayat file (Myers + pelipatan konteks)
+
+### v1.4 — File besar & impor folder (selesai)
+- [x] Penampil file besar (halaman, pencarian, salin/bagikan)
+- [x] Mode ringan editor untuk file 1–5 MB
+- [x] Impor folder via SAF (`SafImportBridge.kt`)
+- [x] Batas ukuran terpusat di `lib/core/large_file.dart`
 
 ### v2.0 — Git (butuh plugin native, 4–6 minggu)
 - [ ] Status, diff, stage, commit
@@ -239,12 +243,13 @@ memakainya.
 ## 6. Checklist Play Store
 
 1. **Nama & merek** — selesaikan dulu (lihat bagian 2).
-2. **Application ID final** — sekarang `com.nusacode.ncode`; kalau mau ganti,
-   lakukan sebelum rilis pertama (tidak bisa diubah setelah publish).
+2. **Application ID final** — sekarang `com.nusacode.ncode`; kalau mau ganti
+   (mis. setelah memilih nama HexCode/Nusakode), lakukan sebelum rilis
+   pertama — applicationId tidak bisa diubah setelah publish.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.3.1+8` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.4.0+9` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

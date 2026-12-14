@@ -41,6 +41,7 @@ class EditorSession extends ChangeNotifier {
     required String path,
     required String text,
     required LanguageDefinition language,
+    bool plainMode = false,
   }) {
     final existing = _documents.indexWhere((doc) => doc.path == path);
     if (existing >= 0) {
@@ -56,6 +57,7 @@ class EditorSession extends ChangeNotifier {
       spec: language.spec,
       text: text,
       mode: language.mode,
+      plainMode: plainMode,
     );
     _lastSavedText[path] = text;
     doc.controller.addListener(() => _onDocumentChanged(doc));
@@ -105,7 +107,9 @@ class EditorSession extends ChangeNotifier {
         notifyListeners();
       }
       PreviewServer.instance.notifyFileChanged();
-      await history?.record(doc.path, text);
+      if (!doc.plainMode) {
+        await history?.record(doc.path, text);
+      }
     } catch (error) {
       debugPrint('Gagal menyimpan ${doc.path}: $error');
     }

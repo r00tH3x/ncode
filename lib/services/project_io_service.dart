@@ -2,10 +2,12 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/file_utils.dart';
+import 'saf_import_service.dart';
 import 'workspace_service.dart';
 
 class ImportSummary {
@@ -29,7 +31,82 @@ class ProjectIoService {
     'build',
   };
 
+  /// Impor folder proyek.
+  ///
+  /// Di Android memakai SAF (Storage Access Framework) supaya isi folder
+  /// benar-benar ikut tersalin di Android 11+, lalu jatuh ke cara path biasa
+  /// kalau jembatan SAF tidak tersedia.
   static Future<ImportSummary?> importFolder(WorkspaceService workspace) async {
+    final root = workspace.rootDirectory;
+    if (root == null) {
+      throw StateError('Workspace belum siap');
+    }
+
+    if (!SafImportService.isSupported) {
+      return _importFolderByPath(workspace);
+    }
+
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final staging = Directory('${root.path}/.impor-$stamp');
+    await staging.create(recursive: true);
+
+    SafFolderResult? picked;
+    try {
+      picked = await SafImportService.pickAndImportFolder(staging.path);
+    } on MissingPluginException {
+      await _deleteQuietly(staging);
+      return _importFolderByPath(workspace);
+    } catch (error) {
+      await _deleteQuietly(staging);
+      throw FileSystemException('Folder gagal diimpor: $error');
+    }
+
+    if (picked == null) {
+      await _deleteQuietly(staging);
+      return null;
+    }
+
+    final requested = _sanitizeName(picked.name);
+    final folderName = await _uniqueName(
+      root.path,
+      requested.isEmpty ? 'proyek-impor' : requested,
+    );
+    final target = Directory('${root.path}/$folderName');
+
+    try {
+      await staging.rename(target.path);
+    } on FileSystemException {
+      // Kalau gagal diganti nama, tetap pakai folder staging yang sudah berisi
+      // file agar pengguna tidak kehilangan hasil impor.
+      await workspace.refresh();
+      return ImportSummary(
+        folderName: baseNameOf(staging.path),
+        fileCount: picked.fileCount,
+      );
+    }
+
+    await workspace.refresh();
+    return ImportSummary(
+      folderName: folderName,
+      fileCount: picked.fileCount,
+    );
+  }
+
+  static Future<void> _deleteQuietly(Directory directory) async {
+    try {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    } catch (_) {
+      // Abaikan: folder sementara bisa dibersihkan nanti.
+    }
+  }
+
+  /// Jalur lama: menyalin folder memakai path biasa (desktop atau Android
+  /// yang masih mengizinkan akses langsung).
+  static Future<ImportSummary?> _importFolderByPath(
+    WorkspaceService workspace,
+  ) async {
     final selected = await FilePicker.platform.getDirectoryPath(
       dialogTitle: 'Pilih folder proyek',
     );

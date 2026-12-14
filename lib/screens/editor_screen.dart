@@ -13,6 +13,7 @@ import '../core/formatter.dart';
 import '../core/language_registry.dart';
 import '../models/editor_document.dart';
 import '../services/editor_session.dart';
+import '../services/file_open_service.dart';
 import '../services/outline_service.dart';
 import '../services/project_io_service.dart';
 import '../services/settings_service.dart';
@@ -21,6 +22,7 @@ import '../services/template_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/completion_bar.dart';
 import '../widgets/file_explorer.dart';
+import '../widgets/import_progress_dialog.dart';
 import '../widgets/find_replace_bar.dart';
 import '../widgets/history_sheet.dart';
 import '../widgets/outline_sheet.dart';
@@ -78,12 +80,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 doc: doc,
                 onPreview: () => _openPreview(context, doc),
                 onFind: () => setState(() => _showFind = !_showFind),
-                onFormat: supportsFormatting(doc.languageId)
+                onFormat: !doc.plainMode && supportsFormatting(doc.languageId)
                     ? () => _formatActive(doc)
                     : null,
-                onOutline: () => _openOutline(doc),
-                onEmmet:
-                    doc.languageId == 'html' ? () => _expandEmmet(doc) : null,
+                onOutline: doc.plainMode ? null : () => _openOutline(doc),
+                onEmmet: doc.languageId == 'html' && !doc.plainMode
+                    ? () => _expandEmmet(doc)
+                    : null,
               ),
               _TabStrip(session: session),
               Expanded(
@@ -249,9 +252,8 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Future<void> _openFromExplorer(String path, String text) async {
-    final session = context.read<EditorSession>();
-    session.open(path: path, text: text, language: languageForPath(path));
+  Future<void> _openFromExplorer(String path) async {
+    await FileOpenService.openEditor(context, path);
 
     final scaffold = _scaffoldKey.currentState;
     if (scaffold != null && scaffold.isDrawerOpen) {
@@ -272,29 +274,10 @@ class _EditorScreenState extends State<EditorScreen> {
       context: context,
       files: workspace.allFiles,
       onSelected: (entry) async {
-        if (isBinaryFile(entry.path)) {
-          if (!mounted) {
-            return;
-          }
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('File biner tidak bisa dibuka')),
-          );
+        if (!mounted) {
           return;
         }
-        try {
-          final text = await workspace.readText(entry.path);
-          if (!mounted) {
-            return;
-          }
-          await _openFromExplorer(entry.path, text);
-        } catch (error) {
-          if (!mounted) {
-            return;
-          }
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Gagal membuka file: $error')),
-          );
-        }
+        await _openFromExplorer(entry.path);
       },
     );
   }
@@ -303,27 +286,14 @@ class _EditorScreenState extends State<EditorScreen> {
     await openProjectSearch(
       context,
       onOpen: (match) async {
-        final workspace = context.read<WorkspaceService>();
-        try {
-          final text = await workspace.readText(match.path);
-          if (!mounted) {
-            return;
-          }
-          await _openFromExplorer(match.path, text);
-          final doc = context.read<EditorSession>().active;
-          if (doc != null && doc.path == match.path) {
-            doc.controller.selection = TextSelection.collapsed(
-              offset: match.offset.clamp(0, doc.controller.text.length).toInt(),
-            );
-          }
-        } catch (error) {
-          if (!mounted) {
-            return;
-          }
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Gagal membuka hasil: $error')),
-          );
+        if (!mounted) {
+          return;
         }
+        await FileOpenService.openEditor(
+          context,
+          match.path,
+          selectionOffset: match.offset,
+        );
       },
     );
   }
@@ -357,7 +327,11 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _importFolder() async {
     final workspace = context.read<WorkspaceService>();
     try {
-      final summary = await ProjectIoService.importFolder(workspace);
+      final summary = await ImportProgress.run(
+        context,
+        'Mengimpor folder…',
+        () => ProjectIoService.importFolder(workspace),
+      );
       if (summary == null || !mounted) {
         return;
       }
@@ -676,7 +650,7 @@ class _EditorToolbar extends StatelessWidget {
   final EditorDocument doc;
   final VoidCallback onPreview;
   final VoidCallback onFind;
-  final VoidCallback onOutline;
+  final VoidCallback? onOutline;
   final VoidCallback? onEmmet;
   final VoidCallback? onFormat;
 
@@ -723,13 +697,14 @@ class _EditorToolbar extends StatelessWidget {
               icon: const Icon(Icons.format_align_left),
               onPressed: onFormat,
             ),
-          IconButton(
-            tooltip: 'Outline dokumen',
-            visualDensity: VisualDensity.compact,
-            iconSize: 20,
-            icon: const Icon(Icons.list_alt),
-            onPressed: onOutline,
-          ),
+          if (onOutline != null)
+            IconButton(
+              tooltip: 'Outline dokumen',
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              icon: const Icon(Icons.list_alt),
+              onPressed: onOutline,
+            ),
           if (onEmmet != null)
             IconButton(
               tooltip: 'Perluas Emmet (mis. ! atau div.container)',
@@ -955,7 +930,7 @@ class _EditorBodyState extends State<_EditorBody> {
   }
 
   void _handleChange() {
-    if (!mounted) {
+    if (!mounted || widget.doc.plainMode) {
       return;
     }
 
@@ -1153,6 +1128,7 @@ class _EditorBodyState extends State<_EditorBody> {
 
     return Column(
       children: [
+        if (widget.doc.plainMode) const _PlainModeBanner(),
         if (widget.showFind)
           FindReplaceBar(
             controller: _controller,
@@ -1181,7 +1157,7 @@ class _EditorBodyState extends State<_EditorBody> {
                         width: gutterWidth,
                         background: theme.background,
                         showErrors: false,
-                        showFoldingHandles: true,
+                        showFoldingHandles: !widget.doc.plainMode,
                         textStyle: TextStyle(
                           fontSize: settings.fontSize * 0.85,
                           color: theme.foreground.withAlpha(115),
@@ -1192,7 +1168,9 @@ class _EditorBodyState extends State<_EditorBody> {
             ),
           ),
         ),
-        if (settings.showAutocomplete && _items.isNotEmpty)
+        if (settings.showAutocomplete &&
+            !widget.doc.plainMode &&
+            _items.isNotEmpty)
           CompletionBar(
             items: _items,
             onSelected: _insert,
@@ -1200,6 +1178,36 @@ class _EditorBodyState extends State<_EditorBody> {
           ),
         if (keyboardVisible) _QuickKeysBar(controller: _controller),
       ],
+    );
+  }
+}
+
+class _PlainModeBanner extends StatelessWidget {
+  const _PlainModeBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          children: [
+            Icon(Icons.speed, size: 16, color: scheme.onSecondaryContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Mode ringan: file besar — highlight & autocomplete dimatikan',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: scheme.onSecondaryContainer,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

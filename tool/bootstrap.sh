@@ -29,6 +29,12 @@ cp -R "$TMP_DIR/scaffold/android" "$ROOT/android"
 echo "==> Memasang ikon & splash Ncode"
 cp -R "$ROOT/android_res/." "$ROOT/android/app/src/main/res/"
 
+echo "==> Memasang jembatan SAF (impor folder)"
+PKG_DIR="$ROOT/android/app/src/main/kotlin/com/nusacode/ncode"
+mkdir -p "$PKG_DIR"
+cp "$ROOT/android_src/MainActivity.kt" "$PKG_DIR/MainActivity.kt"
+cp "$ROOT/android_src/SafImportBridge.kt" "$PKG_DIR/SafImportBridge.kt"
+
 MANIFEST="$ROOT/android/app/src/main/AndroidManifest.xml"
 
 if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then

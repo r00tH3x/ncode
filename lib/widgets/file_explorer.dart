@@ -8,10 +8,11 @@ import '../models/workspace_entry.dart';
 import '../services/editor_session.dart';
 import '../services/workspace_service.dart';
 
-/// Dipanggil setelah isi file berhasil dibaca.
+/// Dipanggil saat sebuah file diketuk di pohon proyek.
 ///
-/// Pemanggil yang menentukan mau membuka tab baru atau push halaman editor.
-typedef OpenDocumentCallback = Future<void> Function(String path, String text);
+/// Pemanggil yang menentukan cara membuka (editor, mode ringan, atau
+/// penampil file besar).
+typedef OpenDocumentCallback = Future<void> Function(String path);
 
 /// Pohon file workspace yang bisa dipakai di halaman utama maupun di panel
 /// samping editor. Semua aksi (buat, ganti nama, hapus, buka) ada di sini.
@@ -241,45 +242,7 @@ class _FileExplorerState extends State<FileExplorer> {
       _snack('File biner belum bisa dibuka di editor');
       return;
     }
-
-    if (entry.size > 2 * 1024 * 1024) {
-      final proceed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('File besar'),
-          content: Text(
-            'Ukuran file ${formatFileSize(entry.size)}. '
-            'Editor bisa terasa lambat. Tetap buka?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Buka'),
-            ),
-          ],
-        ),
-      );
-      if (proceed != true || !mounted) {
-        return;
-      }
-    }
-
-    try {
-      final text = await workspace.readText(entry.path);
-      if (!mounted) {
-        return;
-      }
-      await widget.onOpenDocument(entry.path, text);
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      _snack('Gagal membuka file: $error');
-    }
+    await widget.onOpenDocument(entry.path);
   }
 
   Future<void> _createEntry(

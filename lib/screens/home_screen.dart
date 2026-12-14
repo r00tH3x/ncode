@@ -3,14 +3,14 @@ import 'package:provider/provider.dart';
 
 import '../core/app_info.dart';
 import '../core/file_utils.dart';
-import '../core/language_registry.dart';
 import '../services/editor_session.dart';
+import '../services/file_open_service.dart';
 import '../services/project_io_service.dart';
 import '../services/template_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/file_explorer.dart';
+import '../widgets/import_progress_dialog.dart';
 import '../widgets/quick_open_sheet.dart';
-import 'editor_screen.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
 import 'snippet_manager_screen.dart';
@@ -106,21 +106,8 @@ class HomeScreen extends StatelessWidget {
       ),
       body: FileExplorer(
         activePath: activePath,
-        onOpenDocument: (path, text) async {
-          final session = context.read<EditorSession>();
-          session.open(
-            path: path,
-            text: text,
-            language: languageForPath(path),
-          );
-
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const EditorScreen()),
-          );
-          if (!context.mounted) {
-            return;
-          }
-          await context.read<WorkspaceService>().refresh();
+        onOpenDocument: (path) async {
+          await FileOpenService.openEditor(context, path, pushEditor: true);
         },
       ),
     );
@@ -139,43 +126,14 @@ class HomeScreen extends StatelessWidget {
       context: context,
       files: workspace.allFiles,
       onSelected: (entry) async {
-        if (isBinaryFile(entry.path)) {
-          if (!context.mounted) {
-            return;
-          }
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('File biner tidak bisa dibuka')),
-          );
+        if (!context.mounted) {
           return;
         }
-
-        try {
-          final text = await workspace.readText(entry.path);
-          if (!context.mounted) {
-            return;
-          }
-          final session = context.read<EditorSession>();
-          session.open(
-            path: entry.path,
-            text: text,
-            language: languageForPath(entry.path),
-          );
-
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const EditorScreen()),
-          );
-          if (!context.mounted) {
-            return;
-          }
-          await workspace.refresh();
-        } catch (error) {
-          if (!context.mounted) {
-            return;
-          }
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Gagal membuka file: $error')),
-          );
-        }
+        await FileOpenService.openEditor(
+          context,
+          entry.path,
+          pushEditor: true,
+        );
       },
     );
   }
@@ -184,37 +142,15 @@ class HomeScreen extends StatelessWidget {
     await openProjectSearch(
       context,
       onOpen: (match) async {
-        final workspace = context.read<WorkspaceService>();
-        try {
-          final text = await workspace.readText(match.path);
-          if (!context.mounted) {
-            return;
-          }
-          final session = context.read<EditorSession>();
-          final doc = session.open(
-            path: match.path,
-            text: text,
-            language: languageForPath(match.path),
-          );
-          doc.controller.selection = TextSelection.collapsed(
-            offset: match.offset.clamp(0, text.length).toInt(),
-          );
-
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const EditorScreen()),
-          );
-          if (!context.mounted) {
-            return;
-          }
-          await workspace.refresh();
-        } catch (error) {
-          if (!context.mounted) {
-            return;
-          }
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Gagal membuka hasil: $error')),
-          );
+        if (!context.mounted) {
+          return;
         }
+        await FileOpenService.openEditor(
+          context,
+          match.path,
+          pushEditor: true,
+          selectionOffset: match.offset,
+        );
       },
     );
   }
@@ -248,7 +184,11 @@ class HomeScreen extends StatelessWidget {
   Future<void> _importFolder(BuildContext context) async {
     final workspace = context.read<WorkspaceService>();
     try {
-      final summary = await ProjectIoService.importFolder(workspace);
+      final summary = await ImportProgress.run(
+        context,
+        'Mengimpor folder…',
+        () => ProjectIoService.importFolder(workspace),
+      );
       if (summary == null || !context.mounted) {
         return;
       }

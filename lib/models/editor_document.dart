@@ -13,13 +13,21 @@ class EditorDocument extends ChangeNotifier {
     required this.spec,
     required String text,
     this.mode,
-  }) : controller = CodeController(text: text, language: mode);
+    this.plainMode = false,
+  }) : controller = CodeController(
+          text: text,
+          language: plainMode ? null : mode,
+        );
 
   String path;
   String title;
   final String languageId;
   final LanguageSpec spec;
   final Mode? mode;
+
+  /// Mode ringan untuk file besar: tanpa syntax highlight dan fitur editor
+  /// yang mahal (autocomplete/outline).
+  final bool plainMode;
   final CodeController controller;
 
   bool _dirty = false;

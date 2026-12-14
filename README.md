@@ -124,10 +124,14 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   baris per baris terhadap isi editor, lalu **Pulihkan**. Pemulihan tetap
   bisa di-undo.
 - **Impor folder / Impor file / Impor ZIP** — menyalin proyek ke workspace.
+  Impor folder memakai **Storage Access Framework (SAF)**, jadi seluruh isi
+  folder (termasuk subfolder) ikut tersalin di Android 11+ tanpa izin
+  "semua file".
 - **Ekspor ZIP** — membuat ZIP workspace lalu membuka dialog berbagi.
-
-> Android 11+ membatasi akses langsung ke folder bersama. Kalau **Impor
-> folder** ditolak, gunakan **Impor ZIP** (paling andal) atau **Impor file**.
+- **Penampil file besar** — file **≥ 5 MB** dibuka hanya-baca per halaman
+  (256 KB) dengan pencarian seluruh file, slider posisi, salin halaman, dan
+  bagikan. File **1–5 MB** dibuka di editor *mode ringan* (highlight &
+  autocomplete dimatikan) supaya tetap lancar dan tidak kehabisan memori.
 
 ---
 
@@ -317,10 +321,12 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Belum ada terminal, Git, multi-workspace, atau reorder tab.
 - Autocomplete berbasis kamus/snippet, **bukan** Language Server (LSP) — jadi
   belum ada go-to-definition atau type checking.
-- File biner tidak bisa dibuka; file > 2 MB diberi peringatan karena editor
-  akan lambat.
-- **Impor folder** mengandalkan path dari pemilih sistem. Di Android 11+ folder
-  bersama bisa ditolak sistem; gunakan **Impor ZIP** atau **Impor file**.
+- File biner tidak bisa dibuka. File > 5 MB tidak bisa diedit: dibuka di
+  penampil halaman hanya-baca; file 1–5 MB memakai mode ringan tanpa highlight.
+- Mengedit file besar secara penuh (seperti Acode) belum didukung — penampil
+  halaman adalah kompromi agar aplikasi tidak kehabisan memori.
+- **Impor folder** memakai SAF dan menyalin isi folder ke penyimpanan aplikasi
+  (bukan menautkannya). Folder sangat besar bisa memakan waktu dan ruang.
   Fitur ini tidak meminta izin "semua file" agar tetap aman di Play Store.
 - Riwayat file disimpan di penyimpanan aplikasi (bukan di workspace), maksimal
   20 snapshot per file, dan tidak ikut saat ekspor ZIP.
@@ -347,7 +353,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | `minSdkVersion` error saat build | pastikan `minSdk` di `android/app/build.gradle(.kts)` = 21 |
 | Preview kosong / "Preview gagal dimuat" | cek izin `INTERNET` di manifest, lalu rebuild |
 | Halaman preview tidak auto-reload | pastikan `usesCleartextTraffic="true"` ada |
-| Impor folder ditolak / "Folder tidak bisa dibaca" | Android membatasi folder bersama; pakai **Impor ZIP** atau **Impor file** |
+| Impor folder ditolak / "Folder tidak bisa dibaca" | izinkan akses folder saat diminta; kalau penyedia memblokir, pakai **Impor ZIP** atau **Impor file** |
+| File 63 MB tidak bisa diedit | memang hanya-baca: Ncode membuka penampil halaman agar tidak OOM. Pecah file atau gunakan Acode untuk edit file sebesar itu |
 | Snippet tidak muncul | pastikan bahasa snippet `any` atau sesuai file, dan kata kunci diketik sebagai awalan |
 | Riwayat kosong | snapshot dibuat saat file disimpan; tunggu auto-save atau tekan simpan |
 | `flutter analyze` banyak warning | warning deprecation dari Flutter baru, tidak menggagalkan build |
