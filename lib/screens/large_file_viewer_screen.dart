@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +31,7 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
   String? _highlight;
   int _byteLength = 0;
   double? _dragProgress;
+  int _loadToken = 0;
 
   @override
   void initState() {
@@ -44,20 +46,24 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
     super.dispose();
   }
 
-  Future<void> _load(int offset, {String? highlight}) async {
+  Future<void> _load(
+    int offset, {
+    String? highlight,
+    bool alignToLine = true,
+  }) async {
+    final token = ++_loadToken;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       await _reader.open();
-      final chunk = await _reader.readChunk(offset);
-      final lines =
-          chunk.text.isEmpty ? <String>[] : chunk.text.split('\n').toList();
-      if (lines.isNotEmpty && lines.last.isEmpty) {
-        lines.removeLast();
-      }
-      if (!mounted) {
+      final chunk = await _reader.readChunk(
+        offset,
+        alignToLine: alignToLine,
+      );
+      final lines = _visualLines(chunk.text);
+      if (!mounted || token != _loadToken) {
         return;
       }
       setState(() {
@@ -73,7 +79,7 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
         _scroll.jumpTo(0);
       }
     } catch (error) {
-      if (!mounted) {
+      if (!mounted || token != _loadToken) {
         return;
       }
       setState(() {
@@ -81,6 +87,42 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
         _loading = false;
       });
     }
+  }
+
+  /// Memecah baris yang sangat panjang menjadi potongan pendek supaya Flutter
+  /// tidak perlu mengukur satu baris sepanjang ratusan kilobita sekaligus.
+  static List<String> _visualLines(String text) {
+    if (text.isEmpty) {
+      return <String>[];
+    }
+    final lines = <String>[];
+    const maxRow = 2000;
+    for (final line in text.split('\n')) {
+      if (line.length <= maxRow) {
+        lines.add(line);
+        continue;
+      }
+      var start = 0;
+      while (start < line.length) {
+        var end = start + maxRow;
+        if (end > line.length) {
+          end = line.length;
+        }
+        // Jangan membelah pasangan surrogate (emoji, huruf langka).
+        if (end < line.length) {
+          final unit = line.codeUnitAt(end - 1);
+          if (unit >= 0xD800 && unit <= 0xDBFF) {
+            end += 1;
+          }
+        }
+        lines.add(line.substring(start, end));
+        start = end;
+      }
+    }
+    if (lines.isNotEmpty && lines.last.isEmpty) {
+      lines.removeLast();
+    }
+    return lines;
   }
 
   double get _progress {
@@ -108,12 +150,22 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
     if (chunk == null || chunk.next >= _byteLength) {
       return;
     }
-    await _load(chunk.next);
+    // Kalau halaman sebelumnya berhenti di tengah baris panjang, lanjutkan
+    // tepat dari byte berikutnya (jangan lompat ke baris setelahnya).
+    await _load(chunk.next, alignToLine: chunk.alignedEnd);
   }
 
   Future<void> _jumpTo(double progress) async {
-    final target = (_byteLength * progress).round().clamp(0, _byteLength - 1);
-    await _load(target <= 0 ? 0 : target - 1);
+    if (_byteLength <= 0) {
+      return;
+    }
+    var target = (_byteLength * progress).round();
+    final lastPageStart =
+        math.max(0, _byteLength - FileSizeLimits.viewerPageBytes);
+    if (target > lastPageStart) {
+      target = lastPageStart;
+    }
+    await _load(target);
   }
 
   Future<void> _search() async {
@@ -129,8 +181,17 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
     if (result == null || !mounted) {
       return;
     }
-    final offset = result.offset <= 0 ? 0 : result.offset - 1;
-    await _load(offset, highlight: result.term);
+    final lineLength = result.occurrenceOffset - result.offset;
+    if (lineLength <= 2000) {
+      // Baris normal: mulai halaman tepat di awal baris.
+      await _load(result.offset, highlight: result.term);
+      return;
+    }
+    // Baris sangat panjang (mis. JavaScript hasil minify): mulai sedikit
+    // sebelum kemunculan supaya kata yang dicari langsung terlihat di baris
+    // pertama, bukan terkubur puluhan KB di bawah.
+    final start = math.max(0, result.occurrenceOffset - 512);
+    await _load(start, highlight: result.term, alignToLine: false);
   }
 
   Future<void> _copyPage() async {
@@ -148,10 +209,19 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
   }
 
   Future<void> _share() async {
-    await Share.shareXFiles(
-      <XFile>[XFile(widget.path)],
-      text: 'File dari Ncode',
-    );
+    try {
+      await Share.shareXFiles(
+        <XFile>[XFile(widget.path)],
+        text: 'File dari Ncode',
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membagikan file: $error')),
+      );
+    }
   }
 
   @override
@@ -360,9 +430,14 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
 }
 
 class _SearchSelection {
-  const _SearchSelection({required this.offset, required this.term});
+  const _SearchSelection({
+    required this.offset,
+    required this.occurrenceOffset,
+    required this.term,
+  });
 
   final int offset;
+  final int occurrenceOffset;
   final String term;
 }
 
@@ -383,6 +458,7 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
   final TextEditingController _controller = TextEditingController();
   bool _caseSensitive = false;
   bool _running = false;
+  int _requestToken = 0;
   String? _term;
   LargeFileSearchResult? _result;
 
@@ -397,6 +473,7 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
     if (term.isEmpty) {
       return;
     }
+    final token = ++_requestToken;
     setState(() {
       _running = true;
       _term = term;
@@ -408,7 +485,7 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
         term,
         caseSensitive: _caseSensitive,
       );
-      if (!mounted) {
+      if (!mounted || token != _requestToken) {
         return;
       }
       setState(() {
@@ -416,7 +493,7 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
         _running = false;
       });
     } catch (error) {
-      if (!mounted) {
+      if (!mounted || token != _requestToken) {
         return;
       }
       setState(() => _running = false);
@@ -430,13 +507,18 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final result = _result;
+    final media = MediaQuery.of(context);
+    final available = math.max(
+      0.0,
+      media.size.height - media.viewInsets.bottom,
+    );
+    // Tinggi lembar + padding keyboard tidak boleh melebihi layar.
+    final sheetHeight = math.min(media.size.height * 0.75, available);
 
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
       child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.75,
+        height: sheetHeight,
         child: Column(
           children: [
             Padding(
@@ -522,6 +604,7 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
                           onTap: () => Navigator.of(context).pop(
                             _SearchSelection(
                               offset: match.offset,
+                              occurrenceOffset: match.occurrenceOffset,
                               term: _term ?? '',
                             ),
                           ),

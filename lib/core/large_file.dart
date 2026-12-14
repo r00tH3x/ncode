@@ -23,6 +23,7 @@ class TextChunk {
     required this.next,
     required this.text,
     required this.truncated,
+    required this.alignedEnd,
   });
 
   /// Offset byte baris pertama pada potongan ini.
@@ -37,7 +38,45 @@ class TextChunk {
   /// True kalau ada baris yang dipotong karena halaman habis.
   final bool truncated;
 
+  /// True kalau [next] berada tepat di awal baris (atau akhir file), sehingga
+  /// halaman berikutnya tidak perlu membuang sisa baris.
+  final bool alignedEnd;
+
   bool get isEmpty => text.isEmpty;
+}
+
+/// Menggeser [end] mundur ke batas karakter UTF-8 supaya karakter multibyte
+/// tidak terbelah di antara dua halaman.
+int utf8AlignedEnd(Uint8List bytes, int end) {
+  if (end <= 0 || bytes.isEmpty) {
+    return 0;
+  }
+  if (end > bytes.length) {
+    end = bytes.length;
+  }
+  var index = end - 1;
+  var walked = 0;
+  while (index >= 0 && walked < 3 && (bytes[index] & 0xC0) == 0x80) {
+    index--;
+    walked++;
+  }
+  if (index < 0) {
+    return end;
+  }
+  final first = bytes[index];
+  final expected = first < 0x80
+      ? 1
+      : (first & 0xE0) == 0xC0
+          ? 2
+          : (first & 0xF0) == 0xE0
+              ? 3
+              : (first & 0xF8) == 0xF0
+                  ? 4
+                  : 1;
+  if (index + expected <= end) {
+    return end;
+  }
+  return index;
 }
 
 /// Memotong [bytes] (mulai dari [offset]) menjadi potongan selaras baris.
@@ -45,21 +84,39 @@ class TextChunk {
 /// Halaman selalu dimulai tepat setelah newline sebelumnya, supaya baris tidak
 /// tampil setengah. Kalau halaman belum mencapai akhir file, bagian setelah
 /// newline terakhir juga dipotong dan akan muncul di halaman berikutnya.
-TextChunk chunkText(Uint8List bytes, int offset, int fileLength) {
+TextChunk chunkText(
+  Uint8List bytes,
+  int offset,
+  int fileLength, {
+  bool skipPartialFirstLine = false,
+}) {
   if (bytes.isEmpty) {
-    return TextChunk(start: offset, next: offset, text: '', truncated: false);
+    return TextChunk(
+      start: offset,
+      next: offset,
+      text: '',
+      truncated: false,
+      alignedEnd: true,
+    );
   }
 
   var begin = 0;
-  if (offset > 0) {
+  if (offset > 0 && skipPartialFirstLine) {
     final newline = bytes.indexOf(0x0A); // '\n'
     if (newline < 0) {
-      // Satu baris lebih panjang dari halaman: tampilkan apa adanya.
+      // Satu baris lebih panjang dari halaman: tampilkan apa adanya dan
+      // lanjutkan tepat setelah byte terakhir, jangan buang sisanya.
+      final aligned = utf8AlignedEnd(bytes, bytes.length);
+      final end = aligned > 0 ? aligned : bytes.length;
       return TextChunk(
         start: offset,
-        next: offset + bytes.length,
-        text: utf8.decode(bytes, allowMalformed: true),
+        next: offset + end,
+        text: utf8.decode(
+          Uint8List.sublistView(bytes, 0, end),
+          allowMalformed: true,
+        ),
         truncated: true,
+        alignedEnd: false,
       );
     }
     begin = newline + 1;
@@ -70,15 +127,22 @@ TextChunk chunkText(Uint8List bytes, int offset, int fileLength) {
   var end = bytes.length;
   var next = offset + bytes.length;
   var truncated = false;
+  var alignedEnd = true;
   if (!reachedEnd) {
     final lastNewline = bytes.lastIndexOf(0x0A);
     if (lastNewline >= begin) {
       end = lastNewline;
       next = offset + lastNewline + 1;
-      truncated = true;
     } else {
-      truncated = true;
+      // Tidak ada newline setelah titik mulai: baris ini lebih panjang dari
+      // halaman. Jangan potong ke awal baris berikutnya karena sisa baris
+      // panjang akan hilang; lanjutkan di tengah baris.
+      final aligned = utf8AlignedEnd(bytes, bytes.length);
+      end = aligned > begin ? aligned : bytes.length;
+      next = offset + end;
+      alignedEnd = false;
     }
+    truncated = true;
   }
 
   final slice = Uint8List.sublistView(bytes, begin, end);
@@ -87,7 +151,25 @@ TextChunk chunkText(Uint8List bytes, int offset, int fileLength) {
     next: next,
     text: utf8.decode(slice, allowMalformed: true),
     truncated: truncated,
+    alignedEnd: alignedEnd,
   );
+}
+
+/// True kalau ada satu baris lebih panjang dari [limit] karakter. Baris
+/// sepanjang ini membuat editor berat walau ukuran file masih di bawah batas.
+bool hasLineLongerThan(String text, int limit) {
+  var run = 0;
+  for (var i = 0; i < text.length; i++) {
+    if (text.codeUnitAt(i) == 0x0A) {
+      run = 0;
+    } else {
+      run++;
+      if (run > limit) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /// Ukuran file yang enak dibaca manusia (mis. `63,4 MB`).
@@ -123,8 +205,16 @@ List<(int, int)> highlightRanges(String line, String term) {
     if (index < 0) {
       break;
     }
-    ranges.add((index, index + needle.length));
+    // Panjang hasil lower-case bisa berbeda dari teks asli pada beberapa
+    // karakter Unicode; jangan sampai melewati panjang baris.
+    final end = (index + needle.length).clamp(index, line.length);
+    if (index < end) {
+      ranges.add((index, end));
+    }
     start = index + needle.length;
+    if (needle.isEmpty) {
+      break;
+    }
   }
   return ranges;
 }

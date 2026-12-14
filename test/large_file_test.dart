@@ -25,12 +25,26 @@ void main() {
       expect(chunk.truncated, isTrue);
     });
 
-    test('halaman lanjutan mulai di awal baris', () {
-      final bytes = Uint8List.fromList(utf8.encode('bbb\nccc\n'));
-      final chunk = chunkText(bytes, 4, 20);
+    test('halaman berhenti tepat di awal baris berikutnya', () {
+      final all = Uint8List.fromList(utf8.encode('bbb\nccc\nddd'));
+      final chunk = chunkText(Uint8List.sublistView(all, 4), 4, 100);
       expect(chunk.text, 'ccc');
-      expect(chunk.start, 8);
-      expect(chunk.next, 12);
+      expect(chunk.start, 4);
+      expect(chunk.next, 8);
+      expect(chunk.alignedEnd, isTrue);
+    });
+
+    test('offset di tengah baris dibulatkan ke baris berikutnya', () {
+      final all = Uint8List.fromList(utf8.encode('bb\nccc\nddd'));
+      final chunk = chunkText(
+        Uint8List.sublistView(all, 1),
+        1,
+        100,
+        skipPartialFirstLine: true,
+      );
+      expect(chunk.text, 'ccc');
+      expect(chunk.start, 3);
+      expect(chunk.next, 7);
     });
 
     test('baris raksasa tanpa newline tetap ditampilkan', () {
@@ -39,6 +53,19 @@ void main() {
       expect(chunk.text.length, 50);
       expect(chunk.start, 10);
       expect(chunk.next, 60);
+      expect(chunk.alignedEnd, isFalse);
+    });
+
+    test('batas halaman tidak membelah karakter UTF-8', () {
+      final all = Uint8List.fromList(utf8.encode('é' * 20));
+      final chunk = chunkText(
+        Uint8List.sublistView(all, 0, 39),
+        0,
+        1000,
+      );
+      expect(chunk.text, 'é' * 19);
+      expect(chunk.next, 38);
+      expect(chunk.alignedEnd, isFalse);
     });
 
     test('UTF-8 multibyte tidak rusak di batas halaman', () {
@@ -46,6 +73,14 @@ void main() {
       final bytes = Uint8List.fromList(utf8.encode(text));
       final chunk = chunkText(bytes, 0, bytes.length);
       expect(chunk.text, text);
+    });
+  });
+
+  group('hasLineLongerThan', () {
+    test('mendeteksi baris panjang di antara baris biasa', () {
+      expect(hasLineLongerThan('pendek\n${'x' * 30}\n', 10), isTrue);
+      expect(hasLineLongerThan('pendek\nx\n', 10), isFalse);
+      expect(hasLineLongerThan('', 10), isFalse);
     });
   });
 
@@ -69,6 +104,64 @@ void main() {
 
     test('kata kosong tidak menghasilkan rentang', () {
       expect(highlightRanges('apapun', ''), isEmpty);
+    });
+  });
+
+  group('LargeFileReader', () {
+    late Directory temp;
+
+    setUp(() async {
+      temp = await Directory.systemTemp.createTemp('ncode_reader_');
+    });
+
+    tearDown(() async {
+      await temp.delete(recursive: true);
+    });
+
+    test('baris sangat panjang dibaca utuh tanpa byte hilang', () async {
+      final content = 'a' * 600000;
+      final file = File('${temp.path}/min.js');
+      await file.writeAsString(content);
+
+      final reader = LargeFileReader(file.path);
+      await reader.open();
+      var chunk = await reader.readChunk(0);
+      final buffer = StringBuffer(chunk.text);
+      var pages = 1;
+      while (chunk.next < reader.length && pages < 20) {
+        chunk = await reader.readChunk(
+          chunk.next,
+          alignToLine: chunk.alignedEnd,
+        );
+        buffer.write(chunk.text);
+        pages++;
+      }
+      await reader.close();
+
+      expect(pages, greaterThan(1));
+      expect(buffer.toString(), content);
+    });
+
+    test('karakter multibyte utuh di batas halaman', () async {
+      final content = 'é' * 5000;
+      final file = File('${temp.path}/utf8.txt');
+      await file.writeAsString(content);
+
+      final reader = LargeFileReader(file.path);
+      await reader.open();
+      var chunk = await reader.readChunk(0, pageSize: 255);
+      final buffer = StringBuffer(chunk.text);
+      while (chunk.next < reader.length) {
+        chunk = await reader.readChunk(
+          chunk.next,
+          pageSize: 255,
+          alignToLine: chunk.alignedEnd,
+        );
+        buffer.write(chunk.text);
+      }
+      await reader.close();
+
+      expect(buffer.toString(), content);
     });
   });
 
@@ -101,6 +194,44 @@ void main() {
       );
     });
 
+    test('offset kemunculan menunjuk tepat ke kata', () async {
+      final file = File('${temp.path}/occ.txt');
+      await file.writeAsString('awal\nERROR: gagal dua\nakhir\n');
+      final result = searchLargeFileSync(file.path, 'gagal dua');
+      expect(result.matches.length, 1);
+      final match = result.matches.first;
+      expect(match.offset, 5);
+      expect(
+        utf8.decode(
+          (await file.readAsBytes()).sublist(
+            match.occurrenceOffset,
+            match.occurrenceOffset + 9,
+          ),
+        ),
+        'gagal dua',
+      );
+    });
+
+    test('baris sangat panjang melaporkan offset kemunculan', () async {
+      final file = File('${temp.path}/min.js');
+      await file.writeAsString('${'x' * 1100000}NEEDLE${'y' * 200000}');
+      final result = searchLargeFileSync(file.path, 'NEEDLE');
+      expect(result.matches.length, 1);
+      // Baris dimulai di awal file, tetapi potongan yang memuat kemunculan
+      // dimulai di batas jendela baca 1 MB.
+      expect(result.matches.first.offset, 1024 * 1024);
+      expect(result.matches.first.occurrenceOffset, 1100000);
+      expect(result.matches.first.line, contains('NEEDLE'));
+    });
+
+    test('kata kunci kosong tidak menghasilkan apa pun', () async {
+      final file = File('${temp.path}/empty.txt');
+      await file.writeAsString('isi\n');
+      final result = searchLargeFileSync(file.path, '');
+      expect(result.matches, isEmpty);
+      expect(result.limitReached, isFalse);
+    });
+
     test('case sensitive dihormati', () async {
       final file = File('${temp.path}/a.txt');
       await file.writeAsString('Error\nerror\n');
@@ -110,6 +241,18 @@ void main() {
         caseSensitive: true,
       );
       expect(result.matches.length, 1);
+    });
+
+    test('tidak ada baris yang terlewat di batas 1 MB', () async {
+      final file = File('${temp.path}/big.txt');
+      final buffer = StringBuffer();
+      for (var i = 0; i < 60000; i++) {
+        buffer.writeln('MARKER-${i.toString().padLeft(6, '0')}-pad');
+      }
+      await file.writeAsString(buffer.toString());
+      final result = searchLargeFileSync(file.path, 'MARKER', limit: 70000);
+      expect(result.matches.length, 60000);
+      expect(result.limitReached, isFalse);
     });
 
     test('batas hasil dihormati', () async {

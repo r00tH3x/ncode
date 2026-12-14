@@ -137,7 +137,9 @@ class WorkspaceService extends ChangeNotifier {
 
     for (final child in list) {
       final childName = baseNameOf(child.path);
-      if (_ignoredNames.contains(childName)) {
+      if (_ignoredNames.contains(childName) ||
+          childName.startsWith('.impor-') ||
+          childName.startsWith('.ncode-')) {
         continue;
       }
       final childRelative =

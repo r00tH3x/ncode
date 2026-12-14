@@ -46,6 +46,11 @@ in-app purchase, telemetri, CI signing, multi-workspace, Git.
 - applicationId: `com.nusacode.ncode` (dibuat oleh `tool/bootstrap.sh` / CI).
 - Sebelum rilis publik, cek apakah nama **Ncode** sudah dipakai produk lain di
   Play Store dan daftar merek. Kalau bentrok, ganti sebelum listing pertama.
+- Catatan riset (Des 2026): **HexCode** sudah dipakai agen coding AI
+  (`hexcode.sh`), **NusaCode** sudah dipakai coding agent CLI open source, dan
+  **NCode** dipakai editor kode AI di GitHub. Jadi rebranding ke HexCode tidak
+  otomatis lebih aman; nama yang benar-benar unik masih perlu dicari atau
+  dipertahankan **Ncode** sampai listing Play Store.
 
 Kalau mau rebranding lagi:
 
@@ -249,7 +254,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.4.0+9` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.4.1+10` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

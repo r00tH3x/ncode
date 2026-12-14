@@ -253,12 +253,11 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _openFromExplorer(String path) async {
-    await FileOpenService.openEditor(context, path);
-
     final scaffold = _scaffoldKey.currentState;
     if (scaffold != null && scaffold.isDrawerOpen) {
       scaffold.closeDrawer();
     }
+    await FileOpenService.openEditor(context, path);
   }
 
   Future<void> _openQuickOpen() async {

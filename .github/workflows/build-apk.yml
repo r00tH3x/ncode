@@ -89,7 +89,7 @@ jobs:
         run: flutter analyze || true
 
       - name: Unit test
-        run: flutter test || true
+        run: flutter test
 
       - name: Build APK
         run: |

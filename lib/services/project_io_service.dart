@@ -73,21 +73,23 @@ class ProjectIoService {
     );
     final target = Directory('${root.path}/$folderName');
 
+    var folderNameFinal = folderName;
     try {
       await staging.rename(target.path);
     } on FileSystemException {
-      // Kalau gagal diganti nama, tetap pakai folder staging yang sudah berisi
-      // file agar pengguna tidak kehilangan hasil impor.
-      await workspace.refresh();
-      return ImportSummary(
-        folderName: baseNameOf(staging.path),
-        fileCount: picked.fileCount,
-      );
+      // Kalau gagal diganti nama, salin isinya ke nama yang rapi. Kalau itu
+      // juga gagal, tetap pakai folder staging agar file tidak hilang.
+      try {
+        await _copyDirectory(staging, target);
+        await _deleteQuietly(staging);
+      } catch (_) {
+        folderNameFinal = baseNameOf(staging.path);
+      }
     }
 
     await workspace.refresh();
     return ImportSummary(
-      folderName: folderName,
+      folderName: folderNameFinal,
       fileCount: picked.fileCount,
     );
   }
@@ -210,9 +212,6 @@ class ProjectIoService {
       throw StateError('Workspace belum siap');
     }
 
-    final bytes = await File(sourcePath).readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
-
     var baseName = picked.name;
     if (baseName.toLowerCase().endsWith('.zip')) {
       baseName = baseName.substring(0, baseName.length - 4);
@@ -225,27 +224,40 @@ class ProjectIoService {
     await target.create(recursive: true);
 
     var count = 0;
-    for (final entry in archive.files) {
-      final segments = _safeSegments(entry.name);
-      if (segments == null || segments.isEmpty) {
-        continue;
-      }
-      if (segments.any(_ignoredNames.contains)) {
-        continue;
-      }
-
-      final path = '${target.path}/${segments.join('/')}';
-      if (entry.isFile) {
-        final file = File(path);
-        await file.parent.create(recursive: true);
-        final content = entry.content;
-        if (content is List<int>) {
-          await file.writeAsBytes(content, flush: true);
-          count++;
+    // Baca ZIP langsung dari file, bukan lewat readAsBytes, supaya ZIP besar
+    // tidak perlu dimuat seluruhnya ke memori.
+    final input = InputFileStream(sourcePath);
+    try {
+      final archive = ZipDecoder().decodeBuffer(input);
+      for (final entry in archive.files) {
+        final segments = _safeSegments(entry.name);
+        if (segments == null || segments.isEmpty) {
+          continue;
         }
-      } else {
-        await Directory(path).create(recursive: true);
+        if (segments.any(_ignoredNames.contains)) {
+          continue;
+        }
+
+        final path = '${target.path}/${segments.join('/')}';
+        if (entry.isFile) {
+          final file = File(path);
+          await file.parent.create(recursive: true);
+          try {
+            final content = entry.content;
+            if (content is List<int>) {
+              await file.writeAsBytes(content, flush: true);
+              count++;
+            }
+          } finally {
+            // Lepaskan hasil dekompresi per entri agar memori tidak menumpuk.
+            entry.clear();
+          }
+        } else {
+          await Directory(path).create(recursive: true);
+        }
       }
+    } finally {
+      input.closeSync();
     }
 
     await workspace.refresh();

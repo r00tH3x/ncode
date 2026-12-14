@@ -132,6 +132,8 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   (256 KB) dengan pencarian seluruh file, slider posisi, salin halaman, dan
   bagikan. File **1–5 MB** dibuka di editor *mode ringan* (highlight &
   autocomplete dimatikan) supaya tetap lancar dan tidak kehabisan memori.
+  File 1–5 MB yang berisi **satu baris sangat panjang** (mis. JavaScript
+  hasil minify) juga diarahkan ke penampil halaman agar editor tidak macet.
 
 ---
 
@@ -321,8 +323,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Belum ada terminal, Git, multi-workspace, atau reorder tab.
 - Autocomplete berbasis kamus/snippet, **bukan** Language Server (LSP) — jadi
   belum ada go-to-definition atau type checking.
-- File biner tidak bisa dibuka. File > 5 MB tidak bisa diedit: dibuka di
-  penampil halaman hanya-baca; file 1–5 MB memakai mode ringan tanpa highlight.
+- File biner tidak bisa dibuka. File ≥ 5 MB tidak bisa diedit: dibuka di
+  penampil halaman hanya-baca; file 1–5 MB memakai mode ringan tanpa highlight,
+  dan file dengan baris > 50.000 karakter juga masuk penampil.
 - Mengedit file besar secara penuh (seperti Acode) belum didukung — penampil
   halaman adalah kompromi agar aplikasi tidak kehabisan memori.
 - **Impor folder** memakai SAF dan menyalin isi folder ke penyimpanan aplikasi

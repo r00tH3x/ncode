@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -54,13 +55,34 @@ class FileOpenService {
 
     String text;
     try {
-      text = await file.readAsString();
+      // allowMalformed: file teks dengan encoding campuran tetap bisa dibuka
+      // dan tidak membuat aplikasi gagal.
+      text = utf8.decode(
+        await file.readAsBytes(),
+        allowMalformed: true,
+      );
     } catch (error) {
       _snack(context, 'Gagal membuka file: $error');
       return;
     }
 
     if (!context.mounted) {
+      return;
+    }
+
+    // File minify (satu baris sangat panjang) tetap berat di editor walau
+    // ukurannya belum mencapai batas penampil. Arahkan ke penampil halaman.
+    if (size >= FileSizeLimits.lightEditorBytes &&
+        hasLineLongerThan(text, 50000)) {
+      _snack(
+        context,
+        'File berisi baris sangat panjang — dibuka di penampil halaman',
+      );
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => LargeFileViewerScreen(path: path),
+        ),
+      );
       return;
     }
 
