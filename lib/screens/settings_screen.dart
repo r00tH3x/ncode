@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/app_info.dart';
 import '../core/editor_theme.dart';
+import '../core/i18n.dart';
 import '../services/settings_service.dart';
 import '../services/workspace_service.dart';
 
@@ -16,48 +17,78 @@ class SettingsScreen extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Pengaturan')),
+      appBar: AppBar(title: Text(context.tr('Pengaturan'))),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
-          const _SectionTitle('Tampilan aplikasi'),
+          _SectionTitle(context.tr('Tampilan aplikasi')),
           for (final mode in ThemeMode.values)
             ListTile(
               leading: Icon(_modeIcon(mode)),
-              title: Text(_modeLabel(mode)),
+              title: Text(_modeLabel(context, mode)),
               trailing: settings.themeMode == mode
                   ? Icon(Icons.check, color: scheme.primary)
                   : null,
               onTap: () => settings.setThemeMode(mode),
             ),
           const Divider(),
-          const _SectionTitle('Editor'),
+          _SectionTitle(context.tr('Bahasa aplikasi')),
+          for (final code in <String>[kSystemLanguage, ...kSupportedLanguages])
+            ListTile(
+              leading: Icon(
+                code == kSystemLanguage ? Icons.translate : Icons.language,
+              ),
+              title: Text(_languageLabel(context, code)),
+              subtitle: code == kSystemLanguage
+                  ? Text(
+                      context.strings.isIndonesian
+                          ? 'Saat ini: Bahasa Indonesia'
+                          : 'Currently: English',
+                    )
+                  : null,
+              trailing: settings.language == code
+                  ? Icon(Icons.check, color: scheme.primary)
+                  : null,
+              onTap: () => settings.setLanguage(code),
+            ),
+          const Divider(),
+          _SectionTitle(context.tr('Editor')),
           SwitchListTile(
             secondary: const Icon(Icons.auto_awesome),
-            title: const Text('Autocomplete'),
-            subtitle: const Text(
-              'Saran kata kunci, tag HTML, dan snippet saat mengetik',
+            title: Text(context.tr('Autocomplete')),
+            subtitle: Text(
+              context.tr(
+                'Saran kata kunci, tag HTML, dan snippet saat mengetik',
+              ),
             ),
             value: settings.showAutocomplete,
             onChanged: (value) => settings.setAutocomplete(value),
           ),
           SwitchListTile(
             secondary: const Icon(Icons.format_list_numbered),
-            title: const Text('Nomor baris'),
-            subtitle: const Text('Tampilkan nomor baris di tepi kiri editor'),
+            title: Text(context.tr('Nomor baris')),
+            subtitle: Text(
+              context.tr('Tampilkan nomor baris di tepi kiri editor'),
+            ),
             value: settings.showLineNumbers,
             onChanged: (value) => settings.setLineNumbers(value),
           ),
           SwitchListTile(
             secondary: const Icon(Icons.wrap_text),
-            title: const Text('Word wrap'),
-            subtitle: const Text('Baris panjang turun ke baris berikutnya'),
+            title: Text(context.tr('Word wrap')),
+            subtitle: Text(
+              context.tr('Baris panjang turun ke baris berikutnya'),
+            ),
             value: settings.wordWrap,
             onChanged: (value) => settings.setWordWrap(value),
           ),
           ListTile(
             leading: const Icon(Icons.format_size),
-            title: Text('Ukuran font: ${settings.fontSize.round()} pt'),
+            title: Text(
+              context.tr('Ukuran font: {size} pt', {
+                'size': settings.fontSize.round(),
+              }),
+            ),
             subtitle: Slider(
               value: settings.fontSize,
               min: 10,
@@ -68,7 +99,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const Divider(),
-          const _SectionTitle('Tema editor'),
+          _SectionTitle(context.tr('Tema editor')),
           for (final option in kEditorThemes)
             ListTile(
               leading: Container(
@@ -91,17 +122,19 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               title: Text(option.label),
-              subtitle: Text(option.isDark ? 'Tema gelap' : 'Tema terang'),
+              subtitle: Text(
+                context.tr(option.isDark ? 'Tema gelap' : 'Tema terang'),
+              ),
               trailing: settings.editorThemeId == option.id
                   ? Icon(Icons.check, color: scheme.primary)
                   : null,
               onTap: () => settings.setEditorTheme(option.id),
             ),
           const Divider(),
-          const _SectionTitle('Workspace'),
+          _SectionTitle(context.tr('Workspace')),
           ListTile(
             leading: const Icon(Icons.create_new_folder_outlined),
-            title: const Text('Buat proyek contoh'),
+            title: Text(context.tr('Buat proyek contoh')),
             subtitle: Text(
               workspace.rootPath,
               maxLines: 2,
@@ -113,26 +146,37 @@ class SettingsScreen extends StatelessWidget {
                 return;
               }
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Proyek contoh berhasil dibuat')),
+                SnackBar(
+                  content: Text(
+                    context.tr('Proyek contoh berhasil dibuat'),
+                  ),
+                ),
               );
             },
           ),
           const Divider(),
-          const _SectionTitle('Tentang'),
+          _SectionTitle(context.tr('Tentang')),
           const _AboutCard(),
         ],
       ),
     );
   }
 
-  String _modeLabel(ThemeMode mode) {
+  String _languageLabel(BuildContext context, String code) {
+    if (code == kSystemLanguage) {
+      return context.tr('Ikuti bahasa perangkat');
+    }
+    return languageName(code);
+  }
+
+  String _modeLabel(BuildContext context, ThemeMode mode) {
     switch (mode) {
       case ThemeMode.system:
-        return 'Ikuti sistem';
+        return context.tr('Ikuti sistem');
       case ThemeMode.light:
-        return 'Terang';
+        return context.tr('Terang');
       case ThemeMode.dark:
-        return 'Gelap';
+        return context.tr('Gelap');
     }
   }
 
@@ -213,7 +257,7 @@ class _AboutCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Versi $kAppVersion',
+                    context.tr('Versi {version}', {'version': kAppVersion}),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: scheme.onSurfaceVariant,
@@ -221,7 +265,7 @@ class _AboutCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    kAppTagline,
+                    context.tr(kAppTagline),
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.35,

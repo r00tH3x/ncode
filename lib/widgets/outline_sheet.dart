@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/i18n.dart';
 import '../services/outline_service.dart';
 
 /// Menampilkan daftar simbol dokumen. Ketuk satu simbol untuk melompat
@@ -31,16 +32,19 @@ Future<void> showOutlineSheet(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Outline dokumen',
-                          style: TextStyle(
+                        Text(
+                          sheetContext.tr('Outline dokumen'),
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$fileName · ${symbols.length} simbol',
+                          sheetContext.tr('{name} · {count} simbol', {
+                            'name': fileName,
+                            'count': symbols.length,
+                          }),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -84,7 +88,9 @@ Future<void> showOutlineSheet(
                             ),
                           ),
                           subtitle: Text(
-                            'Baris ${symbol.line}'
+                            '${sheetContext.tr('Baris {line}', {
+                                  'line': symbol.line,
+                                })}'
                             '${symbol.detail.isEmpty ? '' : ' · ${symbol.detail}'}',
                             style: TextStyle(
                               fontSize: 11.5,
@@ -105,7 +111,7 @@ Future<void> showOutlineSheet(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                   child: Text(
-                    'Ketuk simbol untuk melompat ke barisnya.',
+                    sheetContext.tr('Ketuk simbol untuk melompat ke barisnya.'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: scheme.onSurfaceVariant,
@@ -172,15 +178,17 @@ class _EmptyOutline extends StatelessWidget {
           children: [
             Icon(Icons.list_alt, size: 44, color: scheme.outline),
             const SizedBox(height: 10),
-            const Text(
-              'Belum ada simbol yang terdeteksi',
+            Text(
+              context.tr('Belum ada simbol yang terdeteksi'),
               textAlign: TextAlign.center,
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Text(
-              'Outline membaca heading, class, fungsi, selector CSS, '
-              'dan key JSON dari dokumen ini.',
+              context.tr(
+                'Outline membaca heading, class, fungsi, selector CSS, '
+                'dan key JSON dari dokumen ini.',
+              ),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),

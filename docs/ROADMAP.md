@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.6)
+## 1. Status sekarang (v1.7)
 
 Sudah jalan di source:
 
@@ -39,7 +39,12 @@ Sudah jalan di source:
 - **lompat ke baris** dan ubah **ukuran font editor** langsung dari menu ⋮,
 - **ganti teks di file raksasa** dari penampil halaman: pencarian dan
   penggantian dilakukan per potongan tanpa memuat seluruh file, hasil ditulis
-  ke file sementara lalu ditukar dengan aman.
+  ke file sementara lalu ditukar dengan aman,
+- **antarmuka dua bahasa (Indonesia / English)** — pilihan *Ikuti sistem*,
+  *Bahasa Indonesia*, atau *English* di Pengaturan, tersimpan permanen, dan
+  dipakai juga untuk waktu relatif,
+- **duplikat baris & komentar baris** dari menu editor (sintaks `//`, `#`,
+  `--`, `<!-- -->`; bisa di-undo).
 
 Belum ada: signing key rilis, kebijakan privasi,
 in-app purchase, telemetri, CI signing, multi-workspace, Git.
@@ -262,8 +267,11 @@ memakainya.
 3. **v1.4 "File besar & impor folder"** — penampil halaman, SAF, mode ringan.
 4. **v1.5 "Kenyamanan editor"** — pemulihan tab, terakhir dibuka, lompat baris.
 5. **v1.6 "Edit file raksasa"** — ganti teks per potongan di penampil halaman.
-4. **v2.0 "Git & plugin"** — baru setelah ada pengguna aktif.
-5. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+6. **v1.7 "Go global"** — antarmuka Indonesia/English, perintah baris editor.
+7. **v1.8 "Ganti seluruh proyek"** — find & replace lintas file, edit per
+   halaman di penampil file besar.
+8. **v2.0 "Git & plugin"** — baru setelah ada pengguna aktif.
+9. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -276,7 +284,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.6.0+12` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.7.0+13` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

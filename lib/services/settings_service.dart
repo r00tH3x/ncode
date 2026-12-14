@@ -9,6 +9,7 @@ class SettingsService extends ChangeNotifier {
   static const String _keyWordWrap = 'word_wrap';
   static const String _keyAutocomplete = 'autocomplete';
   static const String _keyLineNumbers = 'line_numbers';
+  static const String _keyLanguage = 'language';
 
   SharedPreferences? _prefs;
 
@@ -18,6 +19,7 @@ class SettingsService extends ChangeNotifier {
   bool _wordWrap = false;
   bool _showAutocomplete = true;
   bool _showLineNumbers = true;
+  String _language = 'system';
 
   ThemeMode get themeMode => _themeMode;
   String get editorThemeId => _editorThemeId;
@@ -25,6 +27,9 @@ class SettingsService extends ChangeNotifier {
   bool get wordWrap => _wordWrap;
   bool get showAutocomplete => _showAutocomplete;
   bool get showLineNumbers => _showLineNumbers;
+
+  /// `system`, `id`, atau `en`.
+  String get language => _language;
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -46,6 +51,13 @@ class SettingsService extends ChangeNotifier {
     _wordWrap = prefs.getBool(_keyWordWrap) ?? false;
     _showAutocomplete = prefs.getBool(_keyAutocomplete) ?? true;
     _showLineNumbers = prefs.getBool(_keyLineNumbers) ?? true;
+
+    final storedLanguage = prefs.getString(_keyLanguage);
+    if (storedLanguage == 'id' || storedLanguage == 'en') {
+      _language = storedLanguage!;
+    } else {
+      _language = 'system';
+    }
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -92,6 +104,16 @@ class SettingsService extends ChangeNotifier {
     _showAutocomplete = value;
     notifyListeners();
     await _prefs?.setBool(_keyAutocomplete, value);
+  }
+
+  Future<void> setLanguage(String value) async {
+    final normalized = value == 'id' || value == 'en' ? value : 'system';
+    if (_language == normalized) {
+      return;
+    }
+    _language = normalized;
+    notifyListeners();
+    await _prefs?.setString(_keyLanguage, normalized);
   }
 
   Future<void> setLineNumbers(bool value) async {

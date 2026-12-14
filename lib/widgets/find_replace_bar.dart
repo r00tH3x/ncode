@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_code_editor/flutter_code_editor.dart';
 
+import '../core/i18n.dart';
+
 /// Panel find & replace untuk satu file.
 ///
 /// Semua perubahan dilakukan lewat [CodeController] supaya undo/redo dan
@@ -122,7 +124,7 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
           caseSensitive: _caseSensitive,
         );
       } on FormatException {
-        error = 'Pola regex tidak valid';
+        error = context.tr('Pola regex tidak valid');
       }
     }
 
@@ -269,7 +271,7 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
                 Expanded(
                   child: _field(
                     controller: _findController,
-                    hint: 'Cari di file...',
+                    hint: context.tr('Cari di file...'),
                     onChanged: (_) => _recompute(jump: true),
                     onSubmitted: (_) => _next(),
                   ),
@@ -289,17 +291,17 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
                 ),
                 _iconButton(
                   icon: Icons.keyboard_arrow_up,
-                  tooltip: 'Hasil sebelumnya',
+                  tooltip: context.tr('Hasil sebelumnya'),
                   onPressed: _previous,
                 ),
                 _iconButton(
                   icon: Icons.keyboard_arrow_down,
-                  tooltip: 'Hasil berikutnya',
+                  tooltip: context.tr('Hasil berikutnya'),
                   onPressed: _next,
                 ),
                 _iconButton(
                   icon: Icons.close,
-                  tooltip: 'Tutup pencarian',
+                  tooltip: context.tr('Tutup pencarian'),
                   onPressed: widget.onClose,
                 ),
               ],
@@ -315,7 +317,7 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
                 Expanded(
                   child: _field(
                     controller: _replaceController,
-                    hint: 'Ganti dengan...',
+                    hint: context.tr('Ganti dengan...'),
                     onSubmitted: (_) => _replaceCurrent(),
                   ),
                 ),
@@ -326,7 +328,7 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
                     minimumSize: const Size(0, 32),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-                  child: const Text('Ganti'),
+                  child: Text(context.tr('Ganti')),
                 ),
                 TextButton(
                   onPressed: _matches.isEmpty ? null : _replaceAll,
@@ -335,11 +337,11 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
                     minimumSize: const Size(0, 32),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-                  child: const Text('Semua'),
+                  child: Text(context.tr('Semua')),
                 ),
                 _toggle(
                   label: 'Aa',
-                  tooltip: 'Bedakan huruf besar/kecil',
+                  tooltip: context.tr('Bedakan huruf besar/kecil'),
                   active: _caseSensitive,
                   onPressed: () {
                     setState(() => _caseSensitive = !_caseSensitive);
@@ -348,7 +350,7 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
                 ),
                 _toggle(
                   label: '.*',
-                  tooltip: 'Mode regex',
+                  tooltip: context.tr('Mode regex'),
                   active: _regex,
                   onPressed: () {
                     setState(() => _regex = !_regex);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/i18n.dart';
 import '../services/snippet_service.dart';
 
 class SnippetManagerScreen extends StatelessWidget {
@@ -13,10 +14,10 @@ class SnippetManagerScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Snippet saya'),
+        title: Text(context.tr('Snippet saya')),
         actions: [
           IconButton(
-            tooltip: 'Snippet baru',
+            tooltip: context.tr('Snippet baru'),
             icon: const Icon(Icons.add),
             onPressed: () => _editSnippet(context, null),
           ),
@@ -48,14 +49,14 @@ class SnippetManagerScreen extends StatelessWidget {
                         service.remove(snippet.id);
                       }
                     },
-                    itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                    itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
                       PopupMenuItem<String>(
                         value: 'edit',
-                        child: Text('Edit'),
+                        child: Text(menuContext.tr('Edit')),
                       ),
                       PopupMenuItem<String>(
                         value: 'delete',
-                        child: Text('Hapus'),
+                        child: Text(menuContext.tr('Hapus')),
                       ),
                     ],
                   ),
@@ -99,13 +100,15 @@ class _EmptySnippets extends StatelessWidget {
             const Icon(Icons.code, size: 56),
             const SizedBox(height: 12),
             Text(
-              'Belum ada snippet',
+              context.tr('Belum ada snippet'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
             Text(
-              'Snippet muncul di autocomplete saat kamu mengetik kata kuncinya. '
-              'Gunakan \$0 untuk menandai posisi kursor.',
+              context.tr(
+                'Snippet muncul di autocomplete saat kamu mengetik kata kuncinya. '
+                'Gunakan \$0 untuk menandai posisi kursor.',
+              ),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -115,7 +118,7 @@ class _EmptySnippets extends StatelessWidget {
             FilledButton.icon(
               onPressed: onAdd,
               icon: const Icon(Icons.add),
-              label: const Text('Buat snippet'),
+              label: Text(context.tr('Buat snippet')),
             ),
           ],
         ),
@@ -187,15 +190,15 @@ class _SnippetDialogState extends State<_SnippetDialog> {
     final label = _label.text.trim();
     final body = _body.text;
     if (label.isEmpty) {
-      setState(() => _error = 'Kata kunci tidak boleh kosong');
+      setState(() => _error = context.tr('Kata kunci tidak boleh kosong'));
       return;
     }
     if (label.contains(RegExp(r'\s'))) {
-      setState(() => _error = 'Kata kunci tanpa spasi');
+      setState(() => _error = context.tr('Kata kunci tanpa spasi'));
       return;
     }
     if (body.trim().isEmpty) {
-      setState(() => _error = 'Isi snippet tidak boleh kosong');
+      setState(() => _error = context.tr('Isi snippet tidak boleh kosong'));
       return;
     }
     Navigator.of(context).pop(
@@ -213,7 +216,9 @@ class _SnippetDialogState extends State<_SnippetDialog> {
   Widget build(BuildContext context) {
     final isEdit = widget.snippet != null;
     return AlertDialog(
-      title: Text(isEdit ? 'Edit snippet' : 'Snippet baru'),
+      title: Text(
+        context.tr(isEdit ? 'Edit snippet' : 'Snippet baru'),
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -222,18 +227,18 @@ class _SnippetDialogState extends State<_SnippetDialog> {
             TextField(
               controller: _label,
               autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Kata kunci',
-                hintText: 'mis. logx',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: context.tr('Kata kunci'),
+                hintText: context.tr('mis. logx'),
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               value: _languageId,
-              decoration: const InputDecoration(
-                labelText: 'Bahasa',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: context.tr('Bahasa'),
+                border: const OutlineInputBorder(),
               ),
               items: [
                 for (final language in _languages)
@@ -251,9 +256,9 @@ class _SnippetDialogState extends State<_SnippetDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _description,
-              decoration: const InputDecoration(
-                labelText: 'Keterangan (opsional)',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: context.tr('Keterangan (opsional)'),
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
@@ -262,11 +267,11 @@ class _SnippetDialogState extends State<_SnippetDialog> {
               minLines: 5,
               maxLines: 10,
               style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-              decoration: const InputDecoration(
-                labelText: 'Isi snippet',
+              decoration: InputDecoration(
+                labelText: context.tr('Isi snippet'),
                 hintText: 'console.log(\$0);',
                 alignLabelWithHint: true,
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
               ),
             ),
             if (_error != null) ...[
@@ -282,11 +287,11 @@ class _SnippetDialogState extends State<_SnippetDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
+          child: Text(context.tr('Batal')),
         ),
         FilledButton(
           onPressed: _submit,
-          child: Text(isEdit ? 'Simpan' : 'Tambah'),
+          child: Text(context.tr(isEdit ? 'Simpan' : 'Tambah')),
         ),
       ],
     );

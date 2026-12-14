@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/file_utils.dart';
+import '../core/i18n.dart';
 import 'saf_import_service.dart';
 import 'workspace_service.dart';
 
@@ -36,10 +37,14 @@ class ProjectIoService {
   /// Di Android memakai SAF (Storage Access Framework) supaya isi folder
   /// benar-benar ikut tersalin di Android 11+, lalu jatuh ke cara path biasa
   /// kalau jembatan SAF tidak tersedia.
+  static String _t(String key, [Map<String, Object?>? args]) {
+    return AppStrings.current.translate(key, args);
+  }
+
   static Future<ImportSummary?> importFolder(WorkspaceService workspace) async {
     final root = workspace.rootDirectory;
     if (root == null) {
-      throw StateError('Workspace belum siap');
+      throw StateError(_t('Workspace belum siap'));
     }
 
     if (!SafImportService.isSupported) {
@@ -58,7 +63,9 @@ class ProjectIoService {
       return _importFolderByPath(workspace);
     } catch (error) {
       await _deleteQuietly(staging);
-      throw FileSystemException('Folder gagal diimpor: $error');
+      throw FileSystemException(
+        _t('Folder gagal diimpor: {error}', {'error': error}),
+      );
     }
 
     if (picked == null) {
@@ -110,7 +117,7 @@ class ProjectIoService {
     WorkspaceService workspace,
   ) async {
     final selected = await FilePicker.platform.getDirectoryPath(
-      dialogTitle: 'Pilih folder proyek',
+      dialogTitle: _t('Pilih folder proyek'),
     );
     if (selected == null) {
       return null;
@@ -118,12 +125,12 @@ class ProjectIoService {
 
     final source = Directory(selected);
     if (!await source.exists()) {
-      throw const FileSystemException('Folder tidak bisa dibaca');
+      throw FileSystemException(_t('Folder tidak bisa dibaca'));
     }
 
     final root = workspace.rootDirectory;
     if (root == null) {
-      throw StateError('Workspace belum siap');
+      throw StateError(_t('Workspace belum siap'));
     }
 
     final baseName = baseNameOf(selected);
@@ -138,9 +145,11 @@ class ProjectIoService {
       count = await _copyDirectory(source, target);
     } on FileSystemException {
       throw FileSystemException(
-        'Folder tidak bisa dibaca. Android membatasi akses folder dari '
-        'penyimpanan bersama; coba Impor ZIP atau salin foldernya ke '
-        'penyimpanan aplikasi.',
+        _t(
+          'Folder tidak bisa dibaca. Android membatasi akses folder dari '
+          'penyimpanan bersama; coba Impor ZIP atau salin foldernya ke '
+          'penyimpanan aplikasi.',
+        ),
         selected,
       );
     }
@@ -155,7 +164,7 @@ class ProjectIoService {
   /// bekerja di Android versi baru walaupun folder bersama dibatasi.
   static Future<ImportSummary?> importFiles(WorkspaceService workspace) async {
     final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Pilih file untuk diimpor',
+      dialogTitle: _t('Pilih file untuk diimpor'),
       allowMultiple: true,
     );
     if (result == null || result.files.isEmpty) {
@@ -164,7 +173,7 @@ class ProjectIoService {
 
     final root = workspace.rootDirectory;
     if (root == null) {
-      throw StateError('Workspace belum siap');
+      throw StateError(_t('Workspace belum siap'));
     }
 
     final folderName = await _uniqueName(root.path, 'impor-file');
@@ -193,7 +202,7 @@ class ProjectIoService {
 
   static Future<ImportSummary?> importZip(WorkspaceService workspace) async {
     final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Pilih file ZIP proyek',
+      dialogTitle: _t('Pilih file ZIP proyek'),
       type: FileType.custom,
       allowedExtensions: <String>['zip'],
     );
@@ -204,12 +213,12 @@ class ProjectIoService {
     final picked = result.files.single;
     final sourcePath = picked.path;
     if (sourcePath == null) {
-      throw const FileSystemException('File ZIP tidak bisa dibaca');
+      throw FileSystemException(_t('File ZIP tidak bisa dibaca'));
     }
 
     final root = workspace.rootDirectory;
     if (root == null) {
-      throw StateError('Workspace belum siap');
+      throw StateError(_t('Workspace belum siap'));
     }
 
     var baseName = picked.name;
@@ -291,7 +300,7 @@ class ProjectIoService {
   static Future<void> shareFile(File file) async {
     await Share.shareXFiles(
       <XFile>[XFile(file.path)],
-      text: 'Proyek dari Ncode',
+      text: _t('Proyek dari Ncode'),
     );
   }
 

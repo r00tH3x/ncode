@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:markdown/markdown.dart' as md;
 
+import '../core/i18n.dart';
+
 /// Server HTTP kecil di 127.0.0.1 untuk live preview.
 ///
 /// Kenapa pakai server? Supaya CSS/JS/gambar relatif tetap bisa dimuat
@@ -108,7 +110,11 @@ class PreviewServer {
       try {
         request.response.statusCode = HttpStatus.internalServerError;
         request.response.headers.contentType = ContentType.text;
-        request.response.write('Preview error: $error');
+        request.response.write(
+          AppStrings.current.translate('Preview error: {error}', {
+            'error': error,
+          }),
+        );
         await request.response.close();
       } catch (_) {
         // Abaikan.
@@ -189,7 +195,10 @@ class PreviewServer {
     } else if (ext == 'md' || ext == 'markdown') {
       html = _markdownRunnerHtml(await file.readAsString());
     } else {
-      html = _textRunnerHtml(await file.readAsString(), 'Teks');
+      html = _textRunnerHtml(
+        await file.readAsString(),
+        AppStrings.current.translate('Teks'),
+      );
     }
 
     response.headers.contentType = ContentType.html;
@@ -270,7 +279,7 @@ class PreviewServer {
 
   String _shell(String title, String head, String body) {
     return '''<!DOCTYPE html>
-<html lang="id">
+<html lang="${AppStrings.current.languageCode}">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -321,7 +330,7 @@ $body
     print('Error: ' + event.message, 'err');
   });
   window.addEventListener('unhandledrejection', function (event) {
-    print('Promise ditolak: ' + format(event.reason), 'err');
+    print('${AppStrings.current.translate('Promise ditolak: ')}' + format(event.reason), 'err');
   });
 })();
 </script>

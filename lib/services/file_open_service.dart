@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/i18n.dart';
 import '../core/large_file.dart';
 import '../core/language_registry.dart';
 import '../screens/editor_screen.dart';
@@ -29,7 +30,7 @@ class FileOpenService {
     int? selectionOffset,
   }) async {
     if (isBinaryFile(path)) {
-      _snack(context, 'File biner tidak bisa dibuka');
+      _snack(context, context.tr('File biner tidak bisa dibuka'));
       return;
     }
 
@@ -38,7 +39,10 @@ class FileOpenService {
     try {
       size = await file.length();
     } catch (error) {
-      _snack(context, 'Gagal membuka file: $error');
+      _snack(
+        context,
+        context.tr('Gagal membuka file: {error}', {'error': error}),
+      );
       return;
     }
 
@@ -65,7 +69,10 @@ class FileOpenService {
         allowMalformed: true,
       );
     } catch (error) {
-      _snack(context, 'Gagal membuka file: $error');
+      _snack(
+        context,
+        context.tr('Gagal membuka file: {error}', {'error': error}),
+      );
       return;
     }
 
@@ -79,7 +86,9 @@ class FileOpenService {
         hasLineLongerThan(text, 50000)) {
       _snack(
         context,
-        'File berisi baris sangat panjang — dibuka di penampil halaman',
+        context.tr(
+          'File berisi baris sangat panjang — dibuka di penampil halaman',
+        ),
       );
       unawaited(context.read<RecentFilesService>().record(path));
       await Navigator.of(context).push(
@@ -108,8 +117,11 @@ class FileOpenService {
     if (plainMode) {
       _snack(
         context,
-        'Mode ringan: ${formatByteSize(size)} — highlight dan autocomplete '
-        'dimatikan supaya tetap lancar',
+        context.tr(
+          'Mode ringan: {size} — highlight dan autocomplete dimatikan '
+          'supaya tetap lancar',
+          {'size': formatByteSize(size)},
+        ),
       );
     }
 

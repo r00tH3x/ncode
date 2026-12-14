@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/file_icons.dart';
 import '../core/file_utils.dart';
+import '../core/i18n.dart';
 import '../core/language_registry.dart';
 import '../models/workspace_entry.dart';
 import '../services/editor_session.dart';
@@ -99,18 +100,18 @@ class _FileExplorerState extends State<FileExplorer> {
         child: Row(
           children: [
             IconButton(
-              tooltip: 'File baru',
+              tooltip: context.tr('File baru'),
               icon: const Icon(Icons.note_add_outlined, size: 20),
               onPressed: () => _createEntry(workspace, folder: false),
             ),
             IconButton(
-              tooltip: 'Folder baru',
+              tooltip: context.tr('Folder baru'),
               icon: const Icon(Icons.create_new_folder_outlined, size: 20),
               onPressed: () => _createEntry(workspace, folder: true),
             ),
             const Spacer(),
             IconButton(
-              tooltip: 'Muat ulang',
+              tooltip: context.tr('Muat ulang'),
               icon: const Icon(Icons.refresh, size: 20),
               onPressed: workspace.refresh,
             ),
@@ -126,17 +127,17 @@ class _FileExplorerState extends State<FileExplorer> {
           TextButton.icon(
             onPressed: () => _createEntry(workspace, folder: false),
             icon: const Icon(Icons.note_add_outlined, size: 18),
-            label: const Text('File baru'),
+            label: Text(context.tr('File baru')),
           ),
           const SizedBox(width: 4),
           TextButton.icon(
             onPressed: () => _createEntry(workspace, folder: true),
             icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-            label: const Text('Folder baru'),
+            label: Text(context.tr('Folder baru')),
           ),
           const Spacer(),
           IconButton(
-            tooltip: 'Muat ulang',
+            tooltip: context.tr('Muat ulang'),
             onPressed: workspace.refresh,
             icon: Icon(Icons.refresh, color: scheme.onSurfaceVariant),
           ),
@@ -193,7 +194,7 @@ class _FileExplorerState extends State<FileExplorer> {
       const SizedBox(height: 12),
       Center(
         child: Text(
-          'Belum ada file di workspace',
+          context.tr('Belum ada file di workspace'),
           style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
         ),
       ),
@@ -202,7 +203,7 @@ class _FileExplorerState extends State<FileExplorer> {
         child: FilledButton.icon(
           onPressed: () => workspace.createSampleProject(),
           icon: const Icon(Icons.auto_awesome, size: 18),
-          label: const Text('Buat proyek contoh'),
+          label: Text(context.tr('Buat proyek contoh')),
         ),
       ),
     ];
@@ -239,7 +240,7 @@ class _FileExplorerState extends State<FileExplorer> {
     WorkspaceEntry entry,
   ) async {
     if (isBinaryFile(entry.path)) {
-      _snack('File biner belum bisa dibuka di editor');
+      _snack(context.tr('File biner belum bisa dibuka di editor'));
       return;
     }
     await widget.onOpenDocument(entry.path);
@@ -251,9 +252,9 @@ class _FileExplorerState extends State<FileExplorer> {
     String? parentPath,
   }) async {
     final name = await _askName(
-      title: folder ? 'Folder baru' : 'File baru',
-      initial: folder ? 'Folder Baru' : 'index.html',
-      hint: folder ? 'Nama folder' : 'contoh: app.js',
+      title: folder ? context.tr('Folder baru') : context.tr('File baru'),
+      initial: folder ? context.tr('Folder Baru') : 'index.html',
+      hint: folder ? context.tr('Nama folder') : context.tr('contoh: app.js'),
     );
     if (name == null || !mounted) {
       return;
@@ -261,7 +262,7 @@ class _FileExplorerState extends State<FileExplorer> {
 
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
-      _snack('Nama tidak boleh kosong');
+      _snack(context.tr('Nama tidak boleh kosong'));
       return;
     }
 
@@ -278,12 +279,14 @@ class _FileExplorerState extends State<FileExplorer> {
       if (parentPath != null) {
         setState(() => _expanded.add(parentPath));
       }
-      _snack(folder ? 'Folder dibuat' : 'File dibuat');
+      _snack(
+        context.tr(folder ? 'Folder dibuat' : 'File dibuat'),
+      );
     } catch (error) {
       if (!mounted) {
         return;
       }
-      _snack('Gagal membuat: $error');
+      _snack(context.tr('Gagal membuat: {error}', {'error': error}));
     }
   }
 
@@ -319,7 +322,7 @@ class _FileExplorerState extends State<FileExplorer> {
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.drive_file_rename_outline),
-              title: const Text('Ganti nama'),
+              title: Text(sheetContext.tr('Ganti nama')),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 _rename(workspace, entry);
@@ -328,7 +331,7 @@ class _FileExplorerState extends State<FileExplorer> {
             if (entry.isDirectory) ...[
               ListTile(
                 leading: const Icon(Icons.note_add_outlined),
-                title: const Text('File baru di folder ini'),
+                title: Text(sheetContext.tr('File baru di folder ini')),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   _createEntry(
@@ -340,7 +343,7 @@ class _FileExplorerState extends State<FileExplorer> {
               ),
               ListTile(
                 leading: const Icon(Icons.create_new_folder_outlined),
-                title: const Text('Folder baru di folder ini'),
+                title: Text(sheetContext.tr('Folder baru di folder ini')),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   _createEntry(
@@ -353,7 +356,10 @@ class _FileExplorerState extends State<FileExplorer> {
             ],
             ListTile(
               leading: Icon(Icons.delete_outline, color: scheme.error),
-              title: Text('Hapus', style: TextStyle(color: scheme.error)),
+              title: Text(
+                sheetContext.tr('Hapus'),
+                style: TextStyle(color: scheme.error),
+              ),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 _delete(workspace, entry);
@@ -370,9 +376,9 @@ class _FileExplorerState extends State<FileExplorer> {
     WorkspaceEntry entry,
   ) async {
     final name = await _askName(
-      title: 'Ganti nama',
+      title: context.tr('Ganti nama'),
       initial: entry.name,
-      hint: 'Nama baru',
+      hint: context.tr('Nama baru'),
     );
     if (name == null || !mounted) {
       return;
@@ -398,7 +404,7 @@ class _FileExplorerState extends State<FileExplorer> {
       if (!mounted) {
         return;
       }
-      _snack('Gagal mengganti nama: $error');
+      _snack(context.tr('Gagal mengganti nama: {error}', {'error': error}));
     }
   }
 
@@ -409,19 +415,23 @@ class _FileExplorerState extends State<FileExplorer> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Hapus item?'),
-        content: Text('"${entry.name}" akan dihapus permanen.'),
+        title: Text(dialogContext.tr('Hapus item?')),
+        content: Text(
+          dialogContext.tr('"{name}" akan dihapus permanen.', {
+            'name': entry.name,
+          }),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Batal'),
+            child: Text(dialogContext.tr('Batal')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(dialogContext).colorScheme.error,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Hapus'),
+            child: Text(dialogContext.tr('Hapus')),
           ),
         ],
       ),
@@ -442,12 +452,12 @@ class _FileExplorerState extends State<FileExplorer> {
           (path) => path == entry.path || path.startsWith('${entry.path}/'),
         );
       });
-      _snack('Dihapus: ${entry.name}');
+      _snack(context.tr('Dihapus: {name}', {'name': entry.name}));
     } catch (error) {
       if (!mounted) {
         return;
       }
-      _snack('Gagal menghapus: $error');
+      _snack(context.tr('Gagal menghapus: {error}', {'error': error}));
     }
   }
 
@@ -479,11 +489,11 @@ class _FileExplorerState extends State<FileExplorer> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Batal'),
+              child: Text(dialogContext.tr('Batal')),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-              child: const Text('Simpan'),
+              child: Text(dialogContext.tr('Simpan')),
             ),
           ],
         ),

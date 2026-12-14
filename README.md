@@ -3,7 +3,8 @@
 Editor kode untuk Android — terinspirasi Acode/VS Code, dengan **autocomplete
 offline**, **Emmet**, **find & replace**, **quick open**, **pencarian seluruh
 proyek**, **template proyek**, **snippet buatan sendiri**, **riwayat file**,
-**live preview**, dan **pohon proyek di dalam editor**.
+**live preview**, **pohon proyek di dalam editor**, dan **antarmuka dua bahasa**
+(Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`).
@@ -11,6 +12,13 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 > **Nama & paket:** nama tampilan **Ncode**, payung merek **Nusacode**,
 > applicationId `com.nusacode.ncode`. Sebelum rilis publik, cek dulu
 > ketersediaan nama/merek di Play Store dan pencarian merek.
+>
+> **English:** Ncode is an Android code editor inspired by Acode/VS Code with
+> offline autocomplete, Emmet, find & replace, project-wide search, project
+> templates, custom snippets, local file history, live preview, large-file
+> viewer, and an Indonesian/English UI. Everything stays on your device; the
+> app only uses the network for the local `127.0.0.1` preview. Switch the
+> language in **Settings → App language**.
 
 ---
 
@@ -22,6 +30,9 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 - **Multi-tab** dengan indikator file belum tersimpan.
 - **Identitas Ncode** — ikon launcher adaptif (gradien biru→cyan), splash
   screen gelap dengan logo, dan kartu *Tentang* berlogo.
+- **Dua bahasa** — antarmuka Indonesia dan Inggris. Pilih **Ikuti sistem**,
+  **Bahasa Indonesia**, atau **English** di **Pengaturan → Bahasa aplikasi**;
+  pilihan disimpan dan dipakai juga untuk waktu relatif di daftar file.
 - **Ikon tipe file** — logo/ikon khas (Python, JavaScript, HTML, CSS, Dart,
   PHP, Java, Go, Rust, Swift, Markdown, JSON, SQL, gambar, ZIP, dsb.) tampil
   di tab editor, judul editor, preview, pohon proyek, dan quick open.
@@ -109,6 +120,10 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   dibuka lagi. Kartu "Lanjutkan sesi" di beranda membuka kembali editornya.
 - **Lompat ke baris:** menu **⋮ → Lompat ke baris** di editor. Nomor baris
   divalidasi terhadap jumlah baris dokumen.
+- **Duplikat baris & komentar baris:** menu **⋮ → Duplikat baris** dan
+  **Komentari / buka komentar baris**. Komentar mengikuti sintaks bahasa
+  (`//`, `#`, `--`, atau `<!-- -->`), baris kosong dilewati, dan perubahan
+  tetap bisa di-undo.
 - **Ukuran font:** menu **⋮ → Perbesar/Perkecil font editor** (atau atur di
   Pengaturan).
 - **Find & replace:** ikon `search` di toolbar editor. Ketik kata kunci, lalu
@@ -176,6 +191,23 @@ Buka tab **Actions** untuk melihat progres, lalu unduh artifact **`ncode-apk`**.
 
 > `.gitignore` sudah mengecualikan `android/`, `build/`, dan `.dart_tool/`,
 > jadi yang di-push hanya source Dart + konfigurasi.
+
+---
+
+## Bahasa aplikasi
+
+Terjemahan memakai katalog ringan bawaan (tanpa paket tambahan):
+
+- `lib/core/i18n.dart` — `AppStrings`, `AppStringsScope`, `context.tr()`,
+  deteksi bahasa perangkat, dan fallback ke teks Indonesia.
+- `lib/core/i18n_en.dart` — kamus Inggris dengan kunci berupa teks Indonesia.
+- Preferensi `language` di `SettingsService` menyimpan `system`, `id`, atau
+  `en`. Mode `system` memakai bahasa perangkat; kalau bukan Indonesia, UI
+  memakai Inggris.
+
+Menambah teks baru: tulis `context.tr('Teks Indonesia')`, lalu tambahkan
+pasangan Inggrisnya di `i18n_en.dart`. Test `test/i18n_test.dart` memeriksa
+agar tidak ada teks yang lupa diterjemahkan.
 
 ---
 

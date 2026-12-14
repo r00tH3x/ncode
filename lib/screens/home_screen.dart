@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/app_info.dart';
 import '../core/file_utils.dart';
+import '../core/i18n.dart';
 import '../services/editor_session.dart';
 import '../services/file_open_service.dart';
 import '../services/project_io_service.dart';
@@ -37,17 +38,17 @@ class HomeScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            tooltip: 'Cari file (quick open)',
+            tooltip: context.tr('Cari file (quick open)'),
             onPressed: () => _openQuickOpen(context),
             icon: const Icon(Icons.manage_search),
           ),
           IconButton(
-            tooltip: 'Cari di proyek',
+            tooltip: context.tr('Cari di proyek'),
             onPressed: () => _openProjectSearch(context),
             icon: const Icon(Icons.search),
           ),
           IconButton(
-            tooltip: 'Terakhir dibuka',
+            tooltip: context.tr('Terakhir dibuka'),
             onPressed: () => _openRecent(context),
             icon: const Icon(Icons.history),
           ),
@@ -77,36 +78,36 @@ class HomeScreen extends StatelessWidget {
                 );
               }
             },
-            itemBuilder: (_) => const <PopupMenuEntry<String>>[
+            itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
               PopupMenuItem<String>(
                 value: 'template',
-                child: Text('Proyek dari template'),
+                child: Text(menuContext.tr('Proyek dari template')),
               ),
               PopupMenuItem<String>(
                 value: 'snippets',
-                child: Text('Snippet saya'),
+                child: Text(menuContext.tr('Snippet saya')),
               ),
-              PopupMenuDivider(),
+              const PopupMenuDivider(),
               PopupMenuItem<String>(
                 value: 'import_folder',
-                child: Text('Impor folder'),
+                child: Text(menuContext.tr('Impor folder')),
               ),
               PopupMenuItem<String>(
                 value: 'import_files',
-                child: Text('Impor file'),
+                child: Text(menuContext.tr('Impor file')),
               ),
               PopupMenuItem<String>(
                 value: 'import_zip',
-                child: Text('Impor ZIP'),
+                child: Text(menuContext.tr('Impor ZIP')),
               ),
               PopupMenuItem<String>(
                 value: 'export_zip',
-                child: Text('Ekspor ZIP'),
+                child: Text(menuContext.tr('Ekspor ZIP')),
               ),
-              PopupMenuDivider(),
+              const PopupMenuDivider(),
               PopupMenuItem<String>(
                 value: 'settings',
-                child: Text('Pengaturan'),
+                child: Text(menuContext.tr('Pengaturan')),
               ),
             ],
           ),
@@ -217,34 +218,10 @@ class HomeScreen extends StatelessWidget {
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Folder "${baseNameOf(path)}" dibuat dari template'),
-        ),
-      );
-    } catch (error) {
-      if (!context.mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal membuat template: $error')),
-      );
-    }
-  }
-
-  Future<void> _importFolder(BuildContext context) async {
-    final workspace = context.read<WorkspaceService>();
-    try {
-      final summary = await ImportProgress.run(
-        context,
-        'Mengimpor folder…',
-        () => ProjectIoService.importFolder(workspace),
-      );
-      if (summary == null || !context.mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
           content: Text(
-            '${summary.fileCount} file diimpor ke "${summary.folderName}"',
+            context.tr('Folder "{name}" dibuat dari template', {
+              'name': baseNameOf(path),
+            }),
           ),
         ),
       );
@@ -253,7 +230,54 @@ class HomeScreen extends StatelessWidget {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengimpor folder: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal membuat template: {error}', {'error': error}),
+          ),
+        ),
+      );
+    }
+  }
+
+  void _showImported(
+    BuildContext context,
+    ImportSummary summary,
+  ) {
+    final content = summary.fileCount == 1
+        ? context.tr('1 file diimpor ke "{folder}"', {
+            'folder': summary.folderName,
+          })
+        : context.tr('{count} file diimpor ke "{folder}"', {
+            'count': summary.fileCount,
+            'folder': summary.folderName,
+          });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(content)),
+    );
+  }
+
+  Future<void> _importFolder(BuildContext context) async {
+    final workspace = context.read<WorkspaceService>();
+    try {
+      final summary = await ImportProgress.run(
+        context,
+        context.tr('Mengimpor folder…'),
+        () => ProjectIoService.importFolder(workspace),
+      );
+      if (summary == null || !context.mounted) {
+        return;
+      }
+      _showImported(context, summary);
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengimpor folder: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -265,19 +289,17 @@ class HomeScreen extends StatelessWidget {
       if (summary == null || !context.mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${summary.fileCount} file diimpor ke "${summary.folderName}"',
-          ),
-        ),
-      );
+      _showImported(context, summary);
     } catch (error) {
       if (!context.mounted) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengimpor file: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengimpor file: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -289,19 +311,17 @@ class HomeScreen extends StatelessWidget {
       if (summary == null || !context.mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${summary.fileCount} file diimpor ke "${summary.folderName}"',
-          ),
-        ),
-      );
+      _showImported(context, summary);
     } catch (error) {
       if (!context.mounted) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengimpor ZIP: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengimpor ZIP: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -319,7 +339,11 @@ class HomeScreen extends StatelessWidget {
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('ZIP proyek siap dibagikan (${baseNameOf(file.path)})'),
+          content: Text(
+            context.tr('ZIP proyek siap dibagikan ({name})', {
+              'name': baseNameOf(file.path),
+            }),
+          ),
         ),
       );
     } catch (error) {
@@ -327,7 +351,11 @@ class HomeScreen extends StatelessWidget {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengekspor ZIP: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengekspor ZIP: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -351,8 +379,11 @@ class _ContinueSessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final label = title.isEmpty
-        ? '$count tab dari sesi terakhir'
-        : '$title · $count tab dari sesi terakhir';
+        ? context.tr('{count} tab dari sesi terakhir', {'count': count})
+        : context.tr('{title} · {count} tab dari sesi terakhir', {
+            'title': title,
+            'count': count,
+          });
 
     return Material(
       color: scheme.secondaryContainer,
@@ -377,10 +408,10 @@ class _ContinueSessionCard extends StatelessWidget {
               ),
               TextButton(
                 onPressed: onOpen,
-                child: const Text('Buka'),
+                child: Text(context.tr('Buka')),
               ),
               IconButton(
-                tooltip: 'Tutup semua tab sesi',
+                tooltip: context.tr('Tutup semua tab sesi'),
                 visualDensity: VisualDensity.compact,
                 iconSize: 18,
                 icon: Icon(Icons.close, color: scheme.onSecondaryContainer),

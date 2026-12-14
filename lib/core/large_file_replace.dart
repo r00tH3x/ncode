@@ -51,6 +51,20 @@ Future<ReplaceSummary> replaceInLargeFile(
   var stopped = false;
 
   final sink = temp.openWrite();
+  // Kumpulkan hasil dulu supaya file tidak ditulis ribuan kali untuk file yang
+  // berisi banyak kecocokan (ini bisa sangat lambat di Android).
+  final buffer = BytesBuilder(copy: true);
+  void write(List<int> bytes) {
+    if (bytes.isEmpty) {
+      return;
+    }
+    buffer.add(bytes);
+    bytesWritten += bytes.length;
+    if (buffer.length >= 256 * 1024) {
+      sink.add(buffer.takeBytes());
+    }
+  }
+
   try {
     final source = original.openRead();
     // Byte di akhir potongan yang mungkin bagian dari kecocokan berikutnya.
@@ -58,8 +72,7 @@ Future<ReplaceSummary> replaceInLargeFile(
 
     await for (final piece in source) {
       if (stopped) {
-        sink.add(piece);
-        bytesWritten += piece.length;
+        write(piece);
         continue;
       }
 
@@ -88,11 +101,9 @@ Future<ReplaceSummary> replaceInLargeFile(
           break;
         }
         if (index > cursor) {
-          sink.add(Uint8List.sublistView(data, cursor, index));
-          bytesWritten += index - cursor;
+          write(Uint8List.sublistView(data, cursor, index));
         }
-        sink.add(replacementBytes);
-        bytesWritten += replacementBytes.length;
+        write(replacementBytes);
         replacements++;
         cursor = index + termBytes.length;
         searchFrom = cursor;
@@ -100,16 +111,14 @@ Future<ReplaceSummary> replaceInLargeFile(
 
       if (stopped) {
         if (cursor < data.length) {
-          sink.add(Uint8List.sublistView(data, cursor));
-          bytesWritten += data.length - cursor;
+          write(Uint8List.sublistView(data, cursor));
         }
         continue;
       }
 
       final keepFrom = cursor > safeEnd ? cursor : safeEnd;
       if (keepFrom > cursor) {
-        sink.add(Uint8List.sublistView(data, cursor, keepFrom));
-        bytesWritten += keepFrom - cursor;
+        write(Uint8List.sublistView(data, cursor, keepFrom));
       }
       if (keepFrom < data.length) {
         pending = Uint8List.sublistView(data, keepFrom);
@@ -117,8 +126,10 @@ Future<ReplaceSummary> replaceInLargeFile(
     }
 
     if (pending.isNotEmpty) {
-      sink.add(pending);
-      bytesWritten += pending.length;
+      write(pending);
+    }
+    if (buffer.isNotEmpty) {
+      sink.add(buffer.takeBytes());
     }
 
     await sink.flush();

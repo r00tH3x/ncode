@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/i18n.dart';
 import '../core/text_diff.dart';
 
 /// Menampilkan perbandingan antara snapshot riwayat dan isi editor sekarang.
@@ -78,17 +79,19 @@ class _HistoryDiffViewState extends State<_HistoryDiffView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Bandingkan snapshot',
-                      style: TextStyle(
+                    Text(
+                      context.tr('Bandingkan snapshot'),
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${widget.title} · '
-                      '${_formatTime(widget.snapshotTime)} → sekarang',
+                      context.tr('{title} · {time} → sekarang', {
+                        'title': widget.title,
+                        'time': _formatTime(widget.snapshotTime),
+                      }),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -102,7 +105,7 @@ class _HistoryDiffViewState extends State<_HistoryDiffView> {
                 ),
               ),
               IconButton(
-                tooltip: 'Tutup',
+                tooltip: context.tr('Tutup'),
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.of(context).pop(false),
               ),
@@ -138,8 +141,10 @@ class _HistoryDiffViewState extends State<_HistoryDiffView> {
               children: [
                 Expanded(
                   child: Text(
-                    'Pulihkan akan mengganti isi editor dengan snapshot ini. '
-                    'Perubahan masih bisa di-undo.',
+                    context.tr(
+                      'Pulihkan akan mengganti isi editor dengan snapshot ini. '
+                      'Perubahan masih bisa di-undo.',
+                    ),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: scheme.onSurfaceVariant,
@@ -150,7 +155,7 @@ class _HistoryDiffViewState extends State<_HistoryDiffView> {
                 FilledButton.icon(
                   onPressed: () => Navigator.of(context).pop(true),
                   icon: const Icon(Icons.restore, size: 18),
-                  label: const Text('Pulihkan'),
+                  label: Text(context.tr('Pulihkan')),
                 ),
               ],
             ),
@@ -175,7 +180,7 @@ class _DiffLegend extends StatelessWidget {
           Icon(Icons.check_circle_outline, size: 15, color: scheme.primary),
           const SizedBox(width: 6),
           Text(
-            'Tidak ada perbedaan',
+            context.tr('Tidak ada perbedaan'),
             style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
           ),
         ],
@@ -187,11 +192,11 @@ class _DiffLegend extends StatelessWidget {
       runSpacing: 4,
       children: [
         _StatChip(
-          label: '+${stats.added} baris',
+          label: context.tr('+{count} baris', {'count': stats.added}),
           color: const Color(0xFF2E7D32),
         ),
         _StatChip(
-          label: '−${stats.removed} baris',
+          label: context.tr('−{count} baris', {'count': stats.removed}),
           color: scheme.error,
         ),
       ],
@@ -337,7 +342,7 @@ class _GapRow extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(
-              '$count baris sama',
+              context.tr('{count} baris sama', {'count': count}),
               style: TextStyle(
                 fontSize: 11,
                 color: scheme.onSurfaceVariant,
@@ -365,14 +370,14 @@ class _NoChanges extends StatelessWidget {
           children: [
             Icon(Icons.check_circle_outline, size: 46, color: scheme.primary),
             const SizedBox(height: 10),
-            const Text(
-              'Isi editor sama dengan snapshot ini',
+            Text(
+              context.tr('Isi editor sama dengan snapshot ini'),
               textAlign: TextAlign.center,
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Text(
-              'Tidak ada baris yang ditambah atau dihapus.',
+              context.tr('Tidak ada baris yang ditambah atau dihapus.'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),

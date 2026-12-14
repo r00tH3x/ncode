@@ -7,6 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../core/console_log.dart';
 import '../core/file_icons.dart';
 import '../core/file_utils.dart';
+import '../core/i18n.dart';
 import '../core/preview_viewport.dart';
 import '../services/preview_server.dart';
 import '../services/workspace_service.dart';
@@ -45,12 +46,12 @@ class _PreviewScreenState extends State<PreviewScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Muat ulang',
+            tooltip: context.tr('Muat ulang'),
             onPressed: () => _previewKey.currentState?.reload(),
             icon: const Icon(Icons.refresh),
           ),
           IconButton(
-            tooltip: 'Console',
+            tooltip: context.tr('Console'),
             onPressed: () => _previewKey.currentState?.toggleConsole(),
             icon: const Icon(Icons.terminal),
           ),
@@ -172,7 +173,9 @@ class PreviewPaneState extends State<PreviewPane> {
         }
         setState(() {
           _loading = false;
-          _error ??= 'Halaman terlalu lama dimuat. Coba muat ulang.';
+          _error ??= context.tr(
+            'Halaman terlalu lama dimuat. Coba muat ulang.',
+          );
         });
       });
 
@@ -295,7 +298,7 @@ class PreviewPaneState extends State<PreviewPane> {
                 ),
               ),
               IconButton(
-                tooltip: 'Console',
+                tooltip: context.tr('Console'),
                 visualDensity: VisualDensity.compact,
                 iconSize: 17,
                 onPressed: toggleConsole,
@@ -306,7 +309,7 @@ class PreviewPaneState extends State<PreviewPane> {
                 onSelected: setViewport,
               ),
               IconButton(
-                tooltip: 'Muat ulang preview',
+                tooltip: context.tr('Muat ulang preview'),
                 visualDensity: VisualDensity.compact,
                 iconSize: 17,
                 onPressed: reload,
@@ -383,13 +386,18 @@ class _ConsolePanel extends StatelessWidget {
             children: [
               Icon(Icons.terminal, size: 15, color: scheme.primary),
               const SizedBox(width: 6),
-              const Text(
-                'Console',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              Text(
+                context.tr('Console'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(width: 8),
               Text(
-                entries.isEmpty ? 'kosong' : '${entries.length} pesan',
+                entries.isEmpty
+                    ? context.tr('kosong')
+                    : context.tr('{count} pesan', {'count': entries.length}),
                 style: TextStyle(
                   fontSize: 11,
                   color: scheme.onSurfaceVariant,
@@ -398,7 +406,7 @@ class _ConsolePanel extends StatelessWidget {
               if (errors > 0) ...[
                 const SizedBox(width: 6),
                 Text(
-                  '$errors error',
+                  context.tr('{count} error', {'count': errors}),
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -408,14 +416,14 @@ class _ConsolePanel extends StatelessWidget {
               ],
               const Spacer(),
               PopupMenuButton<ConsoleFilter>(
-                tooltip: 'Filter console',
+                tooltip: context.tr('Filter console'),
                 padding: EdgeInsets.zero,
                 onSelected: onFilterChanged,
                 itemBuilder: (context) => [
                   for (final option in ConsoleFilter.values)
                     PopupMenuItem<ConsoleFilter>(
                       value: option,
-                      child: Text(option.label),
+                      child: Text(context.tr(option.label)),
                     ),
                 ],
                 child: Padding(
@@ -423,7 +431,7 @@ class _ConsolePanel extends StatelessWidget {
                   child: Row(
                     children: [
                       Text(
-                        filter.label,
+                        context.tr(filter.label),
                         style: TextStyle(
                           fontSize: 11,
                           color: scheme.onSurfaceVariant,
@@ -442,7 +450,7 @@ class _ConsolePanel extends StatelessWidget {
                 width: 32,
                 height: 34,
                 child: IconButton(
-                  tooltip: 'Bersihkan console',
+                  tooltip: context.tr('Bersihkan console'),
                   padding: EdgeInsets.zero,
                   iconSize: 16,
                   onPressed: entries.isEmpty ? null : onClear,
@@ -453,7 +461,7 @@ class _ConsolePanel extends StatelessWidget {
                 width: 32,
                 height: 34,
                 child: IconButton(
-                  tooltip: 'Tutup console',
+                  tooltip: context.tr('Tutup console'),
                   padding: EdgeInsets.zero,
                   iconSize: 16,
                   onPressed: onClose,
@@ -471,9 +479,13 @@ class _ConsolePanel extends StatelessWidget {
                     padding: const EdgeInsets.all(16),
                     child: Text(
                       entries.isEmpty
-                          ? 'Belum ada pesan. Panggil console.log() dari '
-                              'halaman untuk melihat hasilnya di sini.'
-                          : 'Tidak ada pesan untuk filter ini.',
+                          ? context.tr(
+                              'Belum ada pesan. Panggil console.log() dari '
+                              'halaman untuk melihat hasilnya di sini.',
+                            )
+                          : context.tr(
+                              'Tidak ada pesan untuk filter ini.',
+                            ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11.5,
@@ -555,7 +567,7 @@ class _ViewportMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final menu = PopupMenuButton<PreviewViewport>(
-      tooltip: 'Ukuran viewport',
+      tooltip: context.tr('Ukuran viewport'),
       icon: Icon(compact ? Icons.aspect_ratio : Icons.devices),
       iconSize: compact ? 17 : 24,
       padding: compact ? EdgeInsets.zero : const EdgeInsets.all(8),
@@ -568,7 +580,7 @@ class _ViewportMenu extends StatelessWidget {
               children: [
                 Icon(_iconFor(viewport), size: 18),
                 const SizedBox(width: 10),
-                Text(viewport.label),
+                Text(context.tr(viewport.label)),
               ],
             ),
           ),
@@ -607,8 +619,8 @@ class _ErrorView extends StatelessWidget {
           children: [
             Icon(Icons.error_outline, size: 44, color: scheme.error),
             const SizedBox(height: 12),
-            const Text(
-              'Preview gagal dimuat',
+            Text(
+              context.tr('Preview gagal dimuat'),
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
@@ -619,8 +631,10 @@ class _ErrorView extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Pastikan izin INTERNET ada di AndroidManifest.xml '
-              '(jalankan tool/bootstrap.sh sekali).',
+              context.tr(
+                'Pastikan izin INTERNET ada di AndroidManifest.xml '
+                '(jalankan tool/bootstrap.sh sekali).',
+              ),
               textAlign: TextAlign.center,
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
             ),
@@ -628,7 +642,7 @@ class _ErrorView extends StatelessWidget {
             FilledButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh),
-              label: const Text('Coba lagi'),
+              label: Text(context.tr('Coba lagi')),
             ),
           ],
         ),

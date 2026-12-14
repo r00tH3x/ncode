@@ -8,9 +8,11 @@ import '../autocomplete/models.dart';
 import '../autocomplete/specs.dart' show kCursorMarker;
 import '../core/editor_nav.dart';
 import '../core/editor_theme.dart';
+import '../core/editor_commands.dart';
 import '../core/file_icons.dart';
 import '../core/file_utils.dart';
 import '../core/formatter.dart';
+import '../core/i18n.dart';
 import '../core/language_registry.dart';
 import '../models/editor_document.dart';
 import '../services/editor_session.dart';
@@ -117,8 +119,8 @@ class _EditorScreenState extends State<EditorScreen> {
           if (doc != null && !isBinaryFile(doc.path))
             IconButton(
               tooltip: splitActive
-                  ? 'Tutup pratinjau samping'
-                  : 'Pratinjau di samping',
+                  ? context.tr('Tutup pratinjau samping')
+                  : context.tr('Pratinjau di samping'),
               icon: Icon(
                 Icons.vertical_split,
                 color:
@@ -127,13 +129,13 @@ class _EditorScreenState extends State<EditorScreen> {
               onPressed: () => _toggleSplitPreview(doc),
             ),
           IconButton(
-            tooltip: 'Cari file (quick open)',
+            tooltip: context.tr('Cari file (quick open)'),
             icon: const Icon(Icons.manage_search),
             onPressed: _openQuickOpen,
           ),
           if (!isWide)
             IconButton(
-              tooltip: 'Pohon proyek',
+              tooltip: context.tr('Pohon proyek'),
               icon: const Icon(Icons.account_tree_outlined),
               onPressed: () => _scaffoldKey.currentState?.openDrawer(),
             ),
@@ -184,6 +186,16 @@ class _EditorScreenState extends State<EditorScreen> {
                 await _importZip();
               } else if (value == 'export_zip') {
                 await _exportZip();
+              } else if (value == 'duplicate_line') {
+                final active = context.read<EditorSession>().active;
+                if (active != null) {
+                  _duplicateLine(active);
+                }
+              } else if (value == 'toggle_comment') {
+                final active = context.read<EditorSession>().active;
+                if (active != null) {
+                  _toggleComment(active);
+                }
               } else if (value == 'close_all') {
                 await session.closeAll();
                 if (context.mounted) {
@@ -191,61 +203,69 @@ class _EditorScreenState extends State<EditorScreen> {
                 }
               }
             },
-            itemBuilder: (context) => const <PopupMenuEntry<String>>[
+            itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
               PopupMenuItem<String>(
                 value: 'find_project',
-                child: Text('Cari di proyek'),
+                child: Text(menuContext.tr('Cari di proyek')),
               ),
               PopupMenuItem<String>(
                 value: 'template',
-                child: Text('Proyek dari template'),
+                child: Text(menuContext.tr('Proyek dari template')),
               ),
               PopupMenuItem<String>(
                 value: 'snippets',
-                child: Text('Snippet saya'),
+                child: Text(menuContext.tr('Snippet saya')),
               ),
               PopupMenuItem<String>(
                 value: 'history',
-                child: Text('Riwayat file'),
+                child: Text(menuContext.tr('Riwayat file')),
               ),
               PopupMenuItem<String>(
                 value: 'go_to_line',
-                child: Text('Lompat ke baris'),
+                child: Text(menuContext.tr('Lompat ke baris')),
               ),
-              PopupMenuDivider(),
+              PopupMenuItem<String>(
+                value: 'duplicate_line',
+                child: Text(menuContext.tr('Duplikat baris')),
+              ),
+              PopupMenuItem<String>(
+                value: 'toggle_comment',
+                child: Text(menuContext.tr('Komentari / buka komentar baris')),
+              ),
+              const PopupMenuDivider(),
               PopupMenuItem<String>(
                 value: 'font_bigger',
-                child: Text('Perbesar font editor'),
+                child: Text(menuContext.tr('Perbesar font editor')),
               ),
               PopupMenuItem<String>(
                 value: 'font_smaller',
-                child: Text('Perkecil font editor'),
+                child: Text(menuContext.tr('Perkecil font editor')),
               ),
-              PopupMenuDivider(),
+              const PopupMenuDivider(),
               PopupMenuItem<String>(
                 value: 'import_folder',
-                child: Text('Impor folder'),
+                child: Text(menuContext.tr('Impor folder')),
               ),
               PopupMenuItem<String>(
                 value: 'import_files',
-                child: Text('Impor file'),
+                child: Text(menuContext.tr('Impor file')),
               ),
               PopupMenuItem<String>(
                 value: 'import_zip',
-                child: Text('Impor ZIP'),
+                child: Text(menuContext.tr('Impor ZIP')),
               ),
               PopupMenuItem<String>(
                 value: 'export_zip',
-                child: Text('Ekspor ZIP'),
+                child: Text(menuContext.tr('Ekspor ZIP')),
               ),
-              PopupMenuDivider(),
+              const PopupMenuDivider(),
               PopupMenuItem<String>(
                 value: 'settings',
-                child: Text('Pengaturan'),
+                child: Text(menuContext.tr('Pengaturan')),
               ),
               PopupMenuItem<String>(
                 value: 'close_all',
-                child: Text('Tutup semua tab'),
+                child: Text(menuContext.tr('Tutup semua tab')),
               ),
             ],
           ),
@@ -335,7 +355,11 @@ class _EditorScreenState extends State<EditorScreen> {
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Folder "${baseNameOf(path)}" dibuat dari template'),
+          content: Text(
+            context.tr('Folder "{name}" dibuat dari template', {
+              'name': baseNameOf(path),
+            }),
+          ),
         ),
       );
     } catch (error) {
@@ -343,7 +367,11 @@ class _EditorScreenState extends State<EditorScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal membuat template: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal membuat template: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -353,7 +381,7 @@ class _EditorScreenState extends State<EditorScreen> {
     try {
       final summary = await ImportProgress.run(
         context,
-        'Mengimpor folder…',
+        context.tr('Mengimpor folder…'),
         () => ProjectIoService.importFolder(workspace),
       );
       if (summary == null || !mounted) {
@@ -362,7 +390,14 @@ class _EditorScreenState extends State<EditorScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${summary.fileCount} file diimpor ke "${summary.folderName}"',
+            summary.fileCount == 1
+                ? context.tr('1 file diimpor ke "{folder}"', {
+                    'folder': summary.folderName,
+                  })
+                : context.tr('{count} file diimpor ke "{folder}"', {
+                    'count': summary.fileCount,
+                    'folder': summary.folderName,
+                  }),
           ),
         ),
       );
@@ -371,7 +406,11 @@ class _EditorScreenState extends State<EditorScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengimpor folder: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengimpor folder: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -386,7 +425,14 @@ class _EditorScreenState extends State<EditorScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${summary.fileCount} file diimpor ke "${summary.folderName}"',
+            summary.fileCount == 1
+                ? context.tr('1 file diimpor ke "{folder}"', {
+                    'folder': summary.folderName,
+                  })
+                : context.tr('{count} file diimpor ke "{folder}"', {
+                    'count': summary.fileCount,
+                    'folder': summary.folderName,
+                  }),
           ),
         ),
       );
@@ -395,7 +441,11 @@ class _EditorScreenState extends State<EditorScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengimpor file: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengimpor file: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -410,7 +460,14 @@ class _EditorScreenState extends State<EditorScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${summary.fileCount} file diimpor ke "${summary.folderName}"',
+            summary.fileCount == 1
+                ? context.tr('1 file diimpor ke "{folder}"', {
+                    'folder': summary.folderName,
+                  })
+                : context.tr('{count} file diimpor ke "{folder}"', {
+                    'count': summary.fileCount,
+                    'folder': summary.folderName,
+                  }),
           ),
         ),
       );
@@ -419,7 +476,11 @@ class _EditorScreenState extends State<EditorScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengimpor ZIP: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengimpor ZIP: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -437,7 +498,11 @@ class _EditorScreenState extends State<EditorScreen> {
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('ZIP proyek siap dibagikan (${baseNameOf(file.path)})'),
+          content: Text(
+            context.tr('ZIP proyek siap dibagikan ({name})', {
+              'name': baseNameOf(file.path),
+            }),
+          ),
         ),
       );
     } catch (error) {
@@ -445,7 +510,11 @@ class _EditorScreenState extends State<EditorScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengekspor ZIP: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengekspor ZIP: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -465,9 +534,11 @@ class _EditorScreenState extends State<EditorScreen> {
 
     if (abbreviation.isEmpty || expanded == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Letakkan kursor setelah singkatan Emmet, misalnya ! atau div.container',
+            context.tr(
+              'Letakkan kursor setelah singkatan Emmet, misalnya ! atau div.container',
+            ),
           ),
         ),
       );
@@ -502,7 +573,9 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _openPreview(BuildContext context, EditorDocument doc) async {
     if (isBinaryFile(doc.path)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('File biner tidak bisa di-preview')),
+        SnackBar(
+          content: Text(context.tr('File biner tidak bisa di-preview')),
+        ),
       );
       return;
     }
@@ -537,13 +610,13 @@ class _EditorScreenState extends State<EditorScreen> {
     final result = formatDocument(languageId: doc.languageId, text: text);
 
     if (!result.ok) {
-      _notify(result.error ?? 'Dokumen gagal dirapikan.');
+      _notify(result.error ?? context.tr('Dokumen gagal dirapikan.'));
       return;
     }
 
     final formatted = result.text!;
     if (formatted == text) {
-      _notify('Dokumen sudah rapi.');
+      _notify(context.tr('Dokumen sudah rapi.'));
       return;
     }
 
@@ -574,7 +647,41 @@ class _EditorScreenState extends State<EditorScreen> {
         offset: offset.clamp(0, formatted.length).toInt(),
       ),
     );
-    _notify('Dokumen dirapikan.');
+    _notify(context.tr('Dokumen dirapikan.'));
+  }
+
+  /// Menduplikasi baris tempat kursor berada.
+  void _duplicateLine(EditorDocument doc) {
+    final controller = doc.controller;
+    final edit = duplicateLine(controller.fullText, controller.selection.start);
+    controller.value = TextEditingValue(
+      text: edit.text,
+      selection: TextSelection.collapsed(offset: edit.selectionStart),
+    );
+  }
+
+  /// Menambahkan atau menghapus komentar pada baris yang dipilih.
+  void _toggleComment(EditorDocument doc) {
+    final syntax = commentSyntaxFor(doc.languageId);
+    if (syntax == null) {
+      _notify(context.tr('Bahasa ini belum mendukung komentar baris.'));
+      return;
+    }
+    final controller = doc.controller;
+    final selection = controller.selection;
+    final start = selection.isValid ? selection.start : 0;
+    final end = selection.isValid ? selection.end : start;
+    final edit = toggleLineComment(controller.fullText, start, end, syntax);
+    if (edit.text == controller.fullText) {
+      return;
+    }
+    controller.value = TextEditingValue(
+      text: edit.text,
+      selection: TextSelection(
+        baseOffset: edit.selectionStart,
+        extentOffset: edit.selectionEnd,
+      ),
+    );
   }
 
   /// Dialog "Lompat ke baris": memindahkan kursor ke baris yang diminta.
@@ -588,7 +695,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final target = await showDialog<int>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Lompat ke baris'),
+        title: Text(dialogContext.tr('Lompat ke baris')),
         content: Form(
           key: formKey,
           child: TextFormField(
@@ -596,16 +703,18 @@ class _EditorScreenState extends State<EditorScreen> {
             autofocus: true,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
-              labelText: 'Nomor baris',
+              labelText: dialogContext.tr('Nomor baris'),
               helperText: '1 – $total',
             ),
             validator: (value) {
               final parsed = int.tryParse((value ?? '').trim());
               if (parsed == null) {
-                return 'Masukkan angka';
+                return dialogContext.tr('Masukkan angka');
               }
               if (parsed < 1 || parsed > total) {
-                return 'Baris harus antara 1 dan $total';
+                return dialogContext.tr('Baris harus antara 1 dan {max}', {
+                  'max': total,
+                });
               }
               return null;
             },
@@ -621,7 +730,7 @@ class _EditorScreenState extends State<EditorScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Batal'),
+            child: Text(dialogContext.tr('Batal')),
           ),
           FilledButton(
             onPressed: () {
@@ -631,7 +740,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 );
               }
             },
-            child: const Text('Lompat'),
+            child: Text(dialogContext.tr('Lompat')),
           ),
         ],
       ),
@@ -646,7 +755,7 @@ class _EditorScreenState extends State<EditorScreen> {
     }
     final offset = offsetForLine(text, target);
     if (offset < 0) {
-      _notify('Baris $target tidak ditemukan');
+      _notify(context.tr('Baris {line} tidak ditemukan', {'line': target}));
       return;
     }
     doc.controller.setCursor(offset);
@@ -692,7 +801,10 @@ class _EditorTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = doc;
     if (active == null) {
-      return const Text('Editor', overflow: TextOverflow.ellipsis);
+      return Text(
+        context.tr('Editor'),
+        overflow: TextOverflow.ellipsis,
+      );
     }
 
     final icon = fileTypeIconForPath(
@@ -724,9 +836,9 @@ class _PanelHeader extends StatelessWidget {
         children: [
           Icon(Icons.account_tree_outlined, size: 18, color: scheme.primary),
           const SizedBox(width: 8),
-          const Text(
-            'Pohon proyek',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          Text(
+            context.tr('Pohon proyek'),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -768,21 +880,21 @@ class _EditorToolbar extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Urungkan',
+            tooltip: context.tr('Urungkan'),
             visualDensity: VisualDensity.compact,
             iconSize: 20,
             icon: const Icon(Icons.undo),
             onPressed: () => doc.controller.historyController.undo(),
           ),
           IconButton(
-            tooltip: 'Ulangi',
+            tooltip: context.tr('Ulangi'),
             visualDensity: VisualDensity.compact,
             iconSize: 20,
             icon: const Icon(Icons.redo),
             onPressed: () => doc.controller.historyController.redo(),
           ),
           IconButton(
-            tooltip: 'Cari & ganti (dalam file)',
+            tooltip: context.tr('Cari & ganti (dalam file)'),
             visualDensity: VisualDensity.compact,
             iconSize: 20,
             icon: const Icon(Icons.search),
@@ -790,7 +902,7 @@ class _EditorToolbar extends StatelessWidget {
           ),
           if (onFormat != null)
             IconButton(
-              tooltip: 'Rapikan dokumen',
+              tooltip: context.tr('Rapikan dokumen'),
               visualDensity: VisualDensity.compact,
               iconSize: 20,
               icon: const Icon(Icons.format_align_left),
@@ -798,7 +910,7 @@ class _EditorToolbar extends StatelessWidget {
             ),
           if (onOutline != null)
             IconButton(
-              tooltip: 'Outline dokumen',
+              tooltip: context.tr('Outline dokumen'),
               visualDensity: VisualDensity.compact,
               iconSize: 20,
               icon: const Icon(Icons.list_alt),
@@ -806,7 +918,9 @@ class _EditorToolbar extends StatelessWidget {
             ),
           if (onEmmet != null)
             IconButton(
-              tooltip: 'Perluas Emmet (mis. ! atau div.container)',
+              tooltip: context.tr(
+                'Perluas Emmet (mis. ! atau div.container)',
+              ),
               visualDensity: VisualDensity.compact,
               iconSize: 20,
               icon: const Icon(Icons.auto_fix_high),
@@ -814,14 +928,14 @@ class _EditorToolbar extends StatelessWidget {
             ),
           const Spacer(),
           IconButton(
-            tooltip: 'Simpan',
+            tooltip: context.tr('Simpan'),
             visualDensity: VisualDensity.compact,
             iconSize: 20,
             icon: const Icon(Icons.save_outlined),
             onPressed: () => session.saveActive(),
           ),
           IconButton(
-            tooltip: 'Live preview',
+            tooltip: context.tr('Live preview'),
             visualDensity: VisualDensity.compact,
             iconSize: 20,
             icon: const Icon(Icons.play_arrow_rounded),
@@ -886,7 +1000,7 @@ class _EmptyEditor extends StatelessWidget {
           Icon(Icons.code_off_rounded, size: 48, color: scheme.outline),
           const SizedBox(height: 12),
           Text(
-            'Belum ada file yang dibuka',
+            context.tr('Belum ada file yang dibuka'),
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
         ],
@@ -956,7 +1070,7 @@ class _TabStrip extends StatelessWidget {
                   IconButton(
                     iconSize: 16,
                     visualDensity: VisualDensity.compact,
-                    tooltip: 'Tutup tab',
+                    tooltip: context.tr('Tutup tab'),
                     icon: const Icon(Icons.close),
                     onPressed: () async {
                       await session.close(index);
@@ -1071,7 +1185,7 @@ class _EditorBodyState extends State<_EditorBody> {
                       label: 'Emmet: $abbreviation',
                       insert: expanded,
                       replaceStart: cursor - abbreviation.length,
-                      detail: 'Perluas singkatan',
+                      detail: context.tr('Perluas singkatan'),
                       kind: CompletionKind.snippet,
                     ),
                   ],
@@ -1123,7 +1237,7 @@ class _EditorBodyState extends State<_EditorBody> {
           insert: snippet.body,
           replaceStart: cursor - prefix.length,
           detail: snippet.description.isEmpty
-              ? 'Snippet saya'
+              ? context.tr('Snippet saya')
               : snippet.description,
           kind: CompletionKind.snippet,
         ),
@@ -1297,7 +1411,9 @@ class _PlainModeBanner extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Mode ringan: file besar — highlight & autocomplete dimatikan',
+                context.tr(
+                  'Mode ringan: file besar — highlight & autocomplete dimatikan',
+                ),
                 style: TextStyle(
                   fontSize: 11.5,
                   color: scheme.onSecondaryContainer,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../autocomplete/models.dart';
+import '../core/i18n.dart';
 
 /// Bar saran autocomplete yang muncul di atas keyboard.
 class CompletionBar extends StatelessWidget {
@@ -42,7 +43,7 @@ class CompletionBar extends StatelessWidget {
             ),
             IconButton(
               icon: const Icon(Icons.close, size: 18),
-              tooltip: 'Tutup saran',
+              tooltip: context.tr('Tutup saran'),
               onPressed: onDismiss,
             ),
           ],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/i18n.dart';
 import '../services/template_service.dart';
 
 /// Menampilkan daftar template proyek dan mengembalikan pilihan pengguna.
@@ -17,15 +18,17 @@ Future<ProjectTemplate?> showTemplatePicker(BuildContext context) {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text(
-                'Proyek baru dari template',
+                sheetContext.tr('Proyek baru dari template'),
                 style: Theme.of(sheetContext).textTheme.titleMedium,
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Text(
-                'Template membuat folder baru di dalam workspace. '
-                'File yang ada tidak akan tertimpa.',
+                sheetContext.tr(
+                  'Template membuat folder baru di dalam workspace. '
+                  'File yang ada tidak akan tertimpa.',
+                ),
                 style: TextStyle(
                   color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                   fontSize: 13,
@@ -43,8 +46,8 @@ Future<ProjectTemplate?> showTemplatePicker(BuildContext context) {
                     leading: CircleAvatar(
                       child: Icon(templateIcon(template.icon)),
                     ),
-                    title: Text(template.name),
-                    subtitle: Text(template.description),
+                    title: Text(context.tr(template.name)),
+                    subtitle: Text(context.tr(template.description)),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).pop(template),
                   );

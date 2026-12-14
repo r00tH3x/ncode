@@ -3,6 +3,7 @@ import 'package:flutter_code_editor/flutter_code_editor.dart';
 import 'package:provider/provider.dart';
 
 import '../core/file_utils.dart';
+import '../core/i18n.dart';
 import '../services/local_history_service.dart';
 import 'history_diff_sheet.dart';
 
@@ -75,7 +76,7 @@ class _HistoryViewState extends State<_HistoryView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Riwayat file',
+                      context.tr('Riwayat file'),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(
@@ -92,7 +93,7 @@ class _HistoryViewState extends State<_HistoryView> {
                 ),
               ),
               IconButton(
-                tooltip: 'Hapus riwayat',
+                tooltip: context.tr('Hapus riwayat'),
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () async {
                   await context.read<LocalHistoryService>().clear(widget.path);
@@ -119,8 +120,10 @@ class _HistoryViewState extends State<_HistoryView> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'Belum ada riwayat. Snapshot dibuat otomatis saat '
-                      'file disimpan (maksimal setiap 45 detik).',
+                      context.tr(
+                        'Belum ada riwayat. Snapshot dibuat otomatis saat '
+                        'file disimpan (maksimal setiap 45 detik).',
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Theme.of(
@@ -140,7 +143,9 @@ class _HistoryViewState extends State<_HistoryView> {
                     leading: const Icon(Icons.history),
                     title: Text(_formatTime(item.createdAt)),
                     subtitle: Text(
-                      '${formatFileSize(item.size)} · ketuk untuk bandingkan',
+                      context.tr('{size} · ketuk untuk bandingkan', {
+                        'size': formatFileSize(item.size),
+                      }),
                     ),
                     trailing: const Icon(Icons.difference_outlined),
                     onTap: () => _preview(item),
@@ -164,7 +169,11 @@ class _HistoryViewState extends State<_HistoryView> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal membaca riwayat: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal membaca riwayat: {error}', {'error': error}),
+          ),
+        ),
       );
       return;
     }
@@ -196,7 +205,7 @@ class _HistoryViewState extends State<_HistoryView> {
     }
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Snapshot dipulihkan')),
+      SnackBar(content: Text(context.tr('Snapshot dipulihkan'))),
     );
   }
 

@@ -131,5 +131,48 @@ void main() {
         'baru saja',
       );
     });
+
+    test('versi bahasa Inggris', () {
+      expect(
+        formatRelativeTime(
+          DateTime(2026, 12, 14, 11, 59, 30),
+          now: now,
+          languageCode: 'en',
+        ),
+        'just now',
+      );
+      expect(
+        formatRelativeTime(
+          DateTime(2026, 12, 14, 11, 55),
+          now: now,
+          languageCode: 'en',
+        ),
+        '5 min ago',
+      );
+      expect(
+        formatRelativeTime(
+          DateTime(2026, 12, 14, 9),
+          now: now,
+          languageCode: 'en',
+        ),
+        '3 h ago',
+      );
+      expect(
+        formatRelativeTime(
+          DateTime(2026, 12, 12, 12),
+          now: now,
+          languageCode: 'en',
+        ),
+        '2 d ago',
+      );
+      expect(
+        formatRelativeTime(
+          DateTime(2026, 11, 2, 8),
+          now: now,
+          languageCode: 'en',
+        ),
+        '11/02/2026',
+      );
+    });
   });
 }

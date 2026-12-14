@@ -82,23 +82,30 @@ List<RecentFile> decodeRecentFiles(String? raw) {
 
 /// Waktu relatif singkat dalam bahasa Indonesia, mis. `baru saja`, `5 menit
 /// lalu`, atau `14/12/2026`.
-String formatRelativeTime(DateTime time, {DateTime? now}) {
+String formatRelativeTime(
+  DateTime time, {
+  DateTime? now,
+  String languageCode = 'id',
+}) {
+  final english = languageCode == 'en';
   final reference = now ?? DateTime.now();
   final diff = reference.difference(time);
   if (diff.isNegative || diff.inSeconds < 60) {
-    return 'baru saja';
+    return english ? 'just now' : 'baru saja';
   }
   if (diff.inMinutes < 60) {
-    return '${diff.inMinutes} menit lalu';
+    return english
+        ? '${diff.inMinutes} min ago'
+        : '${diff.inMinutes} menit lalu';
   }
   if (diff.inHours < 24) {
-    return '${diff.inHours} jam lalu';
+    return english ? '${diff.inHours} h ago' : '${diff.inHours} jam lalu';
   }
   if (diff.inDays < 7) {
-    return '${diff.inDays} hari lalu';
+    return english ? '${diff.inDays} d ago' : '${diff.inDays} hari lalu';
   }
   final local = time.toLocal();
   final day = local.day.toString().padLeft(2, '0');
   final month = local.month.toString().padLeft(2, '0');
-  return '$day/$month/${local.year}';
+  return english ? '$month/$day/${local.year}' : '$day/$month/${local.year}';
 }

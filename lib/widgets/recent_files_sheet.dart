@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/file_icons.dart';
 import '../core/file_utils.dart';
+import '../core/i18n.dart';
 import '../core/recent_files.dart';
 import '../services/recent_files_service.dart';
 
@@ -35,10 +36,10 @@ Future<void> showRecentFilesSheet(
                 children: [
                   Icon(Icons.history, size: 20, color: scheme.primary),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Terakhir dibuka',
-                      style: TextStyle(
+                      sheetContext.tr('Terakhir dibuka'),
+                      style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
@@ -49,7 +50,7 @@ Future<void> showRecentFilesSheet(
                       onPressed: () async {
                         await recent.clear();
                       },
-                      child: const Text('Bersihkan'),
+                      child: Text(sheetContext.tr('Bersihkan')),
                     ),
                 ],
               ),
@@ -61,8 +62,10 @@ Future<void> showRecentFilesSheet(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
-                          'Belum ada file yang dibuka.\n'
-                          'File yang Anda buka akan muncul di sini.',
+                          sheetContext.tr(
+                            'Belum ada file yang dibuka.\n'
+                            'File yang Anda buka akan muncul di sini.',
+                          ),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: scheme.onSurfaceVariant),
                         ),
@@ -90,7 +93,10 @@ Future<void> showRecentFilesSheet(
                             overflow: TextOverflow.ellipsis,
                           ),
                           trailing: Text(
-                            formatRelativeTime(file.openedAt),
+                            formatRelativeTime(
+                              file.openedAt,
+                              languageCode: sheetContext.strings.languageCode,
+                            ),
                             style: TextStyle(
                               fontSize: 11.5,
                               color: scheme.onSurfaceVariant,

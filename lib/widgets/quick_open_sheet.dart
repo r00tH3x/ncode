@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/file_icons.dart';
+import '../core/i18n.dart';
 import '../models/workspace_entry.dart';
 
 /// Membuka pencarian cepat nama file (quick open).
@@ -123,10 +124,10 @@ class _QuickOpenSheetState extends State<_QuickOpenSheet> {
             autofocus: true,
             onChanged: (value) => setState(() => _query = value),
             textInputAction: TextInputAction.search,
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Cari nama file...',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: context.tr('Cari nama file...'),
+              border: const OutlineInputBorder(),
               isDense: true,
             ),
           ),
@@ -136,7 +137,7 @@ class _QuickOpenSheetState extends State<_QuickOpenSheet> {
           child: Row(
             children: [
               Text(
-                '${files.length} file',
+                context.tr('{count} file', {'count': files.length}),
                 style: TextStyle(
                   fontSize: 11.5,
                   color: scheme.onSurfaceVariant,
@@ -144,7 +145,7 @@ class _QuickOpenSheetState extends State<_QuickOpenSheet> {
               ),
               const Spacer(),
               Text(
-                'huruf apa pun, urutan bebas',
+                context.tr('huruf apa pun, urutan bebas'),
                 style: TextStyle(
                   fontSize: 11,
                   color: scheme.onSurfaceVariant,
@@ -159,7 +160,7 @@ class _QuickOpenSheetState extends State<_QuickOpenSheet> {
           child: files.isEmpty
               ? Center(
                   child: Text(
-                    'Tidak ada file yang cocok',
+                    context.tr('Tidak ada file yang cocok'),
                     style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
                 )

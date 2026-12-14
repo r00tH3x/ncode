@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/file_utils.dart';
+import '../core/i18n.dart';
 import '../core/large_file.dart';
 import '../services/large_file_service.dart';
 import '../widgets/import_progress_dialog.dart';
@@ -192,11 +193,11 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
       if (!mounted) {
         return;
       }
-      var message = 'Tidak ada teks yang diganti';
+      var message = context.tr('Tidak ada teks yang diganti');
       try {
         final summary = await ImportProgress.run(
           context,
-          'Mengganti teks…',
+          context.tr('Mengganti teks…'),
           () => replaceLargeFile(
             widget.path,
             result.term,
@@ -205,10 +206,14 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
           ),
         );
         if (summary.replacements > 0) {
-          message = '${summary.replacements} teks diganti di file ini';
+          message = context.tr('{count} teks diganti di file ini', {
+            'count': summary.replacements,
+          });
         }
       } catch (error) {
-        message = 'Gagal mengganti teks: $error';
+        message = context.tr('Gagal mengganti teks: {error}', {
+          'error': error,
+        });
       }
       if (!mounted) {
         return;
@@ -250,7 +255,7 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Halaman ini disalin')),
+      SnackBar(content: Text(context.tr('Halaman ini disalin'))),
     );
   }
 
@@ -258,14 +263,18 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
     try {
       await Share.shareXFiles(
         <XFile>[XFile(widget.path)],
-        text: 'File dari Ncode',
+        text: context.tr('File dari Ncode'),
       );
     } catch (error) {
       if (!mounted) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal membagikan file: $error')),
+        SnackBar(
+          content: Text(
+            context.tr('Gagal membagikan file: {error}', {'error': error}),
+          ),
+        ),
       );
     }
   }
@@ -283,24 +292,26 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
           children: [
             Text(baseNameOf(widget.path), overflow: TextOverflow.ellipsis),
             Text(
-              '${formatByteSize(_byteLength)} · penampil file besar',
+              context.tr('{size} · penampil file besar', {
+                'size': formatByteSize(_byteLength),
+              }),
               style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
             ),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: 'Cari di file',
+            tooltip: context.tr('Cari di file'),
             icon: const Icon(Icons.search),
             onPressed: _search,
           ),
           IconButton(
-            tooltip: 'Salin halaman',
+            tooltip: context.tr('Salin halaman'),
             icon: const Icon(Icons.copy_all_outlined),
             onPressed: chunk == null ? null : _copyPage,
           ),
           IconButton(
-            tooltip: 'Bagikan file',
+            tooltip: context.tr('Bagikan file'),
             icon: const Icon(Icons.ios_share),
             onPressed: _share,
           ),
@@ -322,8 +333,10 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Hanya baca — dimuat per halaman agar file besar tidak '
-                      'membuat aplikasi keluar.',
+                      context.tr(
+                        'Hanya baca — dimuat per halaman agar file besar tidak '
+                        'membuat aplikasi keluar.',
+                      ),
                       style: TextStyle(
                         fontSize: 12,
                         color: scheme.onSecondaryContainer,
@@ -343,7 +356,7 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: 'Halaman sebelumnya',
+                    tooltip: context.tr('Halaman sebelumnya'),
                     icon: const Icon(Icons.chevron_left),
                     onPressed:
                         chunk == null || chunk.start <= 0 ? null : _previous,
@@ -360,7 +373,7 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Halaman berikutnya',
+                    tooltip: context.tr('Halaman berikutnya'),
                     icon: const Icon(Icons.chevron_right),
                     onPressed: chunk == null || chunk.next >= _byteLength
                         ? null
@@ -400,11 +413,14 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
             children: [
               Icon(Icons.error_outline, color: scheme.error, size: 36),
               const SizedBox(height: 12),
-              Text('Gagal membaca file: $error', textAlign: TextAlign.center),
+              Text(
+                context.tr('Gagal membaca file: {error}', {'error': error}),
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () => _load(_chunk?.start ?? 0),
-                child: const Text('Coba lagi'),
+                child: Text(context.tr('Coba lagi')),
               ),
             ],
           ),
@@ -412,8 +428,9 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
       );
     }
     if (_lines.isEmpty) {
-      return const Center(
-          child: Text('File kosong atau tidak bisa ditampilkan'));
+      return Center(
+        child: Text(context.tr('File kosong atau tidak bisa ditampilkan')),
+      );
     }
 
     final textStyle = TextStyle(
@@ -545,7 +562,13 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
       setState(() => _running = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Pencarian gagal: $error')));
+      ).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Pencarian gagal: {error}', {'error': error}),
+          ),
+        ),
+      );
     }
   }
 
@@ -604,10 +627,10 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
                       autofocus: true,
                       textInputAction: TextInputAction.search,
                       onSubmitted: (_) => _run(),
-                      decoration: const InputDecoration(
-                        labelText: 'Cari di file besar',
-                        prefixIcon: Icon(Icons.search),
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: context.tr('Cari di file besar'),
+                        prefixIcon: const Icon(Icons.search),
+                        border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                     ),
@@ -615,7 +638,7 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: _running ? null : _run,
-                    child: const Text('Cari'),
+                    child: Text(context.tr('Cari')),
                   ),
                 ],
               ),
@@ -623,7 +646,7 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
             SwitchListTile(
               dense: true,
               contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-              title: const Text('Bedakan besar/kecil huruf'),
+              title: Text(context.tr('Bedakan besar/kecil huruf')),
               value: _caseSensitive,
               onChanged: (value) => setState(() => _caseSensitive = value),
             ),
@@ -637,9 +660,14 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
                     Expanded(
                       child: Text(
                         result.matches.isEmpty
-                            ? 'Tidak ada hasil untuk "$_term"'
-                            : '${result.matches.length}${result.limitReached ? '+' : ''}'
-                                ' hasil untuk "$_term"',
+                            ? context.tr('Tidak ada hasil untuk "{term}"', {
+                                'term': _term,
+                              })
+                            : context.tr('{count} hasil untuk "{term}"', {
+                                'count': '${result.matches.length}'
+                                    '${result.limitReached ? '+' : ''}',
+                                'term': _term,
+                              }),
                         style: TextStyle(
                           fontSize: 12.5,
                           color: scheme.onSurfaceVariant,
@@ -650,16 +678,19 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
                       TextButton.icon(
                         onPressed: _replaceAll,
                         icon: const Icon(Icons.find_replace, size: 16),
-                        label: const Text('Ganti…'),
+                        label: Text(context.tr('Ganti…')),
                       ),
                   ],
                 ),
               ),
             Expanded(
               child: result == null
-                  ? const Center(
-                      child:
-                          Text('Ketik kata kunci untuk mencari di file ini.'),
+                  ? Center(
+                      child: Text(
+                        context.tr(
+                          'Ketik kata kunci untuk mencari di file ini.',
+                        ),
+                      ),
                     )
                   : ListView.separated(
                       itemCount: result.matches.length,
@@ -670,7 +701,9 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
                           dense: true,
                           leading: const Icon(Icons.notes, size: 18),
                           title: Text(
-                            match.line.isEmpty ? '(baris kosong)' : match.line,
+                            match.line.isEmpty
+                                ? context.tr('(baris kosong)')
+                                : match.line,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -680,8 +713,15 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
                           ),
                           subtitle: Text(
                             widget.fileLength <= 0
-                                ? 'Byte ${match.offset}'
-                                : '${((match.offset / widget.fileLength) * 100).toStringAsFixed(1)}% dari file',
+                                ? context.tr('Byte {offset}', {
+                                    'offset': match.offset,
+                                  })
+                                : context.tr('{percent}% dari file', {
+                                    'percent':
+                                        ((match.offset / widget.fileLength) *
+                                                100)
+                                            .toStringAsFixed(1),
+                                  }),
                           ),
                           onTap: () => Navigator.of(context).pop(
                             _SearchSelection(
@@ -738,23 +778,26 @@ class _ReplaceDialogState extends State<_ReplaceDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Ganti teks'),
+      title: Text(context.tr('Ganti teks')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${widget.count} kemunculan "${widget.term}" akan diganti.\n'
-            'Perubahan langsung disimpan ke file.',
+            context.tr(
+              '{count} kemunculan "{term}" akan diganti.\n'
+              'Perubahan langsung disimpan ke file.',
+              {'count': widget.count, 'term': widget.term},
+            ),
           ),
           const SizedBox(height: 14),
           TextField(
             controller: _input,
             autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Teks pengganti',
-              helperText: 'Kosongkan untuk menghapus teks',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: context.tr('Teks pengganti'),
+              helperText: context.tr('Kosongkan untuk menghapus teks'),
+              border: const OutlineInputBorder(),
             ),
           ),
         ],
@@ -762,11 +805,11 @@ class _ReplaceDialogState extends State<_ReplaceDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
+          child: Text(context.tr('Batal')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_input.text),
-          child: const Text('Ganti semua'),
+          child: Text(context.tr('Ganti semua')),
         ),
       ],
     );

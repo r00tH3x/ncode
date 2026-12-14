@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/file_icons.dart';
+import '../core/i18n.dart';
 import '../services/project_search_service.dart';
 import '../services/workspace_service.dart';
 
@@ -103,8 +104,10 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
       }
       setState(() {
         _error = error is FormatException
-            ? 'Pola regex tidak valid: ${error.message}'
-            : 'Pencarian gagal: $error';
+            ? context.tr('Pola regex tidak valid: {message}', {
+                'message': error.message,
+              })
+            : context.tr('Pencarian gagal: {error}', {'error': error});
         _matches = const <ProjectSearchMatch>[];
         _searching = false;
       });
@@ -120,10 +123,10 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cari di proyek'),
+        title: Text(context.tr('Cari di proyek')),
         actions: [
           IconButton(
-            tooltip: 'Case-sensitive',
+            tooltip: context.tr('Bedakan huruf besar/kecil'),
             isSelected: _caseSensitive,
             icon: const Icon(Icons.text_fields),
             onPressed: () {
@@ -132,7 +135,7 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
             },
           ),
           IconButton(
-            tooltip: 'Regex',
+            tooltip: context.tr('Mode regex'),
             isSelected: _regex,
             icon: const Icon(Icons.data_object),
             onPressed: () {
@@ -153,13 +156,13 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
               onSubmitted: (_) => _runSearch(),
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
-                hintText: 'Kata kunci di semua file',
+                hintText: context.tr('Kata kunci di semua file'),
                 border: const OutlineInputBorder(),
                 isDense: true,
                 suffixIcon: _query.text.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: 'Bersihkan',
+                        tooltip: context.tr('Bersihkan'),
                         icon: const Icon(Icons.close),
                         onPressed: _query.clear,
                       ),
@@ -180,10 +183,12 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
                 ? Center(
                     child: Text(
                       _searching
-                          ? 'Mencari…'
+                          ? context.tr('Mencari…')
                           : _query.text.trim().isEmpty
-                              ? 'Ketik untuk mencari di seluruh proyek'
-                              : 'Tidak ada hasil',
+                              ? context.tr(
+                                  'Ketik untuk mencari di seluruh proyek',
+                                )
+                              : context.tr('Tidak ada hasil'),
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -203,8 +208,10 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
                         Padding(
                           padding: const EdgeInsets.all(16),
                           child: Text(
-                            'Hasil dipotong. Persempit kata kunci untuk '
-                            'melihat sisanya.',
+                            context.tr(
+                              'Hasil dipotong. Persempit kata kunci untuk '
+                              'melihat sisanya.',
+                            ),
                             style: TextStyle(
                               color: Theme.of(
                                 context,
@@ -215,7 +222,10 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                         child: Text(
-                          '${_matches.length} hasil di $_scanned file',
+                          context.tr('{count} hasil di {files} file', {
+                            'count': _matches.length,
+                            'files': _scanned,
+                          }),
                           style: TextStyle(
                             color: Theme.of(
                               context,
@@ -271,7 +281,12 @@ class _FileGroup extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
             ),
-            subtitle: Text('Baris ${match.line}, kolom ${match.column}'),
+            subtitle: Text(
+              context.tr('Baris {line}, kolom {column}', {
+                'line': match.line,
+                'column': match.column,
+              }),
+            ),
             onTap: () => onOpen(match),
           ),
       ],

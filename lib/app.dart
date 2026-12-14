@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'core/app_info.dart';
+import 'core/i18n.dart';
 import 'screens/home_screen.dart';
 import 'services/editor_session.dart';
 import 'services/local_history_service.dart';
@@ -42,13 +43,28 @@ class NcodeApp extends StatelessWidget {
       ],
       child: Consumer<SettingsService>(
         builder: (context, settingsService, _) {
-          return MaterialApp(
-            title: kAppName,
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
-            themeMode: settingsService.themeMode,
-            home: const HomeScreen(),
+          final strings = AppStrings(
+            resolveLanguageCode(
+              settingsService.language,
+              WidgetsBinding.instance.platformDispatcher.locale,
+            ),
+          );
+          AppStrings.use(strings);
+          return AppStringsScope(
+            strings: strings,
+            child: MaterialApp(
+              title: kAppName,
+              debugShowCheckedModeBanner: false,
+              theme: AppTheme.light(),
+              darkTheme: AppTheme.dark(),
+              themeMode: settingsService.themeMode,
+              locale: strings.locale,
+              supportedLocales: const <Locale>[
+                Locale('id'),
+                Locale('en'),
+              ],
+              home: const HomeScreen(),
+            ),
           );
         },
       ),
