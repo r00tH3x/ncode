@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/file_utils.dart';
 import '../core/large_file.dart';
 import '../services/large_file_service.dart';
+import '../widgets/import_progress_dialog.dart';
 
 /// Penampil file besar: hanya baca, dimuat per halaman supaya aplikasi tidak
 /// kehabisan memori saat membuka file puluhan MB.
@@ -21,7 +22,7 @@ class LargeFileViewerScreen extends StatefulWidget {
 }
 
 class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
-  late final LargeFileReader _reader = LargeFileReader(widget.path);
+  late LargeFileReader _reader;
   final ScrollController _scroll = ScrollController();
 
   TextChunk? _chunk;
@@ -36,6 +37,7 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
   @override
   void initState() {
     super.initState();
+    _reader = LargeFileReader(widget.path);
     unawaited(_load(0));
   }
 
@@ -169,7 +171,7 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
   }
 
   Future<void> _search() async {
-    final result = await showModalBottomSheet<_SearchSelection>(
+    final result = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -179,6 +181,50 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
       ),
     );
     if (result == null || !mounted) {
+      return;
+    }
+
+    if (result is _ReplaceRequest) {
+      // Isi file berubah, jadi pembaca lama ditutup dulu agar tidak membaca
+      // data lama, lalu dibuka ulang setelah penggantian selesai.
+      final offset = _chunk?.start ?? 0;
+      await _reader.close();
+      if (!mounted) {
+        return;
+      }
+      var message = 'Tidak ada teks yang diganti';
+      try {
+        final summary = await ImportProgress.run(
+          context,
+          'Mengganti teks…',
+          () => replaceLargeFile(
+            widget.path,
+            result.term,
+            result.replacement,
+            caseSensitive: result.caseSensitive,
+          ),
+        );
+        if (summary.replacements > 0) {
+          message = '${summary.replacements} teks diganti di file ini';
+        }
+      } catch (error) {
+        message = 'Gagal mengganti teks: $error';
+      }
+      if (!mounted) {
+        return;
+      }
+      _reader = LargeFileReader(widget.path);
+      await _load(offset, highlight: result.term);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+      return;
+    }
+
+    if (result is! _SearchSelection) {
       return;
     }
     final lineLength = result.occurrenceOffset - result.offset;
@@ -503,6 +549,33 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
     }
   }
 
+  Future<void> _replaceAll() async {
+    final term = _term;
+    final result = _result;
+    if (term == null || term.isEmpty || result == null) {
+      return;
+    }
+    if (result.matches.isEmpty) {
+      return;
+    }
+
+    final replacement = await showDialog<String>(
+      context: context,
+      builder: (_) => _ReplaceDialog(term: term, count: result.matches.length),
+    );
+    if (replacement == null || !mounted) {
+      return;
+    }
+
+    Navigator.of(context).pop(
+      _ReplaceRequest(
+        term: term,
+        replacement: replacement,
+        caseSensitive: _caseSensitive,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -559,18 +632,27 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    result.matches.isEmpty
-                        ? 'Tidak ada hasil untuk "$_term"'
-                        : '${result.matches.length}${result.limitReached ? '+' : ''}'
-                            ' hasil untuk "$_term"',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: scheme.onSurfaceVariant,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        result.matches.isEmpty
+                            ? 'Tidak ada hasil untuk "$_term"'
+                            : '${result.matches.length}${result.limitReached ? '+' : ''}'
+                                ' hasil untuk "$_term"',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (result.matches.isNotEmpty && !_running)
+                      TextButton.icon(
+                        onPressed: _replaceAll,
+                        icon: const Icon(Icons.find_replace, size: 16),
+                        label: const Text('Ganti…'),
+                      ),
+                  ],
                 ),
               ),
             Expanded(
@@ -615,6 +697,78 @@ class _LargeFileSearchSheetState extends State<_LargeFileSearchSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Permintaan penggantian teks; dijalankan oleh penampil setelah sheet
+/// ditutup supaya progres punya dialog sendiri dan tidak bisa dibatalkan.
+class _ReplaceRequest {
+  const _ReplaceRequest({
+    required this.term,
+    required this.replacement,
+    required this.caseSensitive,
+  });
+
+  final String term;
+  final String replacement;
+  final bool caseSensitive;
+}
+
+/// Dialog sederhana untuk meminta teks pengganti.
+class _ReplaceDialog extends StatefulWidget {
+  const _ReplaceDialog({required this.term, required this.count});
+
+  final String term;
+  final int count;
+
+  @override
+  State<_ReplaceDialog> createState() => _ReplaceDialogState();
+}
+
+class _ReplaceDialogState extends State<_ReplaceDialog> {
+  final TextEditingController _input = TextEditingController();
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Ganti teks'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${widget.count} kemunculan "${widget.term}" akan diganti.\n'
+            'Perubahan langsung disimpan ke file.',
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _input,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Teks pengganti',
+              helperText: 'Kosongkan untuk menghapus teks',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_input.text),
+          child: const Text('Ganti semua'),
+        ),
+      ],
     );
   }
 }

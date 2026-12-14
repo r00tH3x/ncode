@@ -138,13 +138,14 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
 - **Ekspor ZIP** — membuat ZIP workspace lalu membuka dialog berbagi.
 - **Penampil file besar** — file **≥ 5 MB** dibuka hanya-baca per halaman
   (256 KB) dengan pencarian seluruh file, slider posisi, salin halaman, dan
-  bagikan. File **1–5 MB** dibuka di editor *mode ringan* (highlight &
+  bagikan. Dari hasil pencarian, **Ganti…** bisa mengganti semua kemunculan
+  langsung di file tanpa memuat seluruh isinya (aman untuk file puluhan MB). File **1–5 MB** dibuka di editor *mode ringan* (highlight &
   autocomplete dimatikan) supaya tetap lancar dan tidak kehabisan memori.
   File 1–5 MB yang berisi **satu baris sangat panjang** (mis. JavaScript
   hasil minify) juga diarahkan ke penampil halaman agar editor tidak macet.
-  Jadi file 1–5 MB **masih bisa diedit** (mode ringan); file ≥ 5 MB sengaja
-  hanya-baca agar aplikasi tidak kehabisan memori. Penggantian teks pada file
-  raksasa direncanakan untuk rilis berikutnya.
+  Jadi file 1–5 MB **masih bisa diedit** (mode ringan); file ≥ 5 MB tidak
+  diedit langsung agar aplikasi tidak kehabisan memori — tetapi teksnya tetap
+  bisa dicari dan **diganti massal** lewat tombol Ganti… di hasil pencarian.
 
 ---
 

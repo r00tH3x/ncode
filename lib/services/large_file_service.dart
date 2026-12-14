@@ -5,8 +5,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../core/large_file.dart';
+import '../core/large_file_replace.dart';
 import '../core/large_file_search.dart';
 
+export '../core/large_file_replace.dart';
 export '../core/large_file_search.dart';
 
 /// Membaca file besar sepotong-sepotong tanpa memuat seluruh isinya.
@@ -135,6 +137,34 @@ Future<LargeFileSearchResult> searchLargeFile(
     'caseSensitive': caseSensitive,
     'limit': limit,
   });
+}
+
+/// Mengganti [term] dengan [replacement] di file besar pada isolate terpisah
+/// supaya antarmuka tidak membeku.
+Future<ReplaceSummary> replaceLargeFile(
+  String path,
+  String term,
+  String replacement, {
+  bool caseSensitive = true,
+  int? maxReplacements,
+}) {
+  return compute(_replaceEntry, <String, Object?>{
+    'path': path,
+    'term': term,
+    'replacement': replacement,
+    'caseSensitive': caseSensitive,
+    'maxReplacements': maxReplacements,
+  });
+}
+
+Future<ReplaceSummary> _replaceEntry(Map<String, Object?> args) {
+  return replaceInLargeFile(
+    args['path']! as String,
+    args['term']! as String,
+    args['replacement']! as String,
+    caseSensitive: args['caseSensitive']! as bool,
+    maxReplacements: args['maxReplacements'] as int?,
+  );
 }
 
 LargeFileSearchResult _searchEntry(Map<String, Object?> args) {
