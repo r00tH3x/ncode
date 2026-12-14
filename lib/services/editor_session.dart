@@ -1,22 +1,36 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import '../core/file_utils.dart';
+import '../core/large_file.dart';
 import '../core/language_registry.dart';
 import '../models/editor_document.dart';
 import 'local_history_service.dart';
 import 'preview_server.dart';
+import 'session_store.dart';
 import 'workspace_service.dart';
 
 /// Menyimpan daftar tab yang sedang dibuka dan menangani auto-save.
 class EditorSession extends ChangeNotifier {
-  EditorSession({required this.workspace, this.history});
+  EditorSession({
+    required this.workspace,
+    this.history,
+    SessionStore? store,
+  }) : store = store ?? SessionStore();
 
   final WorkspaceService workspace;
 
   /// Kalau diisi, setiap simpanan juga dicatat sebagai snapshot pemulihan.
   final LocalHistoryService? history;
+
+  /// Penyimpanan daftar tab untuk dipulihkan saat aplikasi dibuka lagi.
+  final SessionStore store;
+
+  Timer? _persistTimer;
+  bool _restored = false;
 
   final List<EditorDocument> _documents = <EditorDocument>[];
   final Map<String, Timer> _saveTimers = <String, Timer>{};
@@ -65,6 +79,7 @@ class EditorSession extends ChangeNotifier {
     _documents.add(doc);
     _activeIndex = _documents.length - 1;
     notifyListeners();
+    _schedulePersist();
     return doc;
   }
 
@@ -135,6 +150,86 @@ class EditorSession extends ChangeNotifier {
     await saveActive();
     _activeIndex = index;
     notifyListeners();
+    _schedulePersist();
+  }
+
+  /// Memulihkan tab dari sesi sebelumnya.
+  ///
+  /// File yang sudah dihapus atau berukuran besar dilewati supaya pembukaan
+  /// aplikasi tetap cepat dan tidak kehabisan memori.
+  Future<void> restoreTabs() async {
+    if (_restored || _documents.isNotEmpty) {
+      return;
+    }
+    _restored = true;
+
+    List<String> paths;
+    int activeIndex;
+    try {
+      paths = await store.loadTabs();
+      activeIndex = await store.loadActiveIndex();
+    } catch (error) {
+      debugPrint('Gagal membaca sesi terakhir: $error');
+      return;
+    }
+    if (paths.isEmpty) {
+      return;
+    }
+    // Batasi jumlah tab yang dipulihkan supaya pembukaan aplikasi tetap cepat.
+    final limited = paths.take(12).toList();
+
+    for (final path in limited) {
+      if (_documents.any((doc) => doc.path == path)) {
+        continue;
+      }
+      try {
+        final file = File(path);
+        if (!await file.exists()) {
+          continue;
+        }
+        final size = await file.length();
+        if (size > FileSizeLimits.viewerBytes) {
+          continue;
+        }
+        final text = utf8.decode(
+          await file.readAsBytes(),
+          allowMalformed: true,
+        );
+        open(
+          path: path,
+          text: text,
+          language: languageForPath(path),
+          plainMode: size >= FileSizeLimits.lightEditorBytes,
+        );
+      } catch (error) {
+        debugPrint('Gagal memulihkan $path: $error');
+      }
+    }
+
+    if (_documents.isEmpty) {
+      return;
+    }
+    _activeIndex = activeIndex.clamp(0, _documents.length - 1);
+    notifyListeners();
+    _schedulePersist();
+  }
+
+  void _schedulePersist() {
+    _persistTimer?.cancel();
+    _persistTimer = Timer(const Duration(milliseconds: 500), () {
+      unawaited(_persistNow());
+    });
+  }
+
+  Future<void> _persistNow() async {
+    try {
+      await store.save(
+        tabs: _documents.map((doc) => doc.path).toList(),
+        activeIndex: _activeIndex,
+      );
+    } catch (error) {
+      debugPrint('Gagal menyimpan sesi tab: $error');
+    }
   }
 
   /// Menyesuaikan tab kalau file/folder di workspace diganti nama.
@@ -160,6 +255,7 @@ class EditorSession extends ChangeNotifier {
     }
     if (changed) {
       notifyListeners();
+      _schedulePersist();
     }
   }
 
@@ -198,6 +294,7 @@ class EditorSession extends ChangeNotifier {
     }
 
     notifyListeners();
+    _schedulePersist();
   }
 
   bool _isSameOrInside(String path, String parent) =>
@@ -224,6 +321,7 @@ class EditorSession extends ChangeNotifier {
     }
 
     notifyListeners();
+    _schedulePersist();
   }
 
   Future<void> closeAll() async {
@@ -234,6 +332,7 @@ class EditorSession extends ChangeNotifier {
 
   @override
   void dispose() {
+    _persistTimer?.cancel();
     for (final timer in _saveTimers.values) {
       timer.cancel();
     }

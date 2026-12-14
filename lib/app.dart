@@ -5,6 +5,7 @@ import 'core/app_info.dart';
 import 'screens/home_screen.dart';
 import 'services/editor_session.dart';
 import 'services/local_history_service.dart';
+import 'services/recent_files_service.dart';
 import 'services/settings_service.dart';
 import 'services/snippet_service.dart';
 import 'services/workspace_service.dart';
@@ -18,6 +19,7 @@ class NcodeApp extends StatelessWidget {
     required this.session,
     required this.snippets,
     required this.history,
+    required this.recentFiles,
   });
 
   final SettingsService settings;
@@ -25,6 +27,7 @@ class NcodeApp extends StatelessWidget {
   final EditorSession session;
   final SnippetService snippets;
   final LocalHistoryService history;
+  final RecentFilesService recentFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +38,7 @@ class NcodeApp extends StatelessWidget {
         ChangeNotifierProvider<EditorSession>.value(value: session),
         ChangeNotifierProvider<SnippetService>.value(value: snippets),
         Provider<LocalHistoryService>.value(value: history),
+        ChangeNotifierProvider<RecentFilesService>.value(value: recentFiles),
       ],
       child: Consumer<SettingsService>(
         builder: (context, settingsService, _) {

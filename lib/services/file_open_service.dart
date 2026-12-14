@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,7 @@ import '../core/language_registry.dart';
 import '../screens/editor_screen.dart';
 import '../screens/large_file_viewer_screen.dart';
 import 'editor_session.dart';
+import 'recent_files_service.dart';
 import 'workspace_service.dart';
 
 /// Membuka file dari pohon proyek, quick open, atau hasil pencarian dengan
@@ -45,6 +47,7 @@ class FileOpenService {
     }
 
     if (size >= FileSizeLimits.viewerBytes) {
+      unawaited(context.read<RecentFilesService>().record(path));
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => LargeFileViewerScreen(path: path),
@@ -78,6 +81,7 @@ class FileOpenService {
         context,
         'File berisi baris sangat panjang — dibuka di penampil halaman',
       );
+      unawaited(context.read<RecentFilesService>().record(path));
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => LargeFileViewerScreen(path: path),
@@ -93,6 +97,7 @@ class FileOpenService {
           language: languageForPath(path),
           plainMode: plainMode,
         );
+    unawaited(context.read<RecentFilesService>().record(path));
 
     if (selectionOffset != null) {
       doc.controller.selection = TextSelection.collapsed(

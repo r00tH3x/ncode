@@ -6,6 +6,7 @@ import '../autocomplete/emmet.dart';
 import '../autocomplete/engine.dart';
 import '../autocomplete/models.dart';
 import '../autocomplete/specs.dart' show kCursorMarker;
+import '../core/editor_nav.dart';
 import '../core/editor_theme.dart';
 import '../core/file_icons.dart';
 import '../core/file_utils.dart';
@@ -154,6 +155,17 @@ class _EditorScreenState extends State<EditorScreen> {
                     builder: (_) => const SnippetManagerScreen(),
                   ),
                 );
+              } else if (value == 'go_to_line') {
+                final active = context.read<EditorSession>().active;
+                if (active != null) {
+                  await _goToLine(active);
+                }
+              } else if (value == 'font_bigger') {
+                final settings = context.read<SettingsService>();
+                await settings.setFontSize(settings.fontSize + 1);
+              } else if (value == 'font_smaller') {
+                final settings = context.read<SettingsService>();
+                await settings.setFontSize(settings.fontSize - 1);
               } else if (value == 'history') {
                 final active = context.read<EditorSession>().active;
                 if (active != null) {
@@ -195,6 +207,19 @@ class _EditorScreenState extends State<EditorScreen> {
               PopupMenuItem<String>(
                 value: 'history',
                 child: Text('Riwayat file'),
+              ),
+              PopupMenuItem<String>(
+                value: 'go_to_line',
+                child: Text('Lompat ke baris'),
+              ),
+              PopupMenuDivider(),
+              PopupMenuItem<String>(
+                value: 'font_bigger',
+                child: Text('Perbesar font editor'),
+              ),
+              PopupMenuItem<String>(
+                value: 'font_smaller',
+                child: Text('Perkecil font editor'),
               ),
               PopupMenuDivider(),
               PopupMenuItem<String>(
@@ -550,6 +575,81 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
     );
     _notify('Dokumen dirapikan.');
+  }
+
+  /// Dialog "Lompat ke baris": memindahkan kursor ke baris yang diminta.
+  Future<void> _goToLine(EditorDocument doc) async {
+    final text = doc.controller.fullText;
+    final total = lineCount(text);
+    final current = lineOfOffset(text, doc.controller.selection.start);
+    final input = TextEditingController(text: '$current');
+    final formKey = GlobalKey<FormState>();
+
+    final target = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Lompat ke baris'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: input,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Nomor baris',
+              helperText: '1 – $total',
+            ),
+            validator: (value) {
+              final parsed = int.tryParse((value ?? '').trim());
+              if (parsed == null) {
+                return 'Masukkan angka';
+              }
+              if (parsed < 1 || parsed > total) {
+                return 'Baris harus antara 1 dan $total';
+              }
+              return null;
+            },
+            onFieldSubmitted: (_) {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.of(dialogContext).pop(
+                  int.tryParse(input.text.trim()),
+                );
+              }
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.of(dialogContext).pop(
+                  int.tryParse(input.text.trim()),
+                );
+              }
+            },
+            child: const Text('Lompat'),
+          ),
+        ],
+      ),
+    );
+    input.dispose();
+
+    if (target == null || !mounted) {
+      return;
+    }
+    if (doc.isDisposed) {
+      return;
+    }
+    final offset = offsetForLine(text, target);
+    if (offset < 0) {
+      _notify('Baris $target tidak ditemukan');
+      return;
+    }
+    doc.controller.setCursor(offset);
   }
 
   Future<void> _openOutline(EditorDocument doc) async {

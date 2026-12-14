@@ -11,6 +11,8 @@ import '../services/workspace_service.dart';
 import '../widgets/file_explorer.dart';
 import '../widgets/import_progress_dialog.dart';
 import '../widgets/quick_open_sheet.dart';
+import '../widgets/recent_files_sheet.dart';
+import 'editor_screen.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
 import 'snippet_manager_screen.dart';
@@ -21,7 +23,8 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activePath = context.watch<EditorSession>().active?.path;
+    final session = context.watch<EditorSession>();
+    final activePath = session.active?.path;
 
     return Scaffold(
       appBar: AppBar(
@@ -42,6 +45,11 @@ class HomeScreen extends StatelessWidget {
             tooltip: 'Cari di proyek',
             onPressed: () => _openProjectSearch(context),
             icon: const Icon(Icons.search),
+          ),
+          IconButton(
+            tooltip: 'Terakhir dibuka',
+            onPressed: () => _openRecent(context),
+            icon: const Icon(Icons.history),
           ),
           PopupMenuButton<String>(
             onSelected: (value) async {
@@ -104,12 +112,53 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: FileExplorer(
-        activePath: activePath,
-        onOpenDocument: (path) async {
-          await FileOpenService.openEditor(context, path, pushEditor: true);
-        },
+      body: Column(
+        children: [
+          if (session.documents.isNotEmpty)
+            _ContinueSessionCard(
+              count: session.documents.length,
+              title: session.active?.title ?? '',
+              onOpen: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const EditorScreen(),
+                  ),
+                );
+              },
+              onClose: () async {
+                await session.closeAll();
+              },
+            ),
+          Expanded(
+            child: FileExplorer(
+              activePath: activePath,
+              onOpenDocument: (path) async {
+                await FileOpenService.openEditor(
+                  context,
+                  path,
+                  pushEditor: true,
+                );
+              },
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Future<void> _openRecent(BuildContext context) async {
+    await showRecentFilesSheet(
+      context,
+      onOpen: (file) async {
+        if (!context.mounted) {
+          return;
+        }
+        await FileOpenService.openEditor(
+          context,
+          file.path,
+          pushEditor: true,
+        );
+      },
     );
   }
 
@@ -281,5 +330,66 @@ class HomeScreen extends StatelessWidget {
         SnackBar(content: Text('Gagal mengekspor ZIP: $error')),
       );
     }
+  }
+}
+
+/// Kartu kecil di atas pohon proyek untuk membuka kembali tab sesi terakhir.
+class _ContinueSessionCard extends StatelessWidget {
+  const _ContinueSessionCard({
+    required this.count,
+    required this.title,
+    required this.onOpen,
+    required this.onClose,
+  });
+
+  final int count;
+  final String title;
+  final VoidCallback onOpen;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = title.isEmpty
+        ? '$count tab dari sesi terakhir'
+        : '$title · $count tab dari sesi terakhir';
+
+    return Material(
+      color: scheme.secondaryContainer,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+          child: Row(
+            children: [
+              Icon(Icons.restore, size: 18, color: scheme.onSecondaryContainer),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: onOpen,
+                child: const Text('Buka'),
+              ),
+              IconButton(
+                tooltip: 'Tutup semua tab sesi',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                icon: Icon(Icons.close, color: scheme.onSecondaryContainer),
+                onPressed: onClose,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

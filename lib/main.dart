@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'services/editor_session.dart';
 import 'services/local_history_service.dart';
+import 'services/recent_files_service.dart';
 import 'services/settings_service.dart';
 import 'services/snippet_service.dart';
 import 'services/workspace_service.dart';
@@ -22,7 +23,13 @@ Future<void> main() async {
   final snippets = SnippetService();
   await snippets.load();
 
+  final recentFiles = RecentFilesService();
+  await recentFiles.load();
+
   final session = EditorSession(workspace: workspace, history: history);
+  // Pulihkan tab terakhir supaya pengguna tidak kehilangan konteks setelah
+  // aplikasi ditutup sistem.
+  await session.restoreTabs();
 
   runApp(
     NcodeApp(
@@ -31,6 +38,7 @@ Future<void> main() async {
       session: session,
       snippets: snippets,
       history: history,
+      recentFiles: recentFiles,
     ),
   );
 }

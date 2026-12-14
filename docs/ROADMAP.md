@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.4)
+## 1. Status sekarang (v1.5)
 
 Sudah jalan di source:
 
@@ -33,7 +33,10 @@ Sudah jalan di source:
 - **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
   *mode ringan* untuk file 1–5 MB,
 - **impor folder via SAF** — isi folder dan subfolder ikut tersalin, tanpa
-  izin "semua file".
+  izin "semua file",
+- **terakhir dibuka** (20 file terakhir, dengan waktu relatif) dan
+  **pemulihan tab** otomatis saat aplikasi dibuka kembali,
+- **lompat ke baris** dan ubah **ukuran font editor** langsung dari menu ⋮.
 
 Belum ada: signing key rilis, kebijakan privasi,
 in-app purchase, telemetri, CI signing, multi-workspace, Git.
@@ -142,6 +145,20 @@ biaya server; langganan hanya untuk yang malas setting.
 - [x] Impor folder via SAF (`SafImportBridge.kt`)
 - [x] Batas ukuran terpusat di `lib/core/large_file.dart`
 
+### v1.5 — Kenyamanan editor (selesai)
+- [x] Riwayat "Terakhir dibuka" + bottom sheet berisi 20 file terakhir
+- [x] Pemulihan tab + tab aktif saat aplikasi dibuka kembali
+- [x] Kartu "Lanjutkan sesi" di beranda
+- [x] "Lompat ke baris" dengan validasi nomor baris
+- [x] Perbesar/perkecil font editor dari menu editor
+- [x] Logika baris/offset dan riwayat file diuji unit test
+
+### v1.6 — Edit file raksasa (rencana)
+- [ ] Ganti teks di file besar tanpa memuat seluruh file (streaming ke file
+      sementara, lalu tukar nama dengan aman)
+- [ ] Edit satu halaman penampil (opsional, dengan peringatan)
+- [ ] Cari & ganti di seluruh proyek (bukan hanya cari)
+
 ### v2.0 — Git (butuh plugin native, 4–6 minggu)
 - [ ] Status, diff, stage, commit
 - [ ] Clone/pull/push via HTTPS + token
@@ -239,7 +256,8 @@ memakainya.
 2. **v1.3 "Preview & rapikan" (rilis ini)** — split view, viewport responsif,
    formatter HTML/CSS/JSON/JS/TS, console filter, diff riwayat. Sisa:
    dukungan JSX/TSX dan rapikan seluruh proyek.
-3. **v1.4 "Multi-workspace"** — pilih folder proyek + SAF native.
+3. **v1.4 "File besar & impor folder"** — penampil halaman, SAF, mode ringan.
+4. **v1.5 "Kenyamanan editor"** — pemulihan tab, terakhir dibuka, lompat baris.
 4. **v2.0 "Git & plugin"** — baru setelah ada pengguna aktif.
 5. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -254,7 +272,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.4.1+10` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.5.0+11` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

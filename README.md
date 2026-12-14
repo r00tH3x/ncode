@@ -103,6 +103,14 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 
 - **Quick open:** ikon kaca pembesar di app bar (beranda maupun editor), lalu
   ketik potongan nama file. Huruf tidak harus berurutan rapat.
+- **Terakhir dibuka:** ikon jam di app bar beranda menampilkan 20 file terakhir
+  beserta waktunya; ketuk untuk membuka lagi. Daftarnya bisa dibersihkan.
+- **Lanjutkan sesi:** tab yang masih terbuka dipulihkan otomatis saat aplikasi
+  dibuka lagi. Kartu "Lanjutkan sesi" di beranda membuka kembali editornya.
+- **Lompat ke baris:** menu **⋮ → Lompat ke baris** di editor. Nomor baris
+  divalidasi terhadap jumlah baris dokumen.
+- **Ukuran font:** menu **⋮ → Perbesar/Perkecil font editor** (atau atur di
+  Pengaturan).
 - **Find & replace:** ikon `search` di toolbar editor. Ketik kata kunci, lalu
   gunakan panah atas/bawah, **Ganti**, atau **Semua**. Tombol **Aa** untuk
   case-sensitive dan **.*** untuk regex.
@@ -134,6 +142,9 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   autocomplete dimatikan) supaya tetap lancar dan tidak kehabisan memori.
   File 1–5 MB yang berisi **satu baris sangat panjang** (mis. JavaScript
   hasil minify) juga diarahkan ke penampil halaman agar editor tidak macet.
+  Jadi file 1–5 MB **masih bisa diedit** (mode ringan); file ≥ 5 MB sengaja
+  hanya-baca agar aplikasi tidak kehabisan memori. Penggantian teks pada file
+  raksasa direncanakan untuk rilis berikutnya.
 
 ---
 
