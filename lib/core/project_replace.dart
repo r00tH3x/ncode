@@ -8,6 +8,8 @@ library;
 import 'dart:io';
 
 import 'large_file_replace.dart';
+import 'large_file_splice.dart';
+import 'regex_replacement.dart';
 
 /// Satu file yang gagal diganti.
 class ProjectReplaceFailure {
@@ -78,6 +80,73 @@ Future<ProjectReplaceResult> replaceInFiles(
         replacements += summary.replacements;
         changed.add(path);
       }
+    } catch (error) {
+      failures.add(ProjectReplaceFailure(path, '$error'));
+    }
+  }
+
+  return ProjectReplaceResult(
+    replacements: replacements,
+    changedPaths: changed,
+    failures: failures,
+  );
+}
+
+/// Mengganti pola regex di banyak file.
+///
+/// Cocok untuk file hasil pencarian proyek (maksimal 512 KB per file) karena
+/// isi file dibaca utuh agar penggantian bisa memakai grup seperti `$1`.
+/// Penulisan tetap memakai file sementara lewat [spliceLargeFile].
+///
+/// Melempar [ArgumentError] kalau [pattern] kosong dan [FormatException] kalau
+/// polanya tidak valid.
+Future<ProjectReplaceResult> replaceRegexInFiles(
+  Iterable<String> paths,
+  String pattern,
+  String replacement, {
+  bool caseSensitive = true,
+}) async {
+  if (pattern.isEmpty) {
+    throw ArgumentError.value(pattern, 'pattern', 'Pola tidak boleh kosong');
+  }
+  final regex = RegExp(pattern, caseSensitive: caseSensitive);
+
+  final unique = <String>[];
+  final seen = <String>{};
+  for (final path in paths) {
+    if (path.isEmpty || !seen.add(path)) {
+      continue;
+    }
+    unique.add(path);
+  }
+
+  var replacements = 0;
+  final changed = <String>[];
+  final failures = <ProjectReplaceFailure>[];
+
+  for (final path in unique) {
+    try {
+      final file = File(path);
+      if (!await file.exists()) {
+        failures.add(ProjectReplaceFailure(path, 'File tidak ditemukan'));
+        continue;
+      }
+      final text = await file.readAsString();
+      final matches = regex.allMatches(text).length;
+      if (matches == 0) {
+        continue;
+      }
+      final updated = text.replaceAllMapped(
+        regex,
+        (match) => expandRegexReplacement(match, replacement),
+      );
+      if (updated == text) {
+        continue;
+      }
+      final length = await file.length();
+      await spliceLargeFile(path, 0, length, updated);
+      replacements += matches;
+      changed.add(path);
     } catch (error) {
       failures.add(ProjectReplaceFailure(path, '$error'));
     }

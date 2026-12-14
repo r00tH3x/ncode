@@ -93,9 +93,9 @@ const Map<String, String> kEnglishText = <String, String>{
   'Mencari…': 'Searching…',
   'Ketik untuk mencari di seluruh proyek': 'Type to search the whole project',
   'Tidak ada hasil': 'No results',
-  'Mode regex belum mendukung ganti massal. Matikan regex dulu.':
-      'Project replace is not available in regex mode yet. Turn regex off '
-          'first.',
+  'Mode regex aktif. Gunakan \$1, \$2, dst. untuk grup.':
+      'Regex mode is on. Use \$1, \$2, etc. for groups.',
+  'Pola pengganti': 'Replacement pattern',
   'Tidak ada hasil untuk diganti.': 'There are no results to replace.',
   'Ganti di proyek': 'Replace in project',
   '{files} file, {count} hasil. Semua kemunculan di file yang cocok akan diganti dan langsung disimpan.':

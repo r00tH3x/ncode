@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_code_editor/flutter_code_editor.dart';
 
 import '../core/i18n.dart';
+import '../core/regex_replacement.dart';
 
 /// Panel find & replace untuk satu file.
 ///
@@ -190,23 +191,11 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
     _select((_current - 1 + _matches.length) % _matches.length);
   }
 
-  String _expandReplacement(RegExpMatch match, String template) {
+  String _expandReplacement(Match match, String template) {
     if (!_regex) {
       return template;
     }
-    return template.replaceAllMapped(RegExp(r'\$(\d+)'), (group) {
-      final index = int.tryParse(group.group(1) ?? '');
-      if (index == null) {
-        return group.group(0) ?? '';
-      }
-      if (index == 0) {
-        return match.group(0) ?? '';
-      }
-      if (index > match.groupCount) {
-        return group.group(0) ?? '';
-      }
-      return match.group(index) ?? '';
-    });
+    return expandRegexReplacement(match, template);
   }
 
   void _replaceCurrent() {

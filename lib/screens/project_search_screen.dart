@@ -127,14 +127,6 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
   }
 
   Future<void> _replaceInProject() async {
-    if (_regex) {
-      _showMessage(
-        context.tr(
-          'Mode regex belum mendukung ganti massal. Matikan regex dulu.',
-        ),
-      );
-      return;
-    }
     final query = _query.text.trim();
     if (query.isEmpty || _matches.isEmpty) {
       _showMessage(context.tr('Tidak ada hasil untuk diganti.'));
@@ -163,6 +155,14 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
                       {'files': paths.length, 'count': _matches.length},
                     ),
                   ),
+                  if (_regex) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      context.tr(
+                        'Mode regex aktif. Gunakan \$1, \$2, dst. untuk grup.',
+                      ),
+                    ),
+                  ],
                   if (_truncated) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -177,7 +177,9 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
                     controller: input,
                     autofocus: true,
                     decoration: InputDecoration(
-                      labelText: context.tr('Teks pengganti'),
+                      labelText: _regex
+                          ? context.tr('Pola pengganti')
+                          : context.tr('Teks pengganti'),
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -226,12 +228,30 @@ class _ProjectSearchScreenState extends State<ProjectSearchScreen> {
 
     ProjectReplaceResult result;
     try {
-      result = await replaceInFiles(
-        paths,
-        query,
-        confirmed.replacement,
-        caseSensitive: confirmed.caseSensitive,
+      result = _regex
+          ? await replaceRegexInFiles(
+              paths,
+              query,
+              confirmed.replacement,
+              caseSensitive: confirmed.caseSensitive,
+            )
+          : await replaceInFiles(
+              paths,
+              query,
+              confirmed.replacement,
+              caseSensitive: confirmed.caseSensitive,
+            );
+    } on FormatException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _replacing = false);
+      _showMessage(
+        context.tr('Pola regex tidak valid: {message}', {
+          'message': error.message,
+        }),
       );
+      return;
     } catch (error) {
       if (!mounted) {
         return;
