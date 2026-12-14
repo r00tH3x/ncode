@@ -165,6 +165,18 @@ const Map<String, String> kEnglishText = <String, String>{
   'Hanya baca — dimuat per halaman agar file besar tidak membuat aplikasi keluar.':
       'Read-only — loaded page by page so large files cannot crash the app.',
   'Halaman sebelumnya': 'Previous page',
+  'Halaman ini bukan teks UTF-8 yang valid, jadi belum bisa diedit.':
+      'This page is not valid UTF-8 text, so it cannot be edited yet.',
+  'Gagal membaca halaman: {error}': 'Could not read the page: {error}',
+  'Edit halaman': 'Edit page',
+  'Isi halaman': 'Page content',
+  'Perubahan langsung disimpan ke file saat kamu menekan Simpan.':
+      'Changes are written straight to the file when you tap Save.',
+  'Halaman disimpan ({size})': 'Page saved ({size})',
+  'Gagal menyimpan halaman: {error}': 'Could not save the page: {error}',
+  'Dimuat per halaman agar file besar tidak membuat aplikasi keluar. Edit satu halaman lewat tombol pensil.':
+      'Loaded page by page so large files cannot crash the app. Edit one page '
+          'with the pencil button.',
   'Halaman berikutnya': 'Next page',
   'Gagal membaca file: {error}': 'Could not read the file: {error}',
   'Coba lagi': 'Try again',
@@ -230,6 +242,7 @@ const Map<String, String> kEnglishText = <String, String>{
   'File ZIP tidak bisa dibaca': 'The ZIP file cannot be read',
   'Proyek dari Ncode': 'Project from Ncode',
   'Preview error: {error}': 'Preview error: {error}',
+  '404 - File tidak ditemukan': '404 - File not found',
   'Teks': 'Text',
   'Promise ditolak: ': 'Unhandled promise: ',
   '{name} · {count} simbol': '{name} · {count} symbols',

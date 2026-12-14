@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/file_utils.dart';
 import '../core/i18n.dart';
 import '../core/large_file.dart';
+import '../core/large_file_splice.dart';
 import '../services/large_file_service.dart';
 import '../widgets/import_progress_dialog.dart';
 
@@ -171,6 +174,135 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
     await _load(target);
   }
 
+  void _showSnack(String message) {
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  /// Membuka editor layar penuh untuk satu halaman, lalu mengganti rentang
+  /// byte halaman itu di file tanpa memuat seluruh file.
+  Future<void> _editPage() async {
+    final chunk = _chunk;
+    if (chunk == null) {
+      return;
+    }
+    final start = chunk.start;
+    final end = chunk.next;
+    String text;
+    try {
+      final raf = await File(widget.path).open();
+      try {
+        await raf.setPosition(start);
+        final bytes = await raf.read(end - start);
+        text = utf8.decode(bytes);
+      } finally {
+        await raf.close();
+      }
+    } on FormatException {
+      _showSnack(
+        context.tr(
+          'Halaman ini bukan teks UTF-8 yang valid, jadi belum bisa diedit.',
+        ),
+      );
+      return;
+    } catch (error) {
+      _showSnack(
+        context.tr('Gagal membaca halaman: {error}', {'error': error}),
+      );
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+
+    final controller = TextEditingController(text: text);
+    final edited = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => Dialog.fullscreen(
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(dialogContext.tr('Edit halaman')),
+            actions: [
+              TextButton(
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop(controller.text),
+                child: Text(dialogContext.tr('Simpan')),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    dialogContext.tr(
+                      'Perubahan langsung disimpan ke file saat kamu menekan '
+                      'Simpan.',
+                    ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color:
+                          Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      maxLines: null,
+                      expands: true,
+                      textAlignVertical: TextAlignVertical.top,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                      decoration: InputDecoration(
+                        border: const OutlineInputBorder(),
+                        hintText: dialogContext.tr('Isi halaman'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    controller.dispose();
+    if (edited == null || edited == text || !mounted) {
+      return;
+    }
+
+    try {
+      final summary = await spliceLargeFile(widget.path, start, end, edited);
+      _reader = LargeFileReader(widget.path);
+      await _load(start);
+      if (!mounted) {
+        return;
+      }
+      _showSnack(
+        context.tr('Halaman disimpan ({size})', {
+          'size': formatByteSize(summary.bytesWritten),
+        }),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      _showSnack(
+        context.tr('Gagal menyimpan halaman: {error}', {'error': error}),
+      );
+    }
+  }
+
   Future<void> _search() async {
     final result = await showModalBottomSheet<Object>(
       context: context,
@@ -306,6 +438,11 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
             onPressed: _search,
           ),
           IconButton(
+            tooltip: context.tr('Edit halaman'),
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: chunk == null ? null : _editPage,
+          ),
+          IconButton(
             tooltip: context.tr('Salin halaman'),
             icon: const Icon(Icons.copy_all_outlined),
             onPressed: chunk == null ? null : _copyPage,
@@ -334,8 +471,8 @@ class _LargeFileViewerScreenState extends State<LargeFileViewerScreen> {
                   Expanded(
                     child: Text(
                       context.tr(
-                        'Hanya baca — dimuat per halaman agar file besar tidak '
-                        'membuat aplikasi keluar.',
+                        'Dimuat per halaman agar file besar tidak membuat '
+                        'aplikasi keluar. Edit satu halaman lewat tombol pensil.',
                       ),
                       style: TextStyle(
                         fontSize: 12,

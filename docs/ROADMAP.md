@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.8)
+## 1. Status sekarang (v1.9)
 
 Sudah jalan di source:
 
@@ -47,7 +47,10 @@ Sudah jalan di source:
   `--`, `<!-- -->`; bisa di-undo),
 - **ganti teks di seluruh proyek** — semua kemunculan di file hasil pencarian
   diganti sekaligus (literal, case-sensitive opsional), tab terbuka dimuat
-  ulang, dan setiap file ditulis lewat file sementara yang aman.
+  ulang, dan setiap file ditulis lewat file sementara yang aman,
+- **edit halaman di penampil file besar** — halaman aktif bisa diedit di layar
+  penuh; hanya rentang byte halaman itu yang diganti, sisa file disalin apa
+  adanya, dan penulisan memakai file sementara.
 
 Belum ada: signing key rilis, kebijakan privasi,
 in-app purchase, telemetri, CI signing, multi-workspace, Git.
@@ -271,11 +274,12 @@ memakainya.
 4. **v1.5 "Kenyamanan editor"** — pemulihan tab, terakhir dibuka, lompat baris.
 5. **v1.6 "Edit file raksasa"** — ganti teks per potongan di penampil halaman.
 6. **v1.7 "Go global"** — antarmuka Indonesia/English, perintah baris editor.
-7. **v1.8 "Ganti seluruh proyek" (rilis ini)** — find & replace lintas file
-   dengan penulisan aman dan pemuatan ulang tab.
-8. **v1.9 "Halaman file besar & workspace"** — edit per halaman di penampil
-   file besar, lalu multi-workspace.
-9. **v2.0 "Git & plugin"** — baru setelah ada pengguna aktif.
+7. **v1.8 "Ganti seluruh proyek"** — find & replace lintas file dengan
+   penulisan aman dan pemuatan ulang tab.
+8. **v1.9 "Edit halaman file besar" (rilis ini)** — edit satu halaman di
+   penampil file besar tanpa memuat seluruh file.
+9. **v2.0 "Multi-workspace & Git"** — beberapa proyek, lalu Git lokal/plugin
+   setelah ada pengguna aktif.
 10. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
@@ -289,7 +293,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.8.0+14` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.9.0+15` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

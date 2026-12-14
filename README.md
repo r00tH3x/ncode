@@ -162,16 +162,20 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   folder (termasuk subfolder) ikut tersalin di Android 11+ tanpa izin
   "semua file".
 - **Ekspor ZIP** — membuat ZIP workspace lalu membuka dialog berbagi.
-- **Penampil file besar** — file **≥ 5 MB** dibuka hanya-baca per halaman
-  (256 KB) dengan pencarian seluruh file, slider posisi, salin halaman, dan
-  bagikan. Dari hasil pencarian, **Ganti…** bisa mengganti semua kemunculan
-  langsung di file tanpa memuat seluruh isinya (aman untuk file puluhan MB). File **1–5 MB** dibuka di editor *mode ringan* (highlight &
-  autocomplete dimatikan) supaya tetap lancar dan tidak kehabisan memori.
-  File 1–5 MB yang berisi **satu baris sangat panjang** (mis. JavaScript
-  hasil minify) juga diarahkan ke penampil halaman agar editor tidak macet.
-  Jadi file 1–5 MB **masih bisa diedit** (mode ringan); file ≥ 5 MB tidak
-  diedit langsung agar aplikasi tidak kehabisan memori — tetapi teksnya tetap
-  bisa dicari dan **diganti massal** lewat tombol Ganti… di hasil pencarian.
+- **Penampil file besar** — file **≥ 5 MB** dibuka per halaman (256 KB)
+  dengan pencarian seluruh file, slider posisi, salin halaman, bagikan, dan
+  **Edit halaman**: tombol pensil membuka halaman aktif di editor layar penuh,
+  lalu hanya rentang halaman itu yang ditulis ulang (sisa file disalin apa
+  adanya lewat file sementara). Dari hasil pencarian, **Ganti…** bisa
+  mengganti semua kemunculan langsung di file tanpa memuat seluruh isinya
+  (aman untuk file puluhan MB). File **1–5 MB** dibuka di editor *mode
+  ringan* (highlight & autocomplete dimatikan) supaya tetap lancar dan tidak
+  kehabisan memori. File 1–5 MB yang berisi **satu baris sangat panjang**
+  (mis. JavaScript hasil minify) juga diarahkan ke penampil halaman agar
+  editor tidak macet. Jadi file 1–5 MB **masih bisa diedit** (mode ringan);
+  file ≥ 5 MB diedit **satu halaman sekaligus** supaya aplikasi tidak
+  kehabisan memori, dan teksnya bisa dicari serta **diganti massal** lewat
+  tombol Ganti… di hasil pencarian.
 
 ---
 

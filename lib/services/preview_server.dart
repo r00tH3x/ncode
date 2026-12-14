@@ -454,7 +454,9 @@ $body
   Future<void> _notFound(HttpResponse response) async {
     response.statusCode = HttpStatus.notFound;
     response.headers.contentType = ContentType.text;
-    response.write('404 - File tidak ditemukan');
+    response.write(
+      AppStrings.current.translate('404 - File tidak ditemukan'),
+    );
     await response.close();
   }
 }
