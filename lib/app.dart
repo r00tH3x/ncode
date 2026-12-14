@@ -58,11 +58,11 @@ class NcodeApp extends StatelessWidget {
               theme: AppTheme.light(),
               darkTheme: AppTheme.dark(),
               themeMode: settingsService.themeMode,
-              locale: strings.locale,
-              supportedLocales: const <Locale>[
-                Locale('id'),
-                Locale('en'),
-              ],
+              // Jangan set `locale`/`supportedLocales` di sini: Flutter hanya
+              // membawa MaterialLocalizations bawaan untuk bahasa Inggris.
+              // Kalau locale dipaksa ke `id`, widget Material gagal menemukan
+              // terjemahan dan layar bisa kosong/error. Teks aplikasi tetap
+              // mengikuti AppStringsScope di atas.
               home: const HomeScreen(),
             ),
           );
