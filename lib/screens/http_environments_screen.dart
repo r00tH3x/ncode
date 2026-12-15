@@ -503,9 +503,9 @@ class _HttpEnvironmentEditScreenState extends State<HttpEnvironmentEditScreen> {
                   onSelected: (value) {
                     setState(() {
                       draft.secret = value;
-                      if (!value) {
-                        draft.revealed = true;
-                      }
+                      // Saat ditandai rahasia lagi, nilai langsung
+                      // disembunyikan walau sebelumnya sempat ditampilkan.
+                      draft.revealed = !value;
                     });
                   },
                 ),
