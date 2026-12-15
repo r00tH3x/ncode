@@ -27,12 +27,13 @@ import '../services/template_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/completion_bar.dart';
 import '../widgets/file_explorer.dart';
-import '../widgets/import_progress_dialog.dart';
-import '../widgets/zip_export_dialog.dart';
 import '../widgets/find_replace_bar.dart';
 import '../widgets/history_sheet.dart';
+import '../widgets/import_progress_dialog.dart';
 import '../widgets/outline_sheet.dart';
 import '../widgets/quick_open_sheet.dart';
+import '../widgets/zip_export_dialog.dart';
+import 'http_client_screen.dart';
 import 'preview_screen.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
@@ -189,6 +190,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 await _importZip();
               } else if (value == 'export_zip') {
                 await _exportZip();
+              } else if (value == 'http_request') {
+                await _openHttpClient();
               } else if (value == 'duplicate_line') {
                 final active = context.read<EditorSession>().active;
                 if (active != null) {
@@ -211,6 +214,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: 'find_project',
                 child: Text(menuContext.tr('Cari di proyek')),
               ),
+              if (doc != null && doc.path.toLowerCase().endsWith('.http'))
+                PopupMenuItem<String>(
+                  value: 'http_request',
+                  child: Text(menuContext.tr('HTTP request')),
+                ),
               PopupMenuItem<String>(
                 value: 'template',
                 child: Text(menuContext.tr('Proyek dari template')),
@@ -486,6 +494,22 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _openHttpClient() async {
+    final doc = context.read<EditorSession>().active;
+    if (doc == null) {
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HttpClientScreen(
+          title: doc.title,
+          content: doc.controller.fullText,
+          path: doc.path,
+        ),
+      ),
+    );
   }
 
   Future<void> _exportZip() async {

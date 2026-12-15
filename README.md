@@ -15,10 +15,11 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 >
 > **English:** Ncode is an Android code editor inspired by Acode/VS Code with
 > offline autocomplete, Emmet, find & replace, project-wide search, project
-> templates, custom snippets, local file history, live preview, large-file
-> viewer, and an Indonesian/English UI. Everything stays on your device; the
-> app only uses the network for the local `127.0.0.1` preview. Switch the
-> language in **Settings → App language**.
+> templates, custom snippets, local file history, live preview, an HTTP/API
+> client, large-file viewer, and an Indonesian/English UI. Files stay on your
+> device; the app only uses the network for the local `127.0.0.1` preview and
+> for requests you send yourself from the HTTP client. Switch the language in
+> **Settings → App language**.
 
 ---
 
@@ -67,6 +68,11 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   file yang cocok diganti sekaligus, baik teks biasa maupun **regex**
   (termasuk grup `$1`, `$2`). Bisa case-sensitive, file ditulis aman lewat
   file sementara, dan tab yang sedang terbuka dimuat ulang otomatis.
+- **HTTP client (.http)** — tulis request di file `.http` lalu jalankan
+  langsung dari aplikasi: beberapa request dipisah `###`, variabel
+  `@baseUrl = ...` dipakai sebagai `{{baseUrl}}`, header dan body didukung.
+  Respons menampilkan status, waktu, ukuran, body (JSON otomatis dirapikan),
+  dan header; ada riwayat sesi, salin body, serta batas 1 MB agar ringan.
 - **Template proyek** — HTML+CSS+JS, landing page, Markdown, Python, API
   Express, dan aplikasi Flutter. Template membuat folder baru tanpa menimpa
   file yang sudah ada.
@@ -167,6 +173,27 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
 - **Ekspor ZIP** — membuat ZIP workspace di isolate latar (progres file +
   ukuran, bisa dibatalkan) lalu membuka dialog berbagi. File setengah jadi
   dihapus otomatis kalau ekspor gagal atau dibatalkan.
+- **HTTP client** — buka **⋮ → HTTP client** untuk memilih file `.http`, atau
+  buka file `.http` di editor lalu pilih **⋮ → HTTP request**. Contoh isi:
+
+  ```http
+  @baseUrl = https://jsonplaceholder.typicode.com
+
+  ### Ambil posting
+  GET {{baseUrl}}/posts?_limit=3
+  Accept: application/json
+
+  ### Buat posting
+  POST {{baseUrl}}/posts
+  Content-Type: application/json
+
+  { "title": "Halo", "userId": 1 }
+  ```
+
+  Tekan **Kirim request**; hasilnya menampilkan status, durasi, ukuran, body,
+  dan header. Body JSON dirapikan otomatis dan bisa disalin. Riwayat sesi
+  menyimpan respons yang sudah dikirim selama layar masih terbuka. Tombol
+  **Buat contoh api.http** tersedia kalau workspace belum punya file `.http`.
 - **Penampil file besar** — file **≥ 5 MB** dibuka per halaman (256 KB)
   dengan pencarian seluruh file, slider posisi, salin halaman, bagikan, dan
   **Edit halaman**: tombol pensil membuka halaman aktif di editor layar penuh,

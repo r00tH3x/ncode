@@ -46,7 +46,17 @@ class LanguageDefinition {
 final LanguageDefinition kPlaintextLanguage = LanguageDefinition(
   id: 'plaintext',
   label: 'Teks',
-  extensions: const ['txt', 'log', 'env', 'conf', 'ini', 'gitignore', 'lock'],
+  extensions: const [
+    'txt',
+    'log',
+    'env',
+    'conf',
+    'ini',
+    'gitignore',
+    'lock',
+    'http',
+    'rest'
+  ],
   mode: plaintext,
   spec: plaintextSpec,
 );

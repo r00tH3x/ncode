@@ -17,6 +17,7 @@ import '../widgets/quick_open_sheet.dart';
 import '../widgets/recent_files_sheet.dart';
 import '../widgets/zip_export_dialog.dart';
 import 'editor_screen.dart';
+import 'http_files_screen.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
 import 'snippet_manager_screen.dart';
@@ -73,6 +74,12 @@ class HomeScreen extends StatelessWidget {
                 await _importZip(context);
               } else if (value == 'export_zip') {
                 await _exportZip(context);
+              } else if (value == 'http_client') {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const HttpFilesScreen(),
+                  ),
+                );
               } else if (value == 'settings') {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -106,6 +113,10 @@ class HomeScreen extends StatelessWidget {
               PopupMenuItem<String>(
                 value: 'export_zip',
                 child: Text(menuContext.tr('Ekspor ZIP')),
+              ),
+              PopupMenuItem<String>(
+                value: 'http_client',
+                child: Text(menuContext.tr('HTTP client')),
               ),
               const PopupMenuDivider(),
               PopupMenuItem<String>(

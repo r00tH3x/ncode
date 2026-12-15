@@ -56,6 +56,35 @@ const Map<String, String> kEnglishText = <String, String>{
   'Menyelesaikan ZIP…': 'Finishing the ZIP…',
   'Membatalkan…': 'Cancelling…',
   'Ekspor ZIP dibatalkan': 'ZIP export cancelled',
+  // HTTP client
+  'HTTP client': 'HTTP client',
+  'HTTP request': 'HTTP request',
+  'Pilih file request': 'Choose a request file',
+  'Belum ada file .http': 'No .http files yet',
+  'Buat file contoh berisi request GET dan POST, lalu jalankan langsung dari sini.':
+      'Create a sample file with GET and POST requests, then run it right here.',
+  'Buat contoh api.http': 'Create an api.http sample',
+  'Gagal membuat file contoh: {error}':
+      'Could not create the sample file: {error}',
+  'File .http berisi request; pisahkan dengan ###.':
+      'A .http file contains requests; separate them with ###.',
+  'Belum ada request di {name}': 'No requests in {name}',
+  'Tulis request seperti contoh di atas, pisahkan antar request dengan ###.':
+      'Write requests like the example above and separate them with ###.',
+  'Variabel': 'Variables',
+  'Request': 'Request',
+  'Body': 'Body',
+  'Headers': 'Headers',
+  'Kirim request': 'Send request',
+  'Mengirim…': 'Sending…',
+  'Menunggu respons…': 'Waiting for the response…',
+  'Salin body': 'Copy body',
+  'Body disalin': 'Body copied',
+  'Respons biner tidak ditampilkan ({size})':
+      'Binary response not shown ({size})',
+  'Respons dipotong agar aplikasi tetap ringan ({size} ditampilkan)':
+      'Response truncated to keep the app light ({size} shown)',
+  'Riwayat sesi ({count})': 'Session history ({count})',
   'Mengimpor folder…': 'Importing folder…',
   'Cari nama file...': 'Search file name...',
   '{count} file': '{count} files',
