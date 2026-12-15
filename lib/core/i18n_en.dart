@@ -577,6 +577,7 @@ const Map<String, String> kEnglishText = <String, String>{
       'This name and email are used as the author on new commits. They are '
           'stored in the project .git/config.',
   'Identitas Git disimpan': 'Git identity saved',
+  'File terlalu besar untuk diff teks': 'File is too large for a text diff',
   'Letakkan kursor setelah singkatan Emmet, misalnya ! atau div.container':
       'Place the cursor after an Emmet abbreviation, e.g. ! or div.container',
 };

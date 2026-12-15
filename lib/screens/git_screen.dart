@@ -711,7 +711,16 @@ class _GitScreenState extends State<GitScreen> {
       } else {
         before = await repo.fileAtIndex(entry.path);
         final file = File('${repo.rootPath}/${entry.path}');
+        if (await file.exists() && await file.length() > _maxDiffBytes) {
+          _showError(context.tr('File terlalu besar untuk diff teks'));
+          return;
+        }
         after = await file.exists() ? await file.readAsBytes() : null;
+      }
+      if ((before?.length ?? 0) > _maxDiffBytes ||
+          (after?.length ?? 0) > _maxDiffBytes) {
+        _showError(context.tr('File terlalu besar untuk diff teks'));
+        return;
       }
       if (!mounted) {
         return;
@@ -808,6 +817,13 @@ class _GitScreenState extends State<GitScreen> {
                       commit.hash,
                       change.path,
                     );
+                    if ((before?.length ?? 0) > _maxDiffBytes ||
+                        (after?.length ?? 0) > _maxDiffBytes) {
+                      _showError(
+                        context.tr('File terlalu besar untuk diff teks'),
+                      );
+                      return;
+                    }
                     if (!sheetContext.mounted) {
                       return;
                     }
@@ -916,6 +932,8 @@ class _GitScreenState extends State<GitScreen> {
       },
     );
   }
+
+  static const int _maxDiffBytes = 1024 * 1024;
 
   String? _decode(Uint8List? bytes) {
     if (bytes == null) {
