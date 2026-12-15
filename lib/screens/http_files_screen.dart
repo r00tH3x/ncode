@@ -7,9 +7,11 @@ import '../core/file_utils.dart';
 import '../core/i18n.dart';
 import '../services/workspace_service.dart';
 import 'http_client_screen.dart';
+import 'http_environments_screen.dart';
 
 /// Contoh isi `api.http` yang dibuat dari layar HTTP client.
 const String kSampleHttpFile = '''
+# baseUrl default; environment aktif akan menimpanya.
 @baseUrl = https://jsonplaceholder.typicode.com
 
 ### Ambil daftar posting
@@ -43,6 +45,15 @@ class HttpFilesScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(context.tr('HTTP client')),
         actions: <Widget>[
+          IconButton(
+            tooltip: context.tr('Kelola environment'),
+            icon: const Icon(Icons.tune),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const HttpEnvironmentsScreen(),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: context.tr('Buat contoh api.http'),
             icon: const Icon(Icons.note_add_outlined),

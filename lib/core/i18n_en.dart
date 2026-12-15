@@ -85,6 +85,52 @@ const Map<String, String> kEnglishText = <String, String>{
   'Respons dipotong agar aplikasi tetap ringan ({size} ditampilkan)':
       'Response truncated to keep the app light ({size} shown)',
   'Riwayat sesi ({count})': 'Session history ({count})',
+  // HTTP environment
+  'Environment': 'Environment',
+  'Environment HTTP': 'HTTP environments',
+  'Tanpa environment': 'No environment',
+  'Hanya pakai variabel dari file .http':
+      'Use only variables from the .http file',
+  'Environment menimpa variabel file': 'Environment overrides file variables',
+  'Kelola environment': 'Manage environments',
+  'Variabel environment': 'Environment variables',
+  'Variabel file': 'File variables',
+  'Belum ada environment': 'No environments yet',
+  'Buat environment dev/staging/prod': 'Create dev/staging/prod environments',
+  'Tambahkan contoh dev/staging/prod': 'Add dev/staging/prod samples',
+  'Environment baru': 'New environment',
+  'Environment menyimpan base URL, token, dan variabel lain di luar file .http.':
+      'Environments keep the base URL, tokens, and other variables outside the '
+          '.http file.',
+  'Environment disimpan lokal di aplikasi, bukan di file proyek. Nilai rahasia tidak ditampilkan di ringkasan request.':
+      'Environments are stored locally in the app, not in project files. '
+          'Secret values are hidden from request summaries.',
+  'Jadikan aktif': 'Make active',
+  'Duplikat': 'Duplicate',
+  '{name} (salinan)': '{name} (copy)',
+  'Hapus environment "{name}"?': 'Delete environment "{name}"?',
+  'Nama environment': 'Environment name',
+  'Nama environment wajib diisi': 'Environment name is required',
+  'Edit environment': 'Edit environment',
+  'Simpan environment': 'Save environment',
+  'Nama variabel': 'Variable name',
+  'Nama variabel wajib diisi': 'Variable name is required',
+  'Nama variabel tidak boleh sama: {name}': 'Duplicate variable name: {name}',
+  'Nilai': 'Value',
+  'Rahasia': 'Secret',
+  'Hapus variabel': 'Delete variable',
+  'Tambah variabel': 'Add variable',
+  'Nilai disamarkan di UI': 'Value is masked in the UI',
+  'Variabel rahasia disamarkan di UI dan tidak ditulis ke file proyek. Environment disimpan di preferensi privat aplikasi.':
+      'Secret variables are masked in the UI and are never written to project '
+          'files. Environments are stored in the app private preferences.',
+  'Gagal menyimpan environment: {error}':
+      'Could not save the environment: {error}',
+  '{count} variabel · {secrets} rahasia':
+      '{count} variables · {secrets} secret(s)',
+  'Base URL dan token untuk dev/staging/prod':
+      'Base URL and tokens for dev/staging/prod',
+  '(kosong)': '(empty)',
   'Mengimpor folder…': 'Importing folder…',
   'Cari nama file...': 'Search file name...',
   '{count} file': '{count} files',

@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
+import '../core/http_environment.dart';
 import '../core/http_file.dart';
 import '../core/i18n.dart';
 import '../core/large_file.dart' show formatByteSize;
 import '../services/http_client_service.dart';
+import '../services/http_environment_service.dart';
+import 'http_environments_screen.dart';
+
+const String _noEnvironment = '__none__';
 
 /// Layar untuk memilih dan menjalankan request dari file `.http`.
 class HttpClientScreen extends StatefulWidget {
@@ -24,28 +30,29 @@ class HttpClientScreen extends StatefulWidget {
 }
 
 class _HttpClientScreenState extends State<HttpClientScreen> {
-  late HttpFile _file;
   int _selected = 0;
   bool _sending = false;
   HttpResponseData? _response;
   Object? _error;
   final List<_HttpExchange> _history = <_HttpExchange>[];
 
-  @override
-  void initState() {
-    super.initState();
-    _file = HttpFile.parse(widget.content);
+  HttpFile _parse(HttpEnvironmentService service) {
+    return HttpFile.parse(
+      widget.content,
+      environment: service.activeVariables,
+    );
   }
 
-  HttpRequestSpec? get _request {
-    if (_selected < 0 || _selected >= _file.requests.length) {
+  HttpRequestSpec? _requestIn(HttpFile file) {
+    if (_selected < 0 || _selected >= file.requests.length) {
       return null;
     }
-    return _file.requests[_selected];
+    return file.requests[_selected];
   }
 
   Future<void> _send() async {
-    final request = _request;
+    final service = context.read<HttpEnvironmentService>();
+    final request = _requestIn(_parse(service));
     if (request == null || _sending) {
       return;
     }
@@ -63,7 +70,11 @@ class _HttpClientScreenState extends State<HttpClientScreen> {
         _response = response;
         _history.insert(
           0,
-          _HttpExchange(request: request, response: response),
+          _HttpExchange(
+            request: request,
+            response: response,
+            environmentName: service.active?.name,
+          ),
         );
       });
     } catch (error) {
@@ -77,9 +88,29 @@ class _HttpClientScreenState extends State<HttpClientScreen> {
     }
   }
 
+  Future<void> _openEnvironments() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const HttpEnvironmentsScreen(),
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _response = null;
+      _error = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final environmentService = context.watch<HttpEnvironmentService>();
+    final file = _parse(environmentService);
+    final request = _requestIn(file);
+    final secrets = environmentService.activeSecrets;
+    final active = environmentService.active;
 
     return Scaffold(
       appBar: AppBar(
@@ -100,14 +131,65 @@ class _HttpClientScreenState extends State<HttpClientScreen> {
           ),
         ),
       ),
-      body: _file.requests.isEmpty
+      body: request == null
           ? _EmptyRequests(title: widget.title)
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               children: <Widget>[
-                if (_file.variables.isNotEmpty) ...<Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        value: environmentService.activeId ?? _noEnvironment,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: context.tr('Environment'),
+                          helperText: context.tr(
+                            'Environment menimpa variabel file',
+                          ),
+                          border: const OutlineInputBorder(),
+                        ),
+                        items: <DropdownMenuItem<String>>[
+                          DropdownMenuItem<String>(
+                            value: _noEnvironment,
+                            child: Text(context.tr('Tanpa environment')),
+                          ),
+                          for (final environment
+                              in environmentService.environments)
+                            DropdownMenuItem<String>(
+                              value: environment.id,
+                              child: Text(environment.name),
+                            ),
+                        ],
+                        onChanged: _sending
+                            ? null
+                            : (value) async {
+                                await environmentService.setActive(
+                                  value == _noEnvironment ? null : value,
+                                );
+                                if (!mounted) {
+                                  return;
+                                }
+                                setState(() {
+                                  _response = null;
+                                  _error = null;
+                                });
+                              },
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: context.tr('Kelola environment'),
+                      icon: const Icon(Icons.tune),
+                      onPressed: _sending ? null : _openEnvironments,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (active != null && active.variables.isNotEmpty) ...<Widget>[
                   Text(
-                    context.tr('Variabel'),
+                    context.tr('Variabel environment'),
                     style: theme.textTheme.titleSmall,
                   ),
                   const SizedBox(height: 6),
@@ -115,10 +197,34 @@ class _HttpClientScreenState extends State<HttpClientScreen> {
                     spacing: 8,
                     runSpacing: 6,
                     children: <Widget>[
-                      for (final variable in _file.variables)
+                      for (final variable in active.variables)
                         Chip(
                           label: Text(
-                            '${variable.name} = ${variable.value}',
+                            '${variable.name} = '
+                            '${variable.secret ? _secretLabel(variable.value) : variable.value}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (file.variables.isNotEmpty) ...<Widget>[
+                  Text(
+                    context.tr('Variabel file'),
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      for (final variable in file.variables)
+                        Chip(
+                          label: Text(
+                            '${variable.name} = '
+                            '${maskHttpSecrets(variable.value, secrets)}',
                             style: theme.textTheme.bodySmall,
                           ),
                           visualDensity: VisualDensity.compact,
@@ -129,16 +235,17 @@ class _HttpClientScreenState extends State<HttpClientScreen> {
                 ],
                 DropdownButtonFormField<int>(
                   value: _selected,
+                  isExpanded: true,
                   decoration: InputDecoration(
                     labelText: context.tr('Request'),
                     border: const OutlineInputBorder(),
                   ),
                   items: <DropdownMenuItem<int>>[
-                    for (var i = 0; i < _file.requests.length; i++)
+                    for (var i = 0; i < file.requests.length; i++)
                       DropdownMenuItem<int>(
                         value: i,
                         child: Text(
-                          _file.requests[i].name,
+                          maskHttpSecrets(file.requests[i].name, secrets),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -158,7 +265,7 @@ class _HttpClientScreenState extends State<HttpClientScreen> {
                         },
                 ),
                 const SizedBox(height: 12),
-                _RequestSummary(request: _request!),
+                _RequestSummary(request: request, secrets: secrets),
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: _sending ? null : _send,
@@ -184,16 +291,17 @@ class _HttpClientScreenState extends State<HttpClientScreen> {
                 ],
                 if (_error != null) ...<Widget>[
                   const SizedBox(height: 14),
-                  _ErrorCard(error: _error!),
+                  _ErrorCard(error: _error!, secrets: secrets),
                 ],
                 if (_response != null) ...<Widget>[
                   const SizedBox(height: 16),
-                  _ResponseCard(response: _response!),
+                  _ResponseCard(response: _response!, secrets: secrets),
                 ],
                 if (_history.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 12),
                   _HistoryCard(
                     history: _history,
+                    secrets: secrets,
                     onSelect: (response) {
                       setState(() {
                         _response = response;
@@ -206,23 +314,35 @@ class _HttpClientScreenState extends State<HttpClientScreen> {
             ),
     );
   }
+
+  String _secretLabel(String value) =>
+      value.isEmpty ? context.tr('(kosong)') : '••••••';
 }
 
 class _HttpExchange {
-  const _HttpExchange({required this.request, required this.response});
+  const _HttpExchange({
+    required this.request,
+    required this.response,
+    this.environmentName,
+  });
 
   final HttpRequestSpec request;
   final HttpResponseData response;
+  final String? environmentName;
 }
 
 class _RequestSummary extends StatelessWidget {
-  const _RequestSummary({required this.request});
+  const _RequestSummary({required this.request, required this.secrets});
 
   final HttpRequestSpec request;
+  final List<String> secrets;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final url = maskHttpSecrets(request.url, secrets);
+    final body = maskHttpSecrets(prettyJsonBody(request.body), secrets);
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -238,7 +358,7 @@ class _RequestSummary extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  request.url,
+                  url,
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontFamily: 'monospace',
                   ),
@@ -250,7 +370,8 @@ class _RequestSummary extends StatelessWidget {
             const SizedBox(height: 8),
             for (final entry in request.headers.entries)
               Text(
-                '${entry.key}: ${entry.value}',
+                '${entry.key}: '
+                '${maskHttpSecrets(entry.value, secrets)}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontFamily: 'monospace',
                 ),
@@ -264,7 +385,7 @@ class _RequestSummary extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              prettyJsonBody(request.body),
+              body,
               style: theme.textTheme.bodySmall?.copyWith(
                 fontFamily: 'monospace',
               ),
@@ -277,9 +398,10 @@ class _RequestSummary extends StatelessWidget {
 }
 
 class _ResponseCard extends StatelessWidget {
-  const _ResponseCard({required this.response});
+  const _ResponseCard({required this.response, required this.secrets});
 
   final HttpResponseData response;
+  final List<String> secrets;
 
   @override
   Widget build(BuildContext context) {
@@ -289,6 +411,7 @@ class _ResponseCard extends StatelessWidget {
         : response.statusCode >= 500
             ? Colors.red
             : Colors.orange;
+    final body = maskHttpSecrets(response.displayBody, secrets);
 
     return Card(
       margin: EdgeInsets.zero,
@@ -346,9 +469,7 @@ class _ResponseCard extends StatelessWidget {
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.copy, size: 18),
                       onPressed: () {
-                        Clipboard.setData(
-                          ClipboardData(text: response.displayBody),
-                        );
+                        Clipboard.setData(ClipboardData(text: body));
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(context.tr('Body disalin')),
@@ -358,7 +479,7 @@ class _ResponseCard extends StatelessWidget {
                     )
                   : null,
               child: response.isText
-                  ? _MonospaceBox(text: response.displayBody)
+                  ? _MonospaceBox(text: body)
                   : Text(
                       context.tr(
                         'Respons biner tidak ditampilkan ({size})',
@@ -375,7 +496,8 @@ class _ResponseCard extends StatelessWidget {
                 children: <Widget>[
                   for (final entry in response.headers.entries)
                     Text(
-                      '${entry.key}: ${entry.value.join(', ')}',
+                      '${entry.key}: '
+                      '${maskHttpSecrets(entry.value.join(', '), secrets)}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontFamily: 'monospace',
                       ),
@@ -435,7 +557,7 @@ class _MonospaceBox extends StatelessWidget {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SelectableText(
-          text.isEmpty ? '(kosong)' : text,
+          text.isEmpty ? context.tr('(kosong)') : text,
           style: theme.textTheme.bodySmall?.copyWith(
             fontFamily: 'monospace',
           ),
@@ -446,9 +568,14 @@ class _MonospaceBox extends StatelessWidget {
 }
 
 class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.history, required this.onSelect});
+  const _HistoryCard({
+    required this.history,
+    required this.secrets,
+    required this.onSelect,
+  });
 
   final List<_HttpExchange> history;
+  final List<String> secrets;
   final ValueChanged<HttpResponseData> onSelect;
 
   @override
@@ -465,10 +592,11 @@ class _HistoryCard extends StatelessWidget {
             ListTile(
               dense: true,
               leading: _MethodBadge(method: exchange.request.method),
-              title: Text(exchange.request.name),
+              title: Text(maskHttpSecrets(exchange.request.name, secrets)),
               subtitle: Text(
                 '${exchange.response.statusCode} · '
-                '${exchange.response.duration.inMilliseconds} ms',
+                '${exchange.response.duration.inMilliseconds} ms'
+                '${exchange.environmentName == null ? '' : ' · ${exchange.environmentName}'}',
               ),
               onTap: () => onSelect(exchange.response),
             ),
@@ -510,9 +638,10 @@ class _MethodBadge extends StatelessWidget {
 }
 
 class _ErrorCard extends StatelessWidget {
-  const _ErrorCard({required this.error});
+  const _ErrorCard({required this.error, required this.secrets});
 
   final Object error;
+  final List<String> secrets;
 
   @override
   Widget build(BuildContext context) {
@@ -531,7 +660,7 @@ class _ErrorCard extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '$error',
+              maskHttpSecrets('$error', secrets),
               style: TextStyle(color: scheme.onErrorContainer),
             ),
           ),

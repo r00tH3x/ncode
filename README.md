@@ -73,6 +73,11 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   `@baseUrl = ...` dipakai sebagai `{{baseUrl}}`, header dan body didukung.
   Respons menampilkan status, waktu, ukuran, body (JSON otomatis dirapikan),
   dan header; ada riwayat sesi, salin body, serta batas 1 MB agar ringan.
+- **Environment HTTP** — simpan base URL, token, dan variabel lain untuk
+  **Development / Staging / Production**. Pilih environment dari layar HTTP
+  client; nilainya menimpa variabel file tanpa mengedit `.http`. Variabel
+  bertanda **Rahasia** disamarkan di UI, tidak ditulis ke file proyek, dan
+  nilai aslinya tidak muncul di ringkasan request.
 - **Template proyek** — HTML+CSS+JS, landing page, Markdown, Python, API
   Express, dan aplikasi Flutter. Template membuat folder baru tanpa menimpa
   file yang sudah ada.
@@ -194,6 +199,15 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   dan header. Body JSON dirapikan otomatis dan bisa disalin. Riwayat sesi
   menyimpan respons yang sudah dikirim selama layar masih terbuka. Tombol
   **Buat contoh api.http** tersedia kalau workspace belum punya file `.http`.
+
+- **Environment** — pilih **Development**, **Staging**, **Production**, atau
+  **Tanpa environment** dari dropdown di layar HTTP client. Variabel
+  environment menimpa variabel file, jadi satu file `.http` yang sama bisa
+  diarahkan ke server berbeda. Tombol **tune** (atau **Pengaturan →
+  Environment HTTP**) membuka editor environment: tambah/ubah variabel,
+  tandai **Rahasia** untuk token, dan sembunyikan/tampilkan nilainya saat
+  mengedit. Environment disimpan di preferensi privat aplikasi, bukan di file
+  proyek, sehingga token tidak ikut ter-commit.
 - **Penampil file besar** — file **≥ 5 MB** dibuka per halaman (256 KB)
   dengan pencarian seluruh file, slider posisi, salin halaman, bagikan, dan
   **Edit halaman**: tombol pensil membuka halaman aktif di editor layar penuh,

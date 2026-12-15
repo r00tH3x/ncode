@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.12)
+## 1. Status sekarang (v1.13)
 
 Sudah jalan di source:
 
@@ -58,7 +58,11 @@ Sudah jalan di source:
 - **HTTP client (.http)** — file request dengan variabel `{{nama}}`, beberapa
   request dipisah `###`, header + body, eksekusi lewat `dart:io` tanpa paket
   tambahan, respons berisi status/waktu/ukuran/body/header, riwayat sesi, dan
-  batas body 1 MB.
+  batas body 1 MB,
+- **environment HTTP** — dev/staging/prod dengan base URL dan variabel
+  sendiri, dipilih dari layar request dan menimpa variabel file; variabel
+  rahasia disamarkan di UI, tidak masuk file proyek, dan disimpan di
+  preferensi privat aplikasi.
 
 Belum ada: signing key rilis, kebijakan privasi,
 in-app purchase, telemetri, CI signing, multi-workspace, Git.
@@ -290,13 +294,15 @@ memakainya.
    memakai penulisan aman yang sama.
 10. **v1.11 "Ekspor ZIP anti-beku"** — kompresi di isolate latar, progres,
     dan pembatalan.
-11. **v1.12 "HTTP client (.http)" (rilis ini)** — uji endpoint langsung dari
-    editor: variabel, beberapa request per file, header/body, riwayat sesi.
-12. **v1.13 "Environment HTTP"** — pilih environment (dev/staging/prod),
-    variabel rahasia, dan simpan riwayat respons ke disk.
-13. **v2.0 "Multi-workspace & Git"** — beberapa proyek, lalu Git lokal/plugin
-    setelah ada pengguna aktif.
-14. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+11. **v1.12 "HTTP client (.http)"** — uji endpoint langsung dari editor:
+    variabel, beberapa request per file, header/body, riwayat sesi.
+12. **v1.13 "Environment HTTP" (rilis ini)** — dev/staging/prod, variabel
+    rahasia yang disamarkan, dan pemilihan environment dari layar request.
+13. **v1.14 "Multi-workspace"** — beberapa proyek dalam satu aplikasi, dengan
+    pemilih proyek dan pengingat terakhir dibuka.
+14. **v2.0 "Git lokal & plugin"** — status/diff/commit minimal, lalu plugin
+    deklaratif setelah ada pengguna aktif.
+15. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -309,7 +315,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.12.0+19` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.13.0+20` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

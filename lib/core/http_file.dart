@@ -50,18 +50,39 @@ class HttpFile {
 
   bool get isEmpty => requests.isEmpty;
 
-  static HttpFile parse(String content) {
+  /// [environment] menimpa variabel yang dideklarasikan di file, sehingga
+  /// pemilihan dev/staging/prod cukup mengganti nilainya tanpa mengedit file.
+  static HttpFile parse(
+    String content, {
+    Map<String, String> environment = const <String, String>{},
+  }) {
     final rawLines = content.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final lines = rawLines.split('\n');
 
     final variablePattern = RegExp(
       r'^\s*@([A-Za-z0-9_.-]+)\s*=\s*(.*?)\s*$',
     );
-    final variables = <String, String>{};
+    final declared = <String, String>{};
     for (final line in lines) {
       final match = variablePattern.firstMatch(line);
       if (match != null) {
-        variables[match.group(1)!] = match.group(2)!;
+        declared[match.group(1)!] = match.group(2)!;
+      }
+    }
+
+    final variables = <String, String>{...declared, ...environment};
+    // Selesaikan variabel yang nilainya memakai variabel lain.
+    for (var round = 0; round < 5; round++) {
+      var changed = false;
+      for (final entry in variables.entries.toList()) {
+        final next = substituteHttpVariables(entry.value, variables);
+        if (next != entry.value) {
+          variables[entry.key] = next;
+          changed = true;
+        }
+      }
+      if (!changed) {
+        break;
       }
     }
 
@@ -96,8 +117,13 @@ class HttpFile {
     }
 
     return HttpFile(
-      variables: variables.entries
-          .map((entry) => HttpVariable(entry.key, entry.value))
+      variables: declared.entries
+          .map(
+            (entry) => HttpVariable(
+              entry.key,
+              variables[entry.key] ?? entry.value,
+            ),
+          )
           .toList(),
       requests: requests,
     );

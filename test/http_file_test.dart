@@ -66,6 +66,30 @@ GET https://contoh.com
       expect(file.requests.single.url, 'https://contoh.com');
     });
 
+    test('environment menimpa variabel file', () {
+      final file = HttpFile.parse(
+        '@baseUrl = https://dev.contoh.com\nGET {{baseUrl}}/users',
+        environment: <String, String>{
+          'baseUrl': 'https://prod.contoh.com',
+        },
+      );
+      expect(file.requests.single.url, 'https://prod.contoh.com/users');
+      expect(file.variables.single.value, 'https://prod.contoh.com');
+    });
+
+    test('variabel dari environment bisa dipakai tanpa deklarasi file', () {
+      final file = HttpFile.parse(
+        'GET {{baseUrl}}/x\nAuthorization: Bearer {{token}}',
+        environment: <String, String>{
+          'baseUrl': 'https://api.contoh.com',
+          'token': 'rahasia',
+        },
+      );
+      expect(file.requests.single.url, 'https://api.contoh.com/x');
+      expect(file.requests.single.headers['Authorization'], 'Bearer rahasia');
+      expect(file.variables, isEmpty);
+    });
+
     test('komentar dan versi HTTP diabaikan', () {
       final file = HttpFile.parse('''
 # komentar

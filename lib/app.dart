@@ -5,6 +5,7 @@ import 'core/app_info.dart';
 import 'core/i18n.dart';
 import 'screens/home_screen.dart';
 import 'services/editor_session.dart';
+import 'services/http_environment_service.dart';
 import 'services/local_history_service.dart';
 import 'services/recent_files_service.dart';
 import 'services/settings_service.dart';
@@ -21,6 +22,7 @@ class NcodeApp extends StatelessWidget {
     required this.snippets,
     required this.history,
     required this.recentFiles,
+    required this.httpEnvironments,
   });
 
   final SettingsService settings;
@@ -29,6 +31,7 @@ class NcodeApp extends StatelessWidget {
   final SnippetService snippets;
   final LocalHistoryService history;
   final RecentFilesService recentFiles;
+  final HttpEnvironmentService httpEnvironments;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +43,9 @@ class NcodeApp extends StatelessWidget {
         ChangeNotifierProvider<SnippetService>.value(value: snippets),
         Provider<LocalHistoryService>.value(value: history),
         ChangeNotifierProvider<RecentFilesService>.value(value: recentFiles),
+        ChangeNotifierProvider<HttpEnvironmentService>.value(
+          value: httpEnvironments,
+        ),
       ],
       child: Consumer<SettingsService>(
         builder: (context, settingsService, _) {

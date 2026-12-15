@@ -6,6 +6,7 @@ import '../core/editor_theme.dart';
 import '../core/i18n.dart';
 import '../services/settings_service.dart';
 import '../services/workspace_service.dart';
+import 'http_environments_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -51,6 +52,21 @@ class SettingsScreen extends StatelessWidget {
                   : null,
               onTap: () => settings.setLanguage(code),
             ),
+          const Divider(),
+          _SectionTitle(context.tr('HTTP client')),
+          ListTile(
+            leading: const Icon(Icons.lan_outlined),
+            title: Text(context.tr('Environment HTTP')),
+            subtitle: Text(
+              context.tr('Base URL dan token untuk dev/staging/prod'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const HttpEnvironmentsScreen(),
+              ),
+            ),
+          ),
           const Divider(),
           _SectionTitle(context.tr('Editor')),
           SwitchListTile(
