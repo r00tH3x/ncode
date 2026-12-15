@@ -2,9 +2,9 @@
 
 Editor kode untuk Android — terinspirasi Acode/VS Code, dengan **autocomplete
 offline**, **Emmet**, **find & replace**, **quick open**, **pencarian seluruh
-proyek**, **template proyek**, **snippet buatan sendiri**, **riwayat file**,
-**live preview**, **pohon proyek di dalam editor**, dan **antarmuka dua bahasa**
-(Indonesia / English).
+proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
+**riwayat file**, **live preview**, **pohon proyek di dalam editor**, dan
+**antarmuka dua bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`).
@@ -28,6 +28,12 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 - **File manager + pohon proyek** — buat file/folder, ganti nama, hapus.
   Di layar utama tampil penuh; di editor ada di panel samping (drawer di HP,
   panel permanen di tablet/landscape).
+- **Multi-proyek** — simpan beberapa proyek sekaligus. Ketuk nama proyek di
+  app bar beranda (atau **⋮ → Ganti proyek**) untuk berpindah, membuat proyek
+  baru, mengganti nama, atau menghapusnya. Setiap proyek punya folder dan
+  daftar tab sendiri, jadi tab proyek A tidak ikut terbuka di proyek B.
+  Proyek bawaan tetap memakai folder lama supaya file pengguna tidak
+  dipindahkan saat pembaruan.
 - **Multi-tab** dengan indikator file belum tersimpan.
 - **Identitas Ncode** — ikon launcher adaptif (gradien biru→cyan), splash
   screen gelap dengan logo, dan kartu *Tentang* berlogo.
@@ -151,6 +157,21 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   boilerplate HTML5. Contoh lain: `div.container`, `ul>li*3`, `a#home.link`,
   `input:text`. Tombol **auto_fix** di toolbar juga bisa memperluas singkatan
   yang sudah diketik.
+
+### Multi-proyek
+
+- Ketuk **nama proyek** di bawah judul Ncode pada app bar beranda, atau pilih
+  **⋮ → Ganti proyek** / **Pengaturan → Proyek**.
+- **Proyek baru** membuat folder baru di penyimpanan internal aplikasi dan
+  langsung membukanya. Menu titik tiga pada setiap proyek bisa dipakai untuk
+  **ganti nama** atau **hapus** (file ikut terhapus permanen).
+- Proyek bawaan bernama **Proyek utama**. Proyek ini tidak bisa dihapus dan
+  tetap memakai folder `Ncode` lama, jadi memperbarui aplikasi tidak
+  memindahkan atau menghilangkan file yang sudah ada.
+- Tab yang terbuka disimpan per proyek. Saat berpindah proyek, perubahan
+  yang belum tersimpan disimpan dulu, lalu tab proyek tujuan dipulihkan.
+- Ingin memindahkan proyek ke perangkat lain? Buka proyek tersebut lalu
+  gunakan **⋮ → Ekspor ZIP**.
 
 ### Proyek, template, impor, dan snippet
 
@@ -425,7 +446,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 ## Keterbatasan saat ini
 
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
-- Belum ada terminal, Git, multi-workspace, atau reorder tab.
+- Belum ada terminal, Git, atau reorder tab.
+- Multi-proyek memakai folder internal aplikasi; belum ada pemilih folder
+  proyek sendiri lewat SAF. Untuk memindahkan proyek, gunakan impor/ekspor
+  ZIP.
 - Autocomplete berbasis kamus/snippet, **bukan** Language Server (LSP) — jadi
   belum ada go-to-definition atau type checking.
 - File biner tidak bisa dibuka. File ≥ 5 MB tidak bisa diedit: dibuka di
@@ -445,7 +469,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 ## Ide pengembangan lanjutan
 
-- Multi-workspace (pilih folder proyek sendiri) + impor folder lewat SAF native.
+- Pilih folder proyek sendiri lewat SAF native (tanpa menyalin file).
 - Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
 - Terminal ringan (via `pty`) dan integrasi Git.

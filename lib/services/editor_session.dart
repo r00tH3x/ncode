@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../core/file_utils.dart';
 import '../core/large_file.dart';
 import '../core/language_registry.dart';
+import '../core/workspace_registry.dart';
 import '../models/editor_document.dart';
 import 'local_history_service.dart';
 import 'preview_server.dart';
@@ -20,7 +21,10 @@ class EditorSession extends ChangeNotifier {
     required this.workspace,
     this.history,
     SessionStore? store,
-  }) : store = store ?? SessionStore();
+  })  : store = store ?? SessionStore(),
+        _workspaceId = workspace.activeId {
+    workspace.addListener(_onWorkspaceChanged);
+  }
 
   final WorkspaceService workspace;
 
@@ -32,6 +36,9 @@ class EditorSession extends ChangeNotifier {
 
   Timer? _persistTimer;
   bool _restored = false;
+
+  /// Proyek yang tab-nya sedang dimuat. Setiap proyek punya daftar tab sendiri.
+  String? _workspaceId;
 
   final List<EditorDocument> _documents = <EditorDocument>[];
   final Map<String, Timer> _saveTimers = <String, Timer>{};
@@ -194,11 +201,19 @@ class EditorSession extends ChangeNotifier {
     }
     _restored = true;
 
+    final workspaceId = _workspaceId ?? kDefaultWorkspaceId;
+    final fallbackLegacy = workspaceId == kDefaultWorkspaceId;
     List<String> paths;
     int activeIndex;
     try {
-      paths = await store.loadTabs();
-      activeIndex = await store.loadActiveIndex();
+      paths = await store.loadTabs(
+        workspaceId,
+        fallbackLegacy: fallbackLegacy,
+      );
+      activeIndex = await store.loadActiveIndex(
+        workspaceId,
+        fallbackLegacy: fallbackLegacy,
+      );
     } catch (error) {
       debugPrint('Gagal membaca sesi terakhir: $error');
       return;
@@ -209,8 +224,13 @@ class EditorSession extends ChangeNotifier {
     // Batasi jumlah tab yang dipulihkan supaya pembukaan aplikasi tetap cepat.
     final limited = paths.take(12).toList();
 
+    final rootPath = workspace.rootPath;
     for (final path in limited) {
       if (_documents.any((doc) => doc.path == path)) {
+        continue;
+      }
+      // Tab dari proyek lain tidak boleh ikut terbuka.
+      if (rootPath.isNotEmpty && !_isSameOrInside(path, rootPath)) {
         continue;
       }
       try {
@@ -255,6 +275,7 @@ class EditorSession extends ChangeNotifier {
   Future<void> _persistNow() async {
     try {
       await store.save(
+        workspaceId: _workspaceId ?? kDefaultWorkspaceId,
         tabs: _documents.map((doc) => doc.path).toList(),
         activeIndex: _activeIndex,
       );
@@ -331,6 +352,56 @@ class EditorSession extends ChangeNotifier {
   bool _isSameOrInside(String path, String parent) =>
       path == parent || path.startsWith('$parent/');
 
+  /// Dipanggil saat WorkspaceService berpindah proyek.
+  void _onWorkspaceChanged() {
+    final id = workspace.activeId;
+    if (id == null || id == _workspaceId) {
+      return;
+    }
+    final previousId = _workspaceId;
+    _workspaceId = id;
+    _persistTimer?.cancel();
+    unawaited(_reloadForWorkspace(id, previousId));
+  }
+
+  /// Simpan tab proyek lama, lalu muat tab proyek baru.
+  Future<void> _reloadForWorkspace(String id, String? previousId) async {
+    await saveAll();
+    if (_workspaceId != id) {
+      // Pengguna berpindah proyek lagi saat penyimpanan berjalan.
+      return;
+    }
+
+    // Pastikan daftar tab terakhir proyek lama tersimpan sebelum dilepas.
+    if (previousId != null) {
+      try {
+        await store.save(
+          workspaceId: previousId,
+          tabs: _documents.map((doc) => doc.path).toList(),
+          activeIndex: _activeIndex,
+        );
+      } catch (error) {
+        debugPrint('Gagal menyimpan sesi tab proyek lama: $error');
+      }
+    }
+
+    for (final doc in _documents) {
+      _saveTimers.remove(doc.path)?.cancel();
+      doc.dispose();
+    }
+    _documents.clear();
+    _saveTimers.clear();
+    _lastSavedText.clear();
+    _activeIndex = -1;
+    _restored = false;
+    notifyListeners();
+
+    await restoreTabs();
+    if (_workspaceId == id) {
+      notifyListeners();
+    }
+  }
+
   Future<void> close(int index) async {
     if (index < 0 || index >= _documents.length) {
       return;
@@ -363,6 +434,7 @@ class EditorSession extends ChangeNotifier {
 
   @override
   void dispose() {
+    workspace.removeListener(_onWorkspaceChanged);
     _persistTimer?.cancel();
     for (final timer in _saveTimers.values) {
       timer.cancel();

@@ -408,6 +408,28 @@ const Map<String, String> kEnglishText = <String, String>{
   'Dokumen sudah rapi.': 'The document is already formatted.',
   'Dokumen dirapikan.': 'Document formatted.',
   'File biner tidak bisa di-preview': 'Binary files cannot be previewed',
+  // Multi-proyek
+  'Proyek': 'Projects',
+  'Ganti proyek': 'Switch project',
+  'Proyek baru': 'New project',
+  'Nama proyek': 'Project name',
+  'Contoh: Blog pribadi': 'Example: Personal blog',
+  'Ganti nama proyek': 'Rename project',
+  'Hapus proyek': 'Delete project',
+  'Hapus proyek "{name}"? Semua file di folder proyek ini akan dihapus permanen.':
+      'Delete project "{name}"? Every file in this project folder will be '
+          'permanently deleted.',
+  'Proyek "{name}" dibuat': 'Project "{name}" created',
+  'Gagal membuat proyek: {error}': 'Could not create the project: {error}',
+  'Proyek dihapus': 'Project deleted',
+  'Gagal menghapus proyek': 'Could not delete the project',
+  'Sedang dibuka': 'Currently open',
+  'Proyek bawaan · ketuk untuk membuka': 'Default project · tap to open',
+  'Ketuk untuk membuka': 'Tap to open',
+  'Aktif: {name}': 'Active: {name}',
+  'Setiap proyek punya folder dan tab sendiri. Proyek disimpan di penyimpanan internal aplikasi; ekspor ZIP untuk memindahkannya ke perangkat lain.':
+      'Every project has its own folder and tabs. Projects are stored in the '
+          'app internal storage; export a ZIP to move them to another device.',
   'Letakkan kursor setelah singkatan Emmet, misalnya ! atau div.container':
       'Place the cursor after an Emmet abbreviation, e.g. ! or div.container',
 };

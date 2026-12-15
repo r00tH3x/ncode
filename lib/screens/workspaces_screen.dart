@@ -1,0 +1,334 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/i18n.dart';
+import '../core/workspace_registry.dart';
+import '../services/editor_session.dart';
+import '../services/workspace_service.dart';
+
+/// Daftar proyek Ncode: pindah proyek, buat, ganti nama, dan hapus.
+class WorkspacesScreen extends StatelessWidget {
+  const WorkspacesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final service = context.watch<WorkspaceService>();
+    final activeId = service.activeId;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(context.tr('Proyek')),
+        actions: <Widget>[
+          IconButton(
+            tooltip: context.tr('Proyek baru'),
+            icon: const Icon(Icons.add),
+            onPressed: () => _create(context),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
+        children: <Widget>[
+          for (final workspace in service.workspaces)
+            _WorkspaceCard(
+              workspace: workspace,
+              active: workspace.id == activeId,
+              canDelete: !workspace.isDefault,
+              onOpen: () => _activate(context, workspace),
+              onRename: () => _rename(context, workspace),
+              onDelete: () => _delete(context, workspace),
+            ),
+          const SizedBox(height: 10),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                context.tr(
+                  'Setiap proyek punya folder dan tab sendiri. Proyek '
+                  'disimpan di penyimpanan internal aplikasi; ekspor ZIP '
+                  'untuk memindahkannya ke perangkat lain.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => _create(context),
+            icon: const Icon(Icons.create_new_folder_outlined),
+            label: Text(context.tr('Proyek baru')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _activate(
+    BuildContext context,
+    WorkspaceInfo workspace,
+  ) async {
+    final service = context.read<WorkspaceService>();
+    if (service.activeId == workspace.id) {
+      Navigator.of(context).pop();
+      return;
+    }
+    await service.switchWorkspace(workspace.id);
+    if (!context.mounted) {
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _create(BuildContext context) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _ProjectNameDialog(
+        title: context.tr('Proyek baru'),
+      ),
+    );
+    if (name == null || !context.mounted) {
+      return;
+    }
+
+    final service = context.read<WorkspaceService>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final workspace = await service.createWorkspace(name);
+      if (!context.mounted) {
+        return;
+      }
+      final message = context.tr('Proyek "{name}" dibuat', {
+        'name': workspace.name,
+      });
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Gagal membuat proyek: {error}', {'error': error}),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _rename(
+    BuildContext context,
+    WorkspaceInfo workspace,
+  ) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _ProjectNameDialog(
+        title: context.tr('Ganti nama proyek'),
+        initial: workspace.name,
+      ),
+    );
+    if (name == null || !context.mounted) {
+      return;
+    }
+    await context.read<WorkspaceService>().renameWorkspace(
+          workspace.id,
+          name,
+        );
+  }
+
+  Future<void> _delete(
+    BuildContext context,
+    WorkspaceInfo workspace,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(context.tr('Hapus proyek')),
+        content: Text(
+          dialogContext.tr(
+            'Hapus proyek "{name}"? Semua file di folder proyek ini akan '
+            'dihapus permanen.',
+            {'name': workspace.name},
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Hapus')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+
+    final service = context.read<WorkspaceService>();
+    final session = context.read<EditorSession>();
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted = await service.deleteWorkspace(workspace.id);
+    if (deleted) {
+      await session.store.clearWorkspace(workspace.id);
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final message = context.tr(
+      deleted ? 'Proyek dihapus' : 'Gagal menghapus proyek',
+    );
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _WorkspaceCard extends StatelessWidget {
+  const _WorkspaceCard({
+    required this.workspace,
+    required this.active,
+    required this.canDelete,
+    required this.onOpen,
+    required this.onRename,
+    required this.onDelete,
+  });
+
+  final WorkspaceInfo workspace;
+  final bool active;
+  final bool canDelete;
+  final VoidCallback onOpen;
+  final VoidCallback onRename;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      color: active ? primary.withOpacity(0.10) : null,
+      child: ListTile(
+        leading: Icon(
+          active ? Icons.folder_special_outlined : Icons.folder_outlined,
+          color: active ? primary : null,
+        ),
+        title: Text(
+          workspace.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+        subtitle: Text(
+          active
+              ? context.tr('Sedang dibuka')
+              : context.tr(
+                  workspace.isDefault
+                      ? 'Proyek bawaan · ketuk untuk membuka'
+                      : 'Ketuk untuk membuka',
+                ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (active) Icon(Icons.check_circle, color: primary),
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                switch (value) {
+                  case 'open':
+                    onOpen();
+                  case 'rename':
+                    onRename();
+                  case 'delete':
+                    onDelete();
+                }
+              },
+              itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+                if (!active)
+                  PopupMenuItem<String>(
+                    value: 'open',
+                    child: Text(menuContext.tr('Buka')),
+                  ),
+                PopupMenuItem<String>(
+                  value: 'rename',
+                  child: Text(menuContext.tr('Ganti nama')),
+                ),
+                if (canDelete)
+                  PopupMenuItem<String>(
+                    value: 'delete',
+                    child: Text(menuContext.tr('Hapus')),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        onTap: onOpen,
+      ),
+    );
+  }
+}
+
+class _ProjectNameDialog extends StatefulWidget {
+  const _ProjectNameDialog({required this.title, this.initial = ''});
+
+  final String title;
+  final String initial;
+
+  @override
+  State<_ProjectNameDialog> createState() => _ProjectNameDialogState();
+}
+
+class _ProjectNameDialogState extends State<_ProjectNameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initial);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    Navigator.of(context).pop(_controller.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+        decoration: InputDecoration(
+          labelText: context.tr('Nama proyek'),
+          hintText: context.tr('Contoh: Blog pribadi'),
+          border: const OutlineInputBorder(),
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(context.tr('Batal')),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(context.tr('Simpan')),
+        ),
+      ],
+    );
+  }
+}

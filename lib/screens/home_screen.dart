@@ -22,6 +22,7 @@ import 'project_search_screen.dart';
 import 'settings_screen.dart';
 import 'snippet_manager_screen.dart';
 import 'template_picker_screen.dart';
+import 'workspaces_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -29,16 +30,38 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<EditorSession>();
+    final workspace = context.watch<WorkspaceService>();
     final activePath = session.active?.path;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.terminal, size: 22),
-            SizedBox(width: 8),
-            Text(kAppName),
-          ],
+        title: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => _openWorkspaces(context),
+          child: Row(
+            children: <Widget>[
+              const Icon(Icons.terminal, size: 22),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const Text(kAppName),
+                    Text(
+                      workspace.activeWorkspaceName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           IconButton(
@@ -58,7 +81,9 @@ class HomeScreen extends StatelessWidget {
           ),
           PopupMenuButton<String>(
             onSelected: (value) async {
-              if (value == 'template') {
+              if (value == 'workspaces') {
+                await _openWorkspaces(context);
+              } else if (value == 'template') {
                 await _newFromTemplate(context);
               } else if (value == 'snippets') {
                 await Navigator.of(context).push(
@@ -89,6 +114,10 @@ class HomeScreen extends StatelessWidget {
               }
             },
             itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                value: 'workspaces',
+                child: Text(menuContext.tr('Ganti proyek')),
+              ),
               PopupMenuItem<String>(
                 value: 'template',
                 child: Text(menuContext.tr('Proyek dari template')),
@@ -157,6 +186,14 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _openWorkspaces(BuildContext context) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const WorkspacesScreen(),
       ),
     );
   }

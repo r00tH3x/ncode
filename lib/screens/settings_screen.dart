@@ -7,6 +7,7 @@ import '../core/i18n.dart';
 import '../services/settings_service.dart';
 import '../services/workspace_service.dart';
 import 'http_environments_screen.dart';
+import 'workspaces_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -14,7 +15,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsService>();
-    final workspace = context.read<WorkspaceService>();
+    final workspace = context.watch<WorkspaceService>();
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -148,6 +149,21 @@ class SettingsScreen extends StatelessWidget {
             ),
           const Divider(),
           _SectionTitle(context.tr('Workspace')),
+          ListTile(
+            leading: const Icon(Icons.folder_copy_outlined),
+            title: Text(context.tr('Proyek')),
+            subtitle: Text(
+              context.tr('Aktif: {name}', {
+                'name': workspace.activeWorkspaceName,
+              }),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const WorkspacesScreen(),
+              ),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.create_new_folder_outlined),
             title: Text(context.tr('Buat proyek contoh')),

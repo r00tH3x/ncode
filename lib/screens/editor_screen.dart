@@ -37,6 +37,7 @@ import 'http_client_screen.dart';
 import 'preview_screen.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
+import 'workspaces_screen.dart';
 import 'snippet_manager_screen.dart';
 import 'template_picker_screen.dart';
 
@@ -151,6 +152,15 @@ class _EditorScreenState extends State<EditorScreen> {
                     builder: (_) => const SettingsScreen(),
                   ),
                 );
+              } else if (value == 'workspaces') {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const WorkspacesScreen(),
+                  ),
+                );
+                if (context.mounted && context.read<EditorSession>().isEmpty) {
+                  Navigator.of(context).maybePop();
+                }
               } else if (value == 'find_project') {
                 await _openProjectSearch();
               } else if (value == 'template') {
@@ -210,6 +220,10 @@ class _EditorScreenState extends State<EditorScreen> {
               }
             },
             itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                value: 'workspaces',
+                child: Text(menuContext.tr('Ganti proyek')),
+              ),
               PopupMenuItem<String>(
                 value: 'find_project',
                 child: Text(menuContext.tr('Cari di proyek')),

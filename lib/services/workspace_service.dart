@@ -2,11 +2,17 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/file_utils.dart';
+import '../core/workspace_registry.dart';
 import '../models/workspace_entry.dart';
 
 /// Mengelola folder kerja aplikasi di penyimpanan internal.
+///
+/// Sejak v1.14 aplikasi bisa menyimpan beberapa proyek sekaligus. Proyek
+/// bawaan tetap memakai folder lama (`Ncode`) supaya file pengguna tidak
+/// dipindahkan; proyek baru dibuat di `Ncode-projects/<nama>`.
 class WorkspaceService extends ChangeNotifier {
   static const Set<String> _ignoredNames = <String>{
     '.git',
@@ -18,6 +24,14 @@ class WorkspaceService extends ChangeNotifier {
     'build',
   };
 
+  static const String _registryKey = 'workspaces_v1';
+  static const String _activeKey = 'active_workspace_v1';
+
+  SharedPreferences? _prefs;
+  String _documentsPath = '';
+  List<WorkspaceInfo> _workspaces = const <WorkspaceInfo>[];
+  String? _activeId;
+
   Directory? _root;
   WorkspaceEntry? _tree;
   bool _busy = true;
@@ -26,6 +40,27 @@ class WorkspaceService extends ChangeNotifier {
   WorkspaceEntry? get tree => _tree;
   String get rootPath => _root?.path ?? '';
   Directory? get rootDirectory => _root;
+
+  /// Daftar proyek, proyek bawaan selalu di urutan pertama.
+  List<WorkspaceInfo> get workspaces =>
+      List<WorkspaceInfo>.unmodifiable(_workspaces);
+
+  String? get activeId => _activeId;
+
+  WorkspaceInfo? get activeWorkspace {
+    final id = _activeId;
+    if (id == null) {
+      return null;
+    }
+    for (final workspace in _workspaces) {
+      if (workspace.id == id) {
+        return workspace;
+      }
+    }
+    return null;
+  }
+
+  String get activeWorkspaceName => activeWorkspace?.name ?? 'Proyek utama';
 
   /// Semua file (tanpa folder) untuk quick open / pencarian nama file.
   List<WorkspaceEntry> get allFiles {
@@ -52,33 +87,216 @@ class WorkspaceService extends ChangeNotifier {
 
   Future<void> initialize() async {
     final documents = await getApplicationDocumentsDirectory();
-    final target = Directory('${documents.path}/Ncode');
+    _documentsPath = documents.path;
+    _prefs = await SharedPreferences.getInstance();
+
+    final target = Directory('${documents.path}/$kDefaultWorkspaceFolder');
     final legacy = Directory('${documents.path}/Kodeku');
 
     // Migrasi sekali jalan dari nama folder lama. Kalau rename gagal (misalnya
     // izin), tetap pakai folder lama supaya file pengguna tidak hilang.
-    var directory = target;
+    var defaultDirectory = target;
     if (!await target.exists()) {
       if (await legacy.exists()) {
         try {
           await legacy.rename(target.path);
         } catch (error) {
           debugPrint('Gagal memindahkan workspace lama: $error');
-          directory = legacy;
+          defaultDirectory = legacy;
         }
       }
+      if (!await defaultDirectory.exists()) {
+        await defaultDirectory.create(recursive: true);
+      }
+    }
+    final defaultFolder = defaultDirectory.path == target.path
+        ? kDefaultWorkspaceFolder
+        : baseNameOf(defaultDirectory.path);
+
+    var registry = decodeWorkspaces(_prefs?.getString(_registryKey));
+    final defaultIndex =
+        registry.indexWhere((workspace) => workspace.isDefault);
+    if (defaultIndex < 0) {
+      registry = <WorkspaceInfo>[
+        defaultWorkspaceInfo().copyWith(folder: defaultFolder),
+        ...registry.where(
+          (workspace) =>
+              !workspace.isDefault && workspace.id != kDefaultWorkspaceId,
+        ),
+      ];
+    } else if (registry[defaultIndex].folder != defaultFolder) {
+      // Folder bawaan bisa berubah kalau migrasi nama lama baru berhasil.
+      registry = List<WorkspaceInfo>.of(registry);
+      registry[defaultIndex] = registry[defaultIndex].copyWith(
+        folder: defaultFolder,
+      );
+    }
+
+    // Pastikan folder setiap proyek masih ada. Proyek yang foldernya hilang
+    // dibuat ulang supaya aplikasi tidak menunjuk ke folder yang tidak ada.
+    final verified = <WorkspaceInfo>[];
+    for (final workspace in registry) {
+      final directory = Directory('$_documentsPath/${workspace.folder}');
       if (!await directory.exists()) {
         await directory.create(recursive: true);
       }
+      verified.add(workspace);
     }
-    _root = directory;
+    _workspaces = verified;
 
-    final isEmpty = await directory.list().isEmpty;
+    final storedActive = _prefs?.getString(_activeKey);
+    _activeId = verified.any((workspace) => workspace.id == storedActive)
+        ? storedActive
+        : verified.first.id;
+
+    final active = activeWorkspace ?? verified.first;
+    _root = Directory('$_documentsPath/${active.folder}');
+    await _persistRegistry();
+    await _persistActive();
+
+    final isEmpty = await _root!.list().isEmpty;
     if (isEmpty) {
-      await _createSampleProject(directory);
+      await _createSampleProject(_root!);
     }
 
     await refresh();
+  }
+
+  /// Memindahkan proyek aktif. Daftar tab lama disimpan oleh [EditorSession]
+  /// secara terpisah per proyek, jadi proyek lain tidak membawa tabnya.
+  Future<void> switchWorkspace(String id) async {
+    final target = _workspaces.where((workspace) => workspace.id == id);
+    if (target.isEmpty) {
+      return;
+    }
+    final workspace = target.first;
+    final directory = Directory('$_documentsPath/${workspace.folder}');
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+    if (_activeId == id && _root?.path == directory.path) {
+      return;
+    }
+
+    _activeId = id;
+    _root = directory;
+    _tree = null;
+    _busy = true;
+    notifyListeners();
+
+    await _persistActive();
+    await refresh();
+  }
+
+  /// Membuat proyek baru di folder `Ncode-projects` lalu mengaktifkannya.
+  Future<WorkspaceInfo> createWorkspace(String name) async {
+    final trimmed = name.trim();
+    final safeName = trimmed.isEmpty ? 'Proyek baru' : trimmed;
+    final parent = Directory('$_documentsPath/$kWorkspacesFolder');
+    if (!await parent.exists()) {
+      await parent.create(recursive: true);
+    }
+
+    final existing = <String>[
+      for (final workspace in _workspaces)
+        if (workspace.folder.startsWith('$kWorkspacesFolder/'))
+          workspace.folder.substring(kWorkspacesFolder.length + 1),
+    ];
+    final folderName = uniqueWorkspaceFolder(existing, safeName);
+    final directory = Directory('${parent.path}/$folderName');
+    await directory.create(recursive: true);
+    await _writeWelcomeFile(directory, safeName);
+
+    final workspace = WorkspaceInfo(
+      id: 'ws-${DateTime.now().microsecondsSinceEpoch}',
+      name: safeName,
+      folder: '$kWorkspacesFolder/$folderName',
+    );
+    _workspaces = <WorkspaceInfo>[..._workspaces, workspace];
+    notifyListeners();
+    await _persistRegistry();
+    await switchWorkspace(workspace.id);
+    return workspace;
+  }
+
+  Future<void> renameWorkspace(String id, String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    final index = _workspaces.indexWhere((workspace) => workspace.id == id);
+    if (index < 0 || _workspaces[index].name == trimmed) {
+      return;
+    }
+    final next = List<WorkspaceInfo>.of(_workspaces);
+    next[index] = _workspaces[index].copyWith(name: trimmed);
+    _workspaces = next;
+    notifyListeners();
+    await _persistRegistry();
+  }
+
+  /// Menghapus proyek beserta foldernya. Proyek bawaan tidak bisa dihapus.
+  Future<bool> deleteWorkspace(String id) async {
+    final index = _workspaces.indexWhere((workspace) => workspace.id == id);
+    if (index < 0 || _workspaces[index].isDefault) {
+      return false;
+    }
+    final target = _workspaces[index];
+    if (_activeId == id) {
+      await switchWorkspace(kDefaultWorkspaceId);
+    }
+    try {
+      final directory = Directory('$_documentsPath/${target.folder}');
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    } catch (error) {
+      debugPrint('Gagal menghapus proyek: $error');
+      return false;
+    }
+
+    _workspaces = _workspaces.where((workspace) => workspace.id != id).toList();
+    notifyListeners();
+    await _persistRegistry();
+    return true;
+  }
+
+  Future<void> _writeWelcomeFile(Directory directory, String name) async {
+    final file = File('${directory.path}/README.md');
+    if (await file.exists()) {
+      return;
+    }
+    await file.writeAsString(
+      '# $name\n\n'
+      'Proyek ini dibuat dari Ncode.\n\n'
+      '- Ketuk file untuk membuka editor.\n'
+      '- Tahan file/folder untuk mengganti nama atau menghapus.\n'
+      '- Gunakan menu untuk impor, template, atau ekspor ZIP.\n\n'
+      'This project was created with Ncode. Tap a file to edit it, hold for '
+      'rename/delete, and use the menu to import, apply a template, or export '
+      'a ZIP.\n',
+    );
+  }
+
+  Future<void> _persistRegistry() async {
+    final prefs = _prefs;
+    if (prefs == null) {
+      return;
+    }
+    await prefs.setString(_registryKey, encodeWorkspaces(_workspaces));
+  }
+
+  Future<void> _persistActive() async {
+    final prefs = _prefs;
+    if (prefs == null) {
+      return;
+    }
+    final id = _activeId;
+    if (id == null) {
+      await prefs.remove(_activeKey);
+    } else {
+      await prefs.setString(_activeKey, id);
+    }
   }
 
   Future<void> refresh() async {

@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.13.1)
+## 1. Status sekarang (v1.14.0)
 
 Sudah jalan di source:
 
@@ -62,10 +62,13 @@ Sudah jalan di source:
 - **environment HTTP** — dev/staging/prod dengan base URL dan variabel
   sendiri, dipilih dari layar request dan menimpa variabel file; variabel
   rahasia disamarkan di UI, tidak masuk file proyek, dan disimpan di
-  preferensi privat aplikasi.
+  preferensi privat aplikasi,
+- **multi-proyek** — beberapa proyek dalam satu aplikasi dengan pemilih
+  proyek, folder terpisah, dan daftar tab per proyek; proyek bawaan tetap
+  memakai folder lama agar aman saat pembaruan.
 
 Belum ada: signing key rilis, kebijakan privasi,
-in-app purchase, telemetri, CI signing, multi-workspace, Git.
+in-app purchase, telemetri, CI signing, pemilih folder eksternal, Git.
 
 ---
 
@@ -153,7 +156,8 @@ biaya server; langganan hanya untuk yang malas setting.
 - [x] Snippet manager (snippet buatan pengguna)
 - [x] Riwayat file lokal (snapshot + pemulihan + diff)
 - [x] Preview Markdown
-- [ ] Multi-workspace (pilih folder proyek)
+- [x] Multi-workspace internal (proyek terpisah + tab per proyek)
+- [ ] Pemilih folder proyek sendiri lewat SAF
 - [ ] Deteksi `.gitignore` saat menampilkan pohon
 - [ ] Pengaturan per-proyek (indentasi, tab size)
 
@@ -296,13 +300,16 @@ memakainya.
     dan pembatalan.
 11. **v1.12 "HTTP client (.http)"** — uji endpoint langsung dari editor:
     variabel, beberapa request per file, header/body, riwayat sesi.
-12. **v1.13 "Environment HTTP" (rilis ini)** — dev/staging/prod, variabel
-    rahasia yang disamarkan, dan pemilihan environment dari layar request.
-13. **v1.14 "Multi-workspace"** — beberapa proyek dalam satu aplikasi, dengan
-    pemilih proyek dan pengingat terakhir dibuka.
-14. **v2.0 "Git lokal & plugin"** — status/diff/commit minimal, lalu plugin
+12. **v1.13 "Environment HTTP"** — dev/staging/prod, variabel rahasia yang
+    disamarkan, dan pemilihan environment dari layar request.
+13. **v1.14 "Multi-proyek" (rilis ini)** — beberapa proyek dalam satu
+    aplikasi, pemilih proyek, tab terpisah per proyek, dan proyek bawaan yang
+    tetap memakai folder lama agar aman saat pembaruan.
+14. **v1.15 "Folder proyek sendiri"** — memilih folder lewat SAF tanpa
+    menyalin file, plus pengaturan per-proyek.
+15. **v2.0 "Git lokal & plugin"** — status/diff/commit minimal, lalu plugin
     deklaratif setelah ada pengguna aktif.
-15. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+16. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -315,7 +322,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.13.1+21` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.14.0+22` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
@@ -341,7 +348,7 @@ memakainya.
 1. Ikon + splash + nama final (Ncode/Nusacode).
 2. ~~Find & replace, quick open, Emmet, pencarian proyek, template, snippet,
    riwayat file, impor/ekspor~~ (sudah).
-3. Multi-workspace + impor folder SAF native.
+3. ~~Multi-workspace internal~~ (sudah) + pemilih folder SAF native.
 4. ~~Viewport preview responsif + formatter JS/TS~~ (sudah).
 5. Rapikan signing + CI + rilis **closed testing**.
 6. Kumpulkan feedback, baru tentukan fitur Pro.
