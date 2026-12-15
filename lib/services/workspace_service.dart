@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/directory_copy.dart';
 import '../core/file_utils.dart';
+import '../core/git_remote.dart';
 import '../core/i18n.dart';
 import '../core/workspace_registry.dart';
 import '../models/workspace_entry.dart';
@@ -229,6 +230,48 @@ class WorkspaceService extends ChangeNotifier {
     final workspace = WorkspaceInfo(
       id: 'ws-${DateTime.now().microsecondsSinceEpoch}',
       name: safeName,
+      folder: '$kWorkspacesFolder/$folderName',
+    );
+    _workspaces = <WorkspaceInfo>[..._workspaces, workspace];
+    notifyListeners();
+    await _persistRegistry();
+    await switchWorkspace(workspace.id);
+    return workspace;
+  }
+
+  /// Meng-clone repositori Git remote menjadi proyek baru lalu membukanya.
+  ///
+  /// Folder proyek dibuat dengan nama unik; kalau clone gagal folder itu
+  /// dihapus lagi supaya tidak meninggalkan proyek kosong/rusak.
+  Future<WorkspaceInfo> createClonedWorkspace({
+    required String name,
+    required String url,
+    GitRemoteCredentials credentials = const GitRemoteCredentials(),
+  }) async {
+    final trimmed = name.trim();
+    final displayName = trimmed.isEmpty ? repoNameFromUrl(url) : trimmed;
+    final parent = Directory('$_documentsPath/$kWorkspacesFolder');
+    if (!await parent.exists()) {
+      await parent.create(recursive: true);
+    }
+
+    final folderName = await _uniqueProjectFolder(displayName);
+    final directory = Directory('${parent.path}/$folderName');
+    await directory.create(recursive: true);
+    try {
+      await cloneRepository(
+        targetPath: directory.path,
+        url: url,
+        credentials: credentials,
+      );
+    } catch (error) {
+      await _deleteQuietly(directory);
+      rethrow;
+    }
+
+    final workspace = WorkspaceInfo(
+      id: 'ws-${DateTime.now().microsecondsSinceEpoch}',
+      name: displayName,
       folder: '$kWorkspacesFolder/$folderName',
     );
     _workspaces = <WorkspaceInfo>[..._workspaces, workspace];

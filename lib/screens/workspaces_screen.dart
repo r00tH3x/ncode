@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/git_remote.dart';
 import '../core/i18n.dart';
 import '../core/workspace_registry.dart';
 import '../services/editor_session.dart';
+import '../services/git_credentials_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/import_progress_dialog.dart';
+import '../widgets/remote_form_dialog.dart';
 
 /// Daftar proyek Ncode: pindah proyek, buat, ganti nama, dan hapus.
 class WorkspacesScreen extends StatelessWidget {
@@ -20,6 +23,11 @@ class WorkspacesScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(context.tr('Proyek')),
         actions: <Widget>[
+          IconButton(
+            tooltip: context.tr('Clone dari remote'),
+            icon: const Icon(Icons.cloud_download_outlined),
+            onPressed: () => _clone(context),
+          ),
           IconButton(
             tooltip: context.tr('Proyek dari folder'),
             icon: const Icon(Icons.drive_folder_upload_outlined),
@@ -56,7 +64,8 @@ class WorkspacesScreen extends StatelessWidget {
                   'disimpan di penyimpanan internal aplikasi; ekspor ZIP '
                   'untuk memindahkannya ke perangkat lain. Fitur Proyek dari '
                   'folder menyalin folder dari penyimpanan HP menjadi proyek '
-                  'baru tanpa mengubah folder aslinya.',
+                  'baru tanpa mengubah folder aslinya. Clone dari remote '
+                  'mengambil repositori Git HTTPS menjadi proyek baru.',
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -73,6 +82,12 @@ class WorkspacesScreen extends StatelessWidget {
             onPressed: () => _importFolder(context),
             icon: const Icon(Icons.drive_folder_upload_outlined),
             label: Text(context.tr('Proyek dari folder')),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _clone(context),
+            icon: const Icon(Icons.cloud_download_outlined),
+            label: Text(context.tr('Clone dari remote')),
           ),
         ],
       ),
@@ -126,6 +141,59 @@ class WorkspacesScreen extends StatelessWidget {
         SnackBar(
           content: Text(
             context.tr('Gagal membuat proyek: {error}', {'error': error}),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _clone(BuildContext context) async {
+    final result = await showRemoteFormDialog(context, cloneMode: true);
+    if (result == null || !context.mounted) {
+      return;
+    }
+    await GitCredentialsService.saveForUrl(
+      result.url,
+      username: result.username,
+      token: result.token,
+    );
+    if (!context.mounted) {
+      return;
+    }
+    final service = context.read<WorkspaceService>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final workspace = await ImportProgress.run<WorkspaceInfo>(
+        context,
+        context.tr('Meng-clone repositori…'),
+        () => service.createClonedWorkspace(
+          name: result.projectName,
+          url: result.url,
+          credentials: GitRemoteCredentials(
+            username: result.username,
+            token: result.token,
+          ),
+        ),
+      );
+      if (!context.mounted) {
+        return;
+      }
+      final message = context.tr(
+        'Proyek "{name}" di-clone dari remote',
+        {'name': workspace.name},
+      );
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Gagal clone dari remote: {error}', {
+              'error': _remoteErrorText(context, error),
+            }),
           ),
         ),
       );
@@ -442,4 +510,11 @@ class _ProjectNameDialogState extends State<_ProjectNameDialog> {
       ],
     );
   }
+}
+
+String _remoteErrorText(BuildContext context, Object error) {
+  if (error is GitRemoteException) {
+    return context.tr(error.message, error.args);
+  }
+  return '$error';
 }

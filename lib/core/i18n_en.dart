@@ -580,4 +580,138 @@ const Map<String, String> kEnglishText = <String, String>{
   'File terlalu besar untuk diff teks': 'File is too large for a text diff',
   'Letakkan kursor setelah singkatan Emmet, misalnya ! atau div.container':
       'Place the cursor after an Emmet abbreviation, e.g. ! or div.container',
+  'Ambil commit dan branch tanpa mengubah file':
+      'Fetch commits and branches without changing files',
+  'Atur URL repositori Git remote. Token disimpan di perangkat, bukan di folder proyek.':
+      'Set the remote Git repository URL. The token is stored on this device, not in the project folder.',
+  'Belum diatur': 'Not configured',
+  'Branch lokal lebih maju dari remote. Gunakan Push untuk mengirim commit.':
+      'The local branch is ahead of the remote. Use Push to send commits.',
+  'Branch sudah paling baru': 'The branch is already up to date',
+  'Branch {branch} dibuat di remote ({count} objek dikirim)':
+      'Branch {branch} created on the remote ({count} objects sent)',
+  'Clone': 'Clone',
+  'Clone dari remote': 'Clone from remote',
+  'Clone repositori Git lewat HTTPS lalu buka sebagai proyek baru.':
+      'Clone a Git repository over HTTPS and open it as a new project.',
+  'Contoh: https://github.com/user/repo':
+      'Example: https://github.com/user/repo',
+  'Disimpan di penyimpanan privat aplikasi, tidak ditulis ke proyek.':
+      'Stored in the app\'s private storage, never written to the project.',
+  'Fetch': 'Fetch',
+  'Fetch dari remote': 'Fetch from remote',
+  'Fetch selesai: {count} objek baru dari remote':
+      'Fetch complete: {count} new objects from the remote',
+  'Gagal clone dari remote: {error}': 'Failed to clone from remote: {error}',
+  'Git lokal berjalan offline di dalam proyek. Stage file, buat commit, pindah branch, dan pulihkan versi lama tanpa akun atau server. Untuk sinkronisasi, atur remote HTTPS setelah inisialisasi.':
+      'Local Git runs offline inside the project. Stage files, create commits, switch branches, and restore old versions without an account or server. For syncing, configure an HTTPS remote after initialization.',
+  'Kirim commit branch aktif ke remote':
+      'Send commits from the active branch to the remote',
+  'Kosongkan untuk memakai nama dari URL.':
+      'Leave empty to use the name from the URL.',
+  'Menarik perubahan dari remote…': 'Pulling changes from remote…',
+  'Meng-clone repositori…': 'Cloning repository…',
+  'Mengambil data dari remote…': 'Fetching data from remote…',
+  'Mengirim commit ke remote…': 'Sending commits to remote…',
+  'Nama proyek (opsional)': 'Project name (optional)',
+  'Pengaturan remote': 'Remote settings',
+  'Proyek "{name}" di-clone dari remote': 'Project "{name}" cloned from remote',
+  'Pull': 'Pull',
+  'Pull dari remote': 'Pull from remote',
+  'Pull selesai: branch {branch} maju ke {hash}':
+      'Pull complete: branch {branch} fast-forwarded to {hash}',
+  'Push': 'Push',
+  'Push ke remote': 'Push to remote',
+  'Push paksa': 'Force push',
+  'Push paksa akan menimpa riwayat branch "{branch}" di remote dengan commit lokal. Perubahan remote yang belum ditarik bisa hilang.':
+      'Force push will overwrite the remote history of branch "{branch}" with local commits. Remote changes that have not been pulled may be lost.',
+  'Push paksa ke remote…': 'Force pushing to remote…',
+  'Push paksa selesai: {count} objek dikirim':
+      'Force push complete: {count} objects sent',
+  'Push paksa?': 'Force push?',
+  'Push selesai: {count} objek dikirim': 'Push complete: {count} objects sent',
+  'Remote Git': 'Git remote',
+  'Remote disimpan': 'Remote saved',
+  'Remote sudah paling baru': 'Remote is already up to date',
+  'Remote sudah sinkron dengan perangkat ini':
+      'Remote is already in sync with this device',
+  'Sembunyikan token': 'Hide token',
+  'Setiap proyek punya folder dan tab sendiri. Proyek disimpan di penyimpanan internal aplikasi; ekspor ZIP untuk memindahkannya ke perangkat lain. Fitur Proyek dari folder menyalin folder dari penyimpanan HP menjadi proyek baru tanpa mengubah folder aslinya. Clone dari remote mengambil repositori Git HTTPS menjadi proyek baru.':
+      'Each project has its own folder and tabs. Projects are stored in the app\'s internal storage; export a ZIP to move them to another device. Project from folder copies a folder from phone storage into a new project without changing the original folder. Clone from remote fetches a Git HTTPS repository as a new project.',
+  'Tampilkan token': 'Show token',
+  'Tanpa token': 'No token',
+  'Tarik perubahan dengan fast-forward aman':
+      'Pull changes with a safe fast-forward',
+  'Token akses (opsional)': 'Access token (optional)',
+  'Token tersimpan di perangkat': 'Token stored on this device',
+  'URL remote (HTTPS)': 'Remote URL (HTTPS)',
+  'Username (opsional)': 'Username (optional)',
+  'Akses ke remote ditolak. Pastikan token punya izin untuk repositori ini.':
+      'Access to the remote was denied. Make sure the token has permission for this repository.',
+  'Autentikasi remote gagal. Periksa username dan token.':
+      'Remote authentication failed. Check the username and token.',
+  'Balasan Git tidak valid: {detail}': 'Invalid Git response: {detail}',
+  'Balasan remote kosong': 'The remote returned an empty response',
+  'Balasan remote terlalu besar untuk diproses.':
+      'The remote response is too large to process.',
+  'Balasan remote tidak dikenal: {detail}': 'Unknown remote response: {detail}',
+  'Branch {branch} berbeda dari remote {remote}: ada commit di kedua sisi. Pull cepat tidak bisa; selesaikan manual atau push branch lain.':
+      'Branch {branch} has diverged from remote {remote}: there are commits on both sides. A fast-forward pull is not possible; resolve it manually or push another branch.',
+  'Branch {branch} tidak ada di remote {remote}.':
+      'Branch {branch} does not exist on remote {remote}.',
+  'Buat commit pertama sebelum push.': 'Create a first commit before pushing.',
+  'Data pack Git rusak: {detail}': 'Corrupt Git pack data: {detail}',
+  'Folder tujuan clone tidak kosong.':
+      'The clone destination folder is not empty.',
+  'HEAD sedang terlepas. Pindah ke branch lokal dulu sebelum pull.':
+      'HEAD is detached. Switch to a local branch before pulling.',
+  'HEAD sedang terlepas. Pindah ke branch lokal dulu sebelum push.':
+      'HEAD is detached. Switch to a local branch before pushing.',
+  'Jangan menaruh username atau token di URL. Gunakan kolom token.':
+      'Do not put a username or token in the URL. Use the token field instead.',
+  'Komunikasi dengan remote gagal: {detail}':
+      'Communication with the remote failed: {detail}',
+  'Koneksi aman ke remote gagal: {detail}':
+      'Secure connection to the remote failed: {detail}',
+  'Koneksi ke remote habis waktu. Periksa jaringan lalu coba lagi.':
+      'The connection to the remote timed out. Check your network and try again.',
+  'Layanan remote tidak sesuai: {detail}':
+      'Unexpected remote service: {detail}',
+  'Objek delta Git rusak: {detail}': 'Corrupt Git delta object: {detail}',
+  'Paket sideband tidak dikenal: {detail}': 'Unknown sideband packet: {detail}',
+  'Push ditolak: remote sudah punya commit baru yang belum digabung. Pull dulu atau lakukan push paksa.':
+      'Push rejected: the remote has new commits that are not merged yet. Pull first or use force push.',
+  'Remote gagal membuka pack: {reason}':
+      'The remote failed to unpack the pack: {reason}',
+  'Remote mengalihkan permintaan tanpa alamat tujuan (HTTP {status}).':
+      'The remote redirected the request without a destination (HTTP {status}).',
+  'Remote mengembalikan HTTP {status}.': 'The remote returned HTTP {status}.',
+  'Remote mengembalikan kesalahan: {detail}':
+      'The remote returned an error: {detail}',
+  'Remote mengirim kesalahan: {reason}': 'The remote sent an error: {reason}',
+  'Remote menolak data karena ukurannya terlalu besar.':
+      'The remote rejected the data because it is too large.',
+  'Remote menolak permintaan: {reason}':
+      'The remote rejected the request: {reason}',
+  'Remote menolak push: {reason}': 'The remote rejected the push: {reason}',
+  'Remote menolak update {ref}: {reason}':
+      'The remote rejected update {ref}: {reason}',
+  'Remote terlalu sering mengalihkan permintaan.':
+      'The remote redirected too many times.',
+  'Remote tidak mengonfirmasi update {ref}':
+      'The remote did not confirm update {ref}',
+  'Remote {remote} belum diatur. Atur URL dan token dulu.':
+      'Remote {remote} is not configured yet. Set the URL and token first.',
+  'Remote {remote} punya commit yang belum ada di perangkat ini. Jalankan Pull dulu sebelum Push.':
+      'Remote {remote} has commits that are not on this device yet. Run Pull before Push.',
+  'Repositori remote tidak ditemukan. Periksa URL dan izin akses.':
+      'Remote repository not found. Check the URL and access permissions.',
+  'Tidak dapat terhubung ke remote: {detail}':
+      'Unable to connect to the remote: {detail}',
+  'Tipe objek Git tidak dikenal: {type}': 'Unknown Git object type: {type}',
+  'URL remote belum memuat nama repositori.':
+      'The remote URL does not contain a repository name.',
+  'URL remote harus diawali https:// atau http://':
+      'The remote URL must start with https:// or http://',
+  'URL remote tidak boleh kosong': 'The remote URL cannot be empty',
 };

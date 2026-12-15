@@ -7,7 +7,8 @@ proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **antarmuka dua bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
-(tidak butuh internet kecuali untuk preview lokal `127.0.0.1`).
+(tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, request dari
+HTTP client, dan operasi Git remote yang Anda jalankan sendiri).
 
 > **Nama & paket:** nama tampilan **Ncode**, payung merek **Nusacode**,
 > applicationId `com.nusacode.ncode`. Sebelum rilis publik, cek dulu
@@ -16,10 +17,11 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 > **English:** Ncode is an Android code editor inspired by Acode/VS Code with
 > offline autocomplete, Emmet, find & replace, project-wide search, project
 > templates, custom snippets, local file history, live preview, an HTTP/API
-> client, large-file viewer, and an Indonesian/English UI. Files stay on your
-> device; the app only uses the network for the local `127.0.0.1` preview and
-> for requests you send yourself from the HTTP client. Switch the language in
-> **Settings → App language**.
+> client, large-file viewer, and an Indonesian/English UI. Local Git plus
+> clone/fetch/pull/push over HTTPS are built in. Files stay on your device; the
+> app only uses the network for the local `127.0.0.1` preview, requests you
+> send yourself from the HTTP client, and remote Git operations you start
+> yourself. Switch the language in **Settings → App language**.
 
 ---
 
@@ -35,7 +37,8 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   Proyek bawaan tetap memakai folder lama supaya file pengguna tidak
   dipindahkan saat pembaruan. **Proyek dari folder** memilih folder lewat
   Storage Access Framework lalu menyalin isinya menjadi proyek baru (folder
-  asli tidak diubah).
+  asli tidak diubah). **Clone dari remote** mengambil repositori Git HTTPS
+  menjadi proyek baru tanpa perlu aplikasi Git terpisah.
 - **Multi-tab** dengan indikator file belum tersimpan.
 - **Identitas Ncode** — ikon launcher adaptif (gradien biru→cyan), splash
   screen gelap dengan logo, dan kartu *Tentang* berlogo.
@@ -81,11 +84,14 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   `@baseUrl = ...` dipakai sebagai `{{baseUrl}}`, header dan body didukung.
   Respons menampilkan status, waktu, ukuran, body (JSON otomatis dirapikan),
   dan header; ada riwayat sesi, salin body, serta batas 1 MB agar ringan.
-- **Git lokal** — inisialisasi repositori di dalam proyek, **stage per
-  file**, commit hanya yang di-stage, branch lokal, amend, batalkan commit
-  terakhir, riwayat, diff, dan pulihkan proyek ke commit lama. Berjalan
-  offline tanpa binary Git dan tanpa akun; commit tetap kompatibel dengan
-  Git biasa. Nama/email author bisa diatur dari layar Git.
+- **Git lokal + remote HTTPS** — inisialisasi repositori di dalam proyek,
+  **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
+  commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
+  **Clone, fetch, pull (fast-forward), dan push** lewat smart HTTP HTTPS dengan
+  token opsional; token disimpan di penyimpanan privat aplikasi (per host),
+  tidak pernah ditulis ke `.git/config` atau file proyek. Berjalan offline
+  untuk operasi lokal tanpa binary Git; commit tetap kompatibel dengan Git
+  biasa. Nama/email author bisa diatur dari layar Git.
 - **Environment HTTP** — simpan base URL, token, dan variabel lain untuk
   **Development / Staging / Production**. Pilih environment dari layar HTTP
   client; nilainya menimpa variabel file tanpa mengedit `.http`. Variabel
@@ -178,6 +184,12 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   proyek baru dengan nama folder tersebut. Folder sumber tidak diubah. Cocok
   untuk membawa proyek dari aplikasi lain; untuk proyek besar, lebih cepat
   memakai **Impor ZIP**.
+- **Clone dari remote** (ikon awan di layar Proyek atau tombol di layar Git
+  saat proyek belum punya repo) meng-clone repositori Git HTTPS menjadi proyek
+  baru di folder internal aplikasi. Isi URL, username opsional (bawaan
+  `x-access-token`), token opsional, dan nama proyek opsional; branch default
+  langsung di-checkout. Kalau clone gagal, folder proyek dibersihkan lagi.
+  Clone remote kosong tetap membuat repo lokal kosong tanpa file sambutan.
 - Proyek bawaan bernama **Proyek utama**. Proyek ini tidak bisa dihapus dan
   tetap memakai folder `Ncode` lama, jadi memperbarui aplikasi tidak
   memindahkan atau menghilangkan file yang sudah ada.
@@ -268,9 +280,33 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
     seluruh file dengan commit lama lalu menyimpannya sebagai commit baru,
     jadi riwayat tidak hilang.
 
-  Semua berjalan offline dan tidak butuh akun. Commit ditulis sebagai objek
-  Git asli plus index v2, sehingga `git log`, `git status`, `git diff`, dan
-  `git fsck` di komputer tetap bisa membacanya.
+  **Remote Git (HTTPS + token):**
+
+  - Setelah repo diinisialisasi, buka tab **Perubahan** atau lembar **Branch**;
+    kartu/tile **Remote Git** menampilkan URL remote (ketuk ikon gear untuk
+    **Pengaturan remote**). Isi URL seperti `https://github.com/user/repo`
+    (akhiran `.git` ditambahkan otomatis), username opsional (bawaan
+    `x-access-token`), dan token akses opsional. Token disimpan per host di
+    penyimpanan privat aplikasi dan hanya dikirim sebagai header HTTP Basic;
+    token tidak ditulis ke `.git/config` atau folder proyek. URL remote
+    disimpan di `.git/config`.
+  - **Fetch** mengambil objek dan branch remote lalu memperbarui
+    `refs/remotes/origin/*` serta symref `origin/HEAD` tanpa mengubah file
+    proyek. **Pull** menjalankan fetch lalu memajukan branch aktif hanya kalau
+    bisa **fast-forward**; perubahan pada file terlacak atau file untracked
+    yang bentrok memblokir pull, dan tab editor ditutup setelah berhasil.
+    Kalau branch lokal dan remote sudah berbeda (ada commit di kedua sisi),
+    pull ditolak dengan pesan jelas. **Push** mengirim commit branch aktif ke
+    remote; kalau remote punya commit yang belum digabung, push ditolak dan
+    aplikasi menawarkan **Push paksa** dengan peringatan.
+  - Remote memakai protokol smart HTTP v0 (`git-upload-pack` dan
+    `git-receive-pack`) lewat `dart:io HttpClient`; dengan begitu clone dari
+    GitHub/GitLab (yang biasanya mengirim pack ber-delta) tetap bekerja — pack
+    diterima, delta diselesaikan, lalu objek disimpan sebagai objek lepas
+    lokal.
+  - Operasi lokal tetap berjalan offline dan tidak butuh akun. Commit ditulis
+    sebagai objek Git asli plus index v2, sehingga `git log`, `git status`,
+    `git diff`, dan `git fsck` di komputer tetap bisa membacanya.
 
 - **Environment** — pilih **Development**, **Staging**, **Production**, atau
   **Tanpa environment** dari dropdown di layar HTTP client. Variabel
@@ -497,10 +533,13 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 ## Keterbatasan saat ini
 
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
-- Belum ada terminal atau reorder tab. Git lokal sudah mendukung staging,
-  branch, amend, undo, dan restore, tetapi belum punya **push/pull/clone**,
-  merge, tag, atau konflik. Commit ditulis sebagai objek lepas sehingga
-  repositori yang sudah di-*pack* (`git gc`) belum bisa dibaca.
+- Belum ada terminal atau reorder tab. Git sudah mendukung staging, branch,
+  amend, undo, restore, serta **clone/fetch/pull/push remote HTTPS**; pull
+  masih **fast-forward saja** (belum ada merge, penanganan konflik, atau
+  pemilih branch remote), belum ada UI tag, dan remote SSH belum didukung.
+  Commit ditulis sebagai objek lepas sehingga repositori lokal yang sudah
+  di-*pack* (`git gc`) belum bisa dibaca (pack dari server remote tetap
+  didukung saat fetch/clone).
 - Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
   menyalin folder pilihan (bukan menautkannya), jadi perubahan pada folder
   asli tidak otomatis masuk ke proyek. Untuk memindahkan proyek, gunakan
@@ -517,9 +556,16 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   Fitur ini tidak meminta izin "semua file" agar tetap aman di Play Store.
 - **Git lokal** mengabaikan `.git`, `.dart_tool`, `.idea`, `.vscode`,
   `.gradle`, `node_modules`, dan `build` dari status/commit; pola `.gitignore`
-  lain belum dibaca. Repositori dengan object pack dari `git gc` belum
-  didukung; proyek Ncode baru selalu memakai objek lepas. Checkout branch
-  menutup tab yang terbuka agar isi editor tidak menimpa branch baru.
+  lain belum dibaca. Repositori lokal dengan object pack dari `git gc` belum
+  didukung; proyek Ncode baru selalu memakai objek lepas. Checkout branch,
+  pull fast-forward, dan restore proyek menutup tab yang terbuka agar isi
+  editor tidak menimpa versi baru. Submodule (gitlink) dilewati saat checkout.
+- **Remote Git** hanya HTTP(S) dengan token Basic (disarankan HTTPS; HTTP hanya
+  untuk server lokal/tepercaya); belum ada SSH key, tag, shallow clone, atau
+  penanganan konflik merge. Pull hanya fast-forward; bila branch berbeda dari
+  remote, selesaikan manual di komputer atau push branch lain. Token disimpan
+  di preferensi aplikasi per host, jadi jangan gunakan perangkat bersama untuk
+  repositori privat.
 - Riwayat file disimpan di penyimpanan aplikasi (bukan di workspace), maksimal
   20 snapshot per file, dan tidak ikut saat ekspor ZIP.
 - APK release memakai debug signing key (cukup untuk pemakaian pribadi).
@@ -533,7 +579,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
-- Terminal ringan (via `pty`) dan sinkronisasi Git (fetch/pull/push).
+- Terminal ringan (via `pty`) dan Git remote lanjutan (merge/konflik, tag,
+  SSH key, pemilih branch remote).
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin deklaratif untuk tema/snippet/template.
 

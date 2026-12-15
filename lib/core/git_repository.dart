@@ -4,6 +4,9 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'git_pack.dart';
+import 'git_remote_protocol.dart';
+
 /// Nama folder/file yang tidak pernah dianggap bagian dari repositori Git.
 const Set<String> kGitIgnoredNames = <String>{
   '.git',
@@ -132,7 +135,10 @@ class GitRepository {
   }
 
   /// Membuat struktur `.git` minimal dengan branch `main`.
-  Future<void> init() async {
+  ///
+  /// [writeGitignore] bisa dimatikan saat clone supaya `.gitignore` dari
+  /// remote tidak tertimpa file bawaan Ncode.
+  Future<void> init({bool writeGitignore = true}) async {
     if (await isInitialized()) {
       return;
     }
@@ -150,17 +156,54 @@ class GitRepository {
     );
     await File('$gitPath/description').writeAsString('Proyek Ncode\n');
     await Directory('$gitPath/refs/tags').create(recursive: true);
-    final ignore = File('$rootPath/.gitignore');
-    if (!await ignore.exists()) {
-      await ignore.writeAsString(
-        '.dart_tool/\n'
-        '.idea/\n'
-        '.vscode/\n'
-        '.gradle/\n'
-        'node_modules/\n'
-        'build/\n',
-      );
+    if (writeGitignore) {
+      final ignore = File('$rootPath/.gitignore');
+      if (!await ignore.exists()) {
+        await ignore.writeAsString(
+          '.dart_tool/\n'
+          '.idea/\n'
+          '.vscode/\n'
+          '.gradle/\n'
+          'node_modules/\n'
+          'build/\n',
+        );
+      }
     }
+  }
+
+  /// Apakah objek [hash] tersedia sebagai objek lepas di repositori ini.
+  Future<bool> hasObject(String hash) async {
+    if (!_validHash(hash)) {
+      return false;
+    }
+    return File(
+      '$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}',
+    ).exists();
+  }
+
+  /// Membaca objek Git mentah (tipe + isi) beserta hash-nya.
+  Future<GitRawObject> readRawObject(String hash) async {
+    final object = await _readObject(hash);
+    return GitRawObject(type: object.type, data: object.data, hash: hash);
+  }
+
+  /// Seperti [readRawObject], tetapi mengembalikan `null` kalau objek tidak ada.
+  Future<GitRawObject?> readRawObjectIfExists(String hash) async {
+    if (!_validHash(hash)) {
+      return null;
+    }
+    final file = File(
+      '$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}',
+    );
+    if (!await file.exists()) {
+      return null;
+    }
+    return readRawObject(hash);
+  }
+
+  /// Menulis objek Git mentah sebagai objek lepas dan mengembalikan hash-nya.
+  Future<String> writeRawObject(String type, List<int> body) {
+    return _writeObject(type, body);
   }
 
   Future<String> currentBranch() async {
@@ -746,6 +789,42 @@ class GitRepository {
     await file.writeAsBytes(bytes, flush: true);
   }
 
+  /// Apakah [ancestor] reachable dari [descendant] lewat rantai parentcommit.
+  ///
+  /// Semua parent commit diperiksa (termasuk merge commit dari remote).
+  Future<bool> isAncestor(String ancestor, String descendant) {
+    return _isAncestor(ancestor, descendant);
+  }
+
+  /// Memajukan branch aktif ke [hash] (fast-forward pull).
+  ///
+  /// Perubahan pada file terlacak dan file untracked yang akan tertimpa
+  /// memblokir operasi; tab editor ditutup oleh pemanggil setelah berhasil.
+  Future<void> fastForwardTo(String hash) async {
+    final commit = await readCommit(hash);
+    final tree = await flattenTree(commit.tree);
+    await _ensureCheckoutSafe(tree);
+    await _checkoutTree(tree);
+    await _writeHead(hash);
+    await _writeIndex(tree);
+  }
+
+  /// Menyiapkan working tree hasil clone untuk [branch] pada [hash].
+  ///
+  /// Dipakai hanya pada repositori yang baru diinisialisasi (index kosong).
+  Future<void> checkoutCloneBranch(String branch, String hash) async {
+    final error = branchNameError(branch);
+    if (error != null) {
+      throw GitObjectException(error);
+    }
+    final commit = await readCommit(hash);
+    final tree = await flattenTree(commit.tree);
+    await _checkoutTree(tree);
+    await _writeIndex(tree);
+    await File('$gitPath/HEAD').writeAsString('ref: refs/heads/$branch\n');
+    await _writeRef('refs/heads/$branch', hash);
+  }
+
   /// Identitas yang dipakai untuk commit berikutnya.
   Future<({String name, String email})> user() async {
     return _readUser();
@@ -783,6 +862,173 @@ class GitRepository {
       '',
     ]);
     await config.writeAsString(kept.join('\n'));
+  }
+
+  /// URL remote dari `.git/config` (mis. `[remote "origin"] url = ...`).
+  Future<String?> remoteUrl({String name = 'origin'}) async {
+    final config = File('$gitPath/config');
+    if (!await config.exists()) {
+      return null;
+    }
+    final header = '[remote "$name"]'.toLowerCase();
+    var inRemote = false;
+    for (final line in await config.readAsLines()) {
+      final trimmed = line.trim();
+      if (trimmed.startsWith('[')) {
+        inRemote = trimmed.toLowerCase() == header;
+        continue;
+      }
+      if (!inRemote || !trimmed.contains('=')) {
+        continue;
+      }
+      final split = trimmed.indexOf('=');
+      final key = trimmed.substring(0, split).trim().toLowerCase();
+      final value = trimmed.substring(split + 1).trim();
+      if (key == 'url' && value.isNotEmpty) {
+        return value;
+      }
+    }
+    return null;
+  }
+
+  /// Menyimpan URL remote ke `.git/config` beserta refspec fetch standar.
+  ///
+  /// URL dinormalkan dan tidak boleh memuat token di dalamnya.
+  Future<void> setRemoteUrl(String url, {String name = 'origin'}) async {
+    if (!RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(name)) {
+      throw GitObjectException('Nama remote tidak valid: $name');
+    }
+    final normalized = normalizeGitRemoteUrl(url);
+    final config = File('$gitPath/config');
+    final kept = <String>[];
+    final headerPattern = RegExp(
+      r'^\[remote\s+"([^"]*)"\]$',
+      caseSensitive: false,
+    );
+    var skip = false;
+    if (await config.exists()) {
+      for (final line in await config.readAsLines()) {
+        final trimmed = line.trim();
+        if (trimmed.startsWith('[')) {
+          final match = headerPattern.firstMatch(trimmed);
+          skip = match != null && match.group(1) == name;
+          if (skip) {
+            continue;
+          }
+        }
+        if (skip) {
+          continue;
+        }
+        kept.add(line);
+      }
+    }
+    while (kept.isNotEmpty && kept.last.trim().isEmpty) {
+      kept.removeLast();
+    }
+    kept.addAll(<String>[
+      '[remote "$name"]',
+      '\turl = $normalized',
+      '\tfetch = +refs/heads/*:refs/remotes/$name/*',
+      '',
+    ]);
+    await config.writeAsString('${kept.join('\n')}\n', flush: true);
+  }
+
+  /// Hash yang ditunjuk sebuah ref, atau `null` kalau ref belum ada.
+  Future<String?> refHash(String ref) => _readRef(ref);
+
+  /// Menulis ref langsung ke file di bawah `.git/<ref>`.
+  Future<void> writeRef(String ref, String hash) async {
+    if (!_validHash(hash)) {
+      throw GitObjectException('Hash tidak valid: $hash');
+    }
+    if (!ref.startsWith('refs/')) {
+      throw GitObjectException('Nama ref tidak valid: $ref');
+    }
+    await _writeRef(ref, hash);
+  }
+
+  /// Menghapus ref (termasuk entri di `packed-refs`).
+  Future<void> deleteRef(String ref) async {
+    if (!ref.startsWith('refs/')) {
+      throw GitObjectException('Nama ref tidak valid: $ref');
+    }
+    await _deleteRef(ref);
+  }
+
+  /// Semua ref di bawah [prefix] yang menunjuk hash valid (bukan symref).
+  Future<List<String>> refsUnder(String prefix) async {
+    final result = <String>{};
+    final directory = Directory('$gitPath/refs');
+    if (await directory.exists()) {
+      final base = directory.absolute.path;
+      await for (final entity in directory.list(recursive: true)) {
+        if (entity is! File) {
+          continue;
+        }
+        final absolute = entity.absolute.path;
+        if (!absolute.startsWith('$base/') && !absolute.startsWith('$base\\')) {
+          continue;
+        }
+        final relative =
+            absolute.substring(base.length + 1).replaceAll('\\', '/');
+        final ref = 'refs/$relative';
+        if (!ref.startsWith(prefix)) {
+          continue;
+        }
+        final value = (await entity.readAsString()).trim();
+        if (_validHash(value)) {
+          result.add(ref);
+        }
+      }
+    }
+    final packed = File('$gitPath/packed-refs');
+    if (await packed.exists()) {
+      for (final line in await packed.readAsLines()) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty || trimmed.startsWith('#')) {
+          continue;
+        }
+        final parts = trimmed.split(RegExp(r'\s+'));
+        if (parts.length >= 2 &&
+            parts[1].startsWith(prefix) &&
+            _validHash(parts[0])) {
+          result.add(parts[1]);
+        }
+      }
+    }
+    return result.toList()..sort();
+  }
+
+  /// Nama ref yang sedang ditunjuk `HEAD` (mis. `refs/heads/main`), atau
+  /// `null` kalau `HEAD` terlepas.
+  Future<String?> headRefName() => _headRef();
+
+  /// Mengarahkan `HEAD` ke branch [branch].
+  Future<void> setHeadBranch(String branch) async {
+    final error = branchNameError(branch);
+    if (error != null) {
+      throw GitObjectException(error);
+    }
+    await File('$gitPath/HEAD').writeAsString('ref: refs/heads/$branch\n');
+  }
+
+  /// Target symref (isi `ref: ...`), atau `null` kalau bukan symref.
+  Future<String?> symbolicRefTarget(String ref) async {
+    final file = File('$gitPath/$ref');
+    if (!await file.exists()) {
+      return null;
+    }
+    final value = (await file.readAsString()).trim();
+    return value.startsWith('ref: ') ? value.substring(5).trim() : null;
+  }
+
+  /// Menulis symref (mis. `refs/remotes/origin/HEAD`).
+  Future<void> writeSymbolicRef(String ref, String target) async {
+    final file = File('$gitPath/$ref');
+    await file.parent.create(recursive: true);
+    await file.writeAsString('ref: $target\n', flush: true);
+    await _removePackedRef(ref);
   }
 
   /// Memeriksa nama branch dan mengembalikan pesan kesalahan, atau `null`.
@@ -886,19 +1132,53 @@ class GitRepository {
   }
 
   Future<bool> _isAncestor(String ancestor, String descendant) async {
-    var current = descendant;
-    for (var depth = 0; depth < 5000; depth++) {
+    if (ancestor == descendant) {
+      return true;
+    }
+    final visited = <String>{};
+    final stack = <String>[descendant];
+    while (stack.isNotEmpty) {
+      final current = stack.removeLast();
       if (current == ancestor) {
         return true;
       }
-      final commit = await readCommit(current);
-      final parent = commit.parent;
-      if (parent == null) {
-        return false;
+      if (!visited.add(current)) {
+        continue;
       }
-      current = parent;
+      final object = await _readObject(current);
+      if (object.type != 'commit') {
+        continue;
+      }
+      stack.addAll(_commitParents(object.data));
     }
     return false;
+  }
+
+  static List<String> _commitParents(Uint8List data) {
+    final separator = _indexOfDoubleNewline(data);
+    final header = utf8.decode(
+      separator < 0 ? data : Uint8List.sublistView(data, 0, separator),
+      allowMalformed: true,
+    );
+    final parents = <String>[];
+    for (final line in const LineSplitter().convert(header)) {
+      if (line.startsWith('parent ')) {
+        final value = line.substring(7).trim();
+        if (_validHash(value)) {
+          parents.add(value);
+        }
+      }
+    }
+    return parents;
+  }
+
+  static int _indexOfDoubleNewline(Uint8List data) {
+    for (var index = 0; index + 1 < data.length; index++) {
+      if (data[index] == 0x0a && data[index + 1] == 0x0a) {
+        return index;
+      }
+    }
+    return -1;
   }
 
   /// Memastikan checkout tidak menghilangkan perubahan yang belum di-commit.
@@ -1010,6 +1290,10 @@ class GitRepository {
       }
       final sha = _hex(data.sublist(zero + 1, zero + 21));
       index = zero + 21;
+      if (mode == '160000') {
+        // Submodule (gitlink) bukan blob; belum didukung untuk checkout.
+        continue;
+      }
       if (mode == '40000' || mode == '040000') {
         await _flatten(sha, '$prefix$name/', files);
       } else {

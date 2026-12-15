@@ -6,13 +6,17 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/git_remote.dart';
 import '../core/git_repository.dart';
 import '../core/i18n.dart';
 import '../core/recent_files.dart';
 import '../core/text_diff.dart';
+import '../core/workspace_registry.dart';
 import '../services/editor_session.dart';
+import '../services/git_credentials_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/import_progress_dialog.dart';
+import '../widgets/remote_form_dialog.dart';
 
 /// Layar Git lokal: staging, commit, branch, diff, riwayat, dan restore.
 class GitScreen extends StatefulWidget {
@@ -32,12 +36,14 @@ class _GitScreenState extends State<GitScreen> {
   bool _working = false;
   bool _initialized = false;
   String? _error;
+  String? _remoteUrl;
+  GitRemoteCredentials _credentials = const GitRemoteCredentials();
   final TextEditingController _message = TextEditingController();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final path = context.read<WorkspaceService>().rootPath;
+    final path = Provider.of<WorkspaceService>(context).rootPath;
     if (_rootPath == path) {
       return;
     }
@@ -71,11 +77,17 @@ class _GitScreenState extends State<GitScreen> {
       List<GitCommitInfo> log = const <GitCommitInfo>[];
       List<GitBranchInfo> branches = const <GitBranchInfo>[];
       ({String name, String email})? user;
+      String? remoteUrl;
+      var credentials = const GitRemoteCredentials();
       if (initialized) {
         status = await Isolate.run(() => repo.status());
         log = await Isolate.run(() => repo.log(limit: 80));
         branches = await Isolate.run(() => repo.branches());
         user = await Isolate.run(() => repo.user());
+        remoteUrl = await repo.remoteUrl();
+        if (remoteUrl != null) {
+          credentials = await GitCredentialsService.loadForUrl(remoteUrl);
+        }
       }
       if (!mounted) {
         return;
@@ -86,6 +98,8 @@ class _GitScreenState extends State<GitScreen> {
         _log = log;
         _branches = branches;
         _user = user;
+        _remoteUrl = remoteUrl;
+        _credentials = credentials;
         _loading = false;
         _error = null;
       });
@@ -151,6 +165,9 @@ class _GitScreenState extends State<GitScreen> {
   }
 
   String _friendlyError(Object error) {
+    if (error is GitRemoteException) {
+      return context.tr(error.message, error.args);
+    }
     if (error is GitWorkingTreeDirty) {
       return context.tr(
         'Working tree masih kotor. Commit atau buang perubahan dulu.',
@@ -420,6 +437,322 @@ class _GitScreenState extends State<GitScreen> {
     }
   }
 
+  Future<T?> _runRemote<T>(
+    Future<T> Function(GitRemote remote) action, {
+    required String progressLabel,
+  }) async {
+    if (_working || !mounted) {
+      return null;
+    }
+    final repo = _repo;
+    final credentials = _credentials;
+    setState(() => _working = true);
+    try {
+      final result = await ImportProgress.run<T>(
+        context,
+        progressLabel,
+        () async {
+          await context.read<EditorSession>().saveAll();
+          return Isolate.run(
+            () => action(GitRemote(repo, credentials: credentials)),
+          );
+        },
+      );
+      if (!mounted) {
+        return result;
+      }
+      await _reload(silent: true);
+      return result;
+    } catch (error) {
+      if (mounted) {
+        await _reload(silent: true);
+      }
+      rethrow;
+    } finally {
+      if (mounted) {
+        setState(() => _working = false);
+      }
+    }
+  }
+
+  Future<void> _editRemote() async {
+    final result = await showRemoteFormDialog(
+      context,
+      cloneMode: false,
+      initialUrl: _remoteUrl ?? '',
+      initialUsername: _credentials.username,
+      initialToken: _credentials.token,
+    );
+    if (result == null || !mounted) {
+      return;
+    }
+    final repo = _repo;
+    setState(() => _working = true);
+    try {
+      await Isolate.run(() => repo.setRemoteUrl(result.url));
+      await GitCredentialsService.saveForUrl(
+        result.url,
+        username: result.username,
+        token: result.token,
+      );
+      if (!mounted) {
+        return;
+      }
+      await _reload(silent: true);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('Remote disimpan'))),
+      );
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _working = false);
+      }
+    }
+  }
+
+  Future<void> _fetch() async {
+    try {
+      final result = await _runRemote(
+        (remote) => remote.fetch(),
+        progressLabel: context.tr('Mengambil data dari remote…'),
+      );
+      if (result == null || !mounted) {
+        return;
+      }
+      final message = result.receivedObjects == 0
+          ? context.tr('Remote sudah sinkron dengan perangkat ini')
+          : context.tr('Fetch selesai: {count} objek baru dari remote', {
+              'count': result.receivedObjects,
+            });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+    }
+  }
+
+  Future<void> _pull() async {
+    final session = context.read<EditorSession>();
+    try {
+      final result = await _runRemote(
+        (remote) => remote.pull(),
+        progressLabel: context.tr('Menarik perubahan dari remote…'),
+      );
+      if (result == null || !mounted) {
+        return;
+      }
+      if (result.fastForwarded) {
+        await session.closeAll();
+        if (!mounted) {
+          return;
+        }
+        await _reload(silent: true);
+        if (!mounted) {
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('Pull selesai: branch {branch} maju ke {hash}', {
+                'branch': result.branch,
+                'hash': result.newHash.substring(0, 7),
+              }),
+            ),
+          ),
+        );
+      } else if (result.alreadyUpToDate) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('Branch sudah paling baru'))),
+        );
+      } else if (result.localAhead) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr(
+                'Branch lokal lebih maju dari remote. Gunakan Push untuk mengirim commit.',
+              ),
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+    }
+  }
+
+  Future<void> _push() async {
+    try {
+      final result = await _runRemote(
+        (remote) => remote.push(),
+        progressLabel: context.tr('Mengirim commit ke remote…'),
+      );
+      if (result == null || !mounted) {
+        return;
+      }
+      _showPushResult(result, forced: false);
+    } on GitNonFastForward catch (error) {
+      if (!mounted) {
+        return;
+      }
+      final confirmed = await _confirmForcePush(error);
+      if (confirmed != true || !mounted) {
+        return;
+      }
+      try {
+        final result = await _runRemote(
+          (remote) => remote.push(force: true),
+          progressLabel: context.tr('Push paksa ke remote…'),
+        );
+        if (result == null || !mounted) {
+          return;
+        }
+        _showPushResult(result, forced: true);
+      } catch (error) {
+        if (mounted) {
+          _showError(_friendlyError(error));
+        }
+      }
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+    }
+  }
+
+  Future<bool?> _confirmForcePush(GitNonFastForward error) {
+    final branch = _status?.branch ?? '';
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Push paksa?')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(dialogContext.tr(error.message, error.args)),
+            const SizedBox(height: 10),
+            Text(
+              dialogContext.tr(
+                'Push paksa akan menimpa riwayat branch "{branch}" di remote '
+                'dengan commit lokal. Perubahan remote yang belum ditarik '
+                'bisa hilang.',
+                {'branch': branch},
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Push paksa')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPushResult(GitPushResult result, {required bool forced}) {
+    if (!mounted) {
+      return;
+    }
+    final String message;
+    if (result.alreadyUpToDate) {
+      message = context.tr('Remote sudah paling baru');
+    } else if (result.createdBranch) {
+      message = context
+          .tr('Branch {branch} dibuat di remote ({count} objek dikirim)', {
+        'branch': result.branch,
+        'count': result.sentObjects,
+      });
+    } else if (forced) {
+      message = context.tr('Push paksa selesai: {count} objek dikirim', {
+        'count': result.sentObjects,
+      });
+    } else {
+      message = context.tr('Push selesai: {count} objek dikirim', {
+        'count': result.sentObjects,
+      });
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _cloneFromRemote() async {
+    final result = await showRemoteFormDialog(context, cloneMode: true);
+    if (result == null || !mounted) {
+      return;
+    }
+    await GitCredentialsService.saveForUrl(
+      result.url,
+      username: result.username,
+      token: result.token,
+    );
+    if (!mounted) {
+      return;
+    }
+    final service = context.read<WorkspaceService>();
+    final session = context.read<EditorSession>();
+    try {
+      final workspace = await ImportProgress.run<WorkspaceInfo>(
+        context,
+        context.tr('Meng-clone repositori…'),
+        () async {
+          await session.saveAll();
+          return service.createClonedWorkspace(
+            name: result.projectName,
+            url: result.url,
+            credentials: GitRemoteCredentials(
+              username: result.username,
+              token: result.token,
+            ),
+          );
+        },
+      );
+      if (!mounted) {
+        return;
+      }
+      await _reload();
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              'Proyek "{name}" di-clone dari remote',
+              {'name': workspace.name},
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      _showError(
+        context.tr('Gagal clone dari remote: {error}', {
+          'error': _friendlyError(error),
+        }),
+      );
+    }
+  }
+
   Future<void> _openBranchSheet() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -479,6 +812,69 @@ class _GitScreenState extends State<GitScreen> {
                           },
                         ),
                 ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.cloud_outlined),
+                title: Text(context.tr('Remote Git')),
+                subtitle: Text(
+                  _remoteUrl ?? context.tr('Belum diatur'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  tooltip: context.tr('Pengaturan remote'),
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    _editRemote();
+                  },
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _editRemote();
+                },
+              ),
+              if (_remoteUrl != null) ...<Widget>[
+                ListTile(
+                  leading: const Icon(Icons.cloud_download_outlined),
+                  title: Text(context.tr('Fetch dari remote')),
+                  subtitle: Text(
+                    context.tr('Ambil commit dan branch tanpa mengubah file'),
+                  ),
+                  onTap: _working
+                      ? null
+                      : () {
+                          Navigator.of(sheetContext).pop();
+                          _fetch();
+                        },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.call_received),
+                  title: Text(context.tr('Pull dari remote')),
+                  subtitle: Text(
+                    context.tr('Tarik perubahan dengan fast-forward aman'),
+                  ),
+                  onTap: _working
+                      ? null
+                      : () {
+                          Navigator.of(sheetContext).pop();
+                          _pull();
+                        },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.cloud_upload_outlined),
+                  title: Text(context.tr('Push ke remote')),
+                  subtitle: Text(
+                    context.tr('Kirim commit branch aktif ke remote'),
+                  ),
+                  onTap: _working
+                      ? null
+                      : () {
+                          Navigator.of(sheetContext).pop();
+                          _push();
+                        },
+                ),
+              ],
             ],
           ),
         );
@@ -1080,13 +1476,121 @@ class _GitScreenState extends State<GitScreen> {
       );
     }
     if (!_initialized) {
-      return _GitIntro(onInit: _init);
+      return _GitIntro(onInit: _init, onClone: _cloneFromRemote);
     }
     return TabBarView(
       children: <Widget>[
         _buildChanges(context, _status!),
         _buildHistory(context),
       ],
+    );
+  }
+
+  Widget _buildRemoteCard(BuildContext context) {
+    final url = _remoteUrl;
+    final scheme = Theme.of(context).colorScheme;
+    final enabled = !_working && url != null;
+    const buttonPadding = EdgeInsets.symmetric(horizontal: 8);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.cloud_outlined,
+                  color: url != null ? scheme.primary : null,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        context.tr('Remote Git'),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        url ?? context.tr('Belum diatur'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      if (url != null) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Text(
+                          _credentials.hasToken
+                              ? context.tr('Token tersimpan di perangkat')
+                              : context.tr('Tanpa token'),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: context.tr('Pengaturan remote'),
+                  onPressed: _working ? null : _editRemote,
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: buttonPadding,
+                        minimumSize: const Size(0, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: enabled ? _fetch : null,
+                      child: Text(context.tr('Fetch')),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: buttonPadding,
+                        minimumSize: const Size(0, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: enabled ? _pull : null,
+                      child: Text(context.tr('Pull')),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        padding: buttonPadding,
+                        minimumSize: const Size(0, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: enabled ? _push : null,
+                      child: Text(context.tr('Push')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1099,6 +1603,7 @@ class _GitScreenState extends State<GitScreen> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 28),
         children: <Widget>[
+          _buildRemoteCard(context),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Row(
@@ -1366,9 +1871,10 @@ class _SectionHeader extends StatelessWidget {
 }
 
 class _GitIntro extends StatelessWidget {
-  const _GitIntro({required this.onInit});
+  const _GitIntro({required this.onInit, required this.onClone});
 
   final VoidCallback onInit;
+  final VoidCallback onClone;
 
   @override
   Widget build(BuildContext context) {
@@ -1389,9 +1895,10 @@ class _GitIntro extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               context.tr(
-                'Git lokal berjalan sepenuhnya offline di dalam proyek. '
-                'Stage file, buat commit, pindah branch, dan pulihkan versi '
-                'lama tanpa akun atau server.',
+                'Git lokal berjalan offline di dalam proyek. Stage file, buat '
+                'commit, pindah branch, dan pulihkan versi lama tanpa akun '
+                'atau server. Untuk sinkronisasi, atur remote HTTPS setelah '
+                'inisialisasi.',
               ),
               textAlign: TextAlign.center,
             ),
@@ -1400,6 +1907,12 @@ class _GitIntro extends StatelessWidget {
               onPressed: onInit,
               icon: const Icon(Icons.account_tree),
               label: Text(context.tr('Inisialisasi Git')),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: onClone,
+              icon: const Icon(Icons.cloud_download_outlined),
+              label: Text(context.tr('Clone dari remote')),
             ),
             const SizedBox(height: 12),
             Text(

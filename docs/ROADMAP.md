@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.17.1)
+## 1. Status sekarang (v1.18.0)
 
 Sudah jalan di source:
 
@@ -71,14 +71,18 @@ Sudah jalan di source:
   sisa impor yang terputus dibersihkan saat aplikasi dibuka lagi,
 - **duplikat proyek** — menyalin seluruh proyek ke proyek baru tanpa
   `.git`/`node_modules`/`build`, berguna untuk eksperimen atau cadangan cepat,
-- **Git lokal** — inisialisasi repositori, staging per file, commit hanya
-  yang di-stage, branch lokal, amend, undo commit, riwayat, diff, restore
-  proyek, dan identitas author. Ditulis murni di Dart (objek lepas + index
-  v2) supaya tetap offline tanpa binary Git.
+- **Git lokal + remote HTTPS** — inisialisasi repositori, staging per file,
+  commit hanya yang di-stage, branch lokal, amend, undo commit, riwayat, diff,
+  restore proyek, dan identitas author. **Clone, fetch, pull (fast-forward),
+  dan push** lewat smart HTTP v0 (`git-upload-pack`/`git-receive-pack`) dengan
+  token Basic opsional; token disimpan per host di preferensi privat aplikasi,
+  tidak pernah ditulis ke `.git/config` atau file proyek. Pack ber-delta
+  (termasuk `OFS_DELTA`/`REF_DELTA` dan thin pack) bisa dibaca saat
+  fetch/clone. Inti Git ditulis murni di Dart (objek lepas + index v2) supaya
+  operasi lokal tetap offline tanpa binary Git.
 
-Belum ada: signing key rilis, kebijakan privasi,
-in-app purchase, telemetri, CI signing, pemilih folder eksternal, dan
-sinkronisasi Git (remote).
+Belum ada: signing key rilis, kebijakan privasi, in-app purchase, telemetri,
+CI signing, pemilih folder eksternal, merge/konflik Git, dan UI tag.
 
 ---
 
@@ -125,7 +129,7 @@ Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
 - multi-workspace + impor folder SAF native
 - **ganti massal di seluruh proyek** (bukan cuma cari)
 - **rapikan seluruh proyek** dan dukungan format JSX/TSX
-- sinkronisasi Git (fetch/pull/push) dengan token
+- Git remote lanjutan (merge/konflik, tag, dan dukungan SSH)
 - plugin deklaratif (tema/snippet/template)
 
 ### Pro+ / Langganan (fitur server)
@@ -199,15 +203,18 @@ biaya server; langganan hanya untuk yang malas setting.
 - [ ] Edit satu halaman penampil (opsional, dengan peringatan)
 - [ ] Cari & ganti di seluruh proyek (bukan hanya cari)
 
-### v2.0 — Git (butuh plugin native, 4–6 minggu)
-- [ ] Status, diff, stage, commit
-- [ ] Clone/pull/push via HTTPS + token
-- [ ] Branch sederhana
-- [ ] Konflik: minimal tampilkan penanda
+### v1.18 — Git remote (selesai)
+- [x] Status, diff, stage, commit, branch lokal, amend, undo, restore
+- [x] Clone/fetch/pull fast-forward/push via HTTPS + token
+- [x] Tracking ref `refs/remotes/origin/*` dan symref `origin/HEAD`
+- [x] Pack decoder dengan delta (`OFS_DELTA`/`REF_DELTA`) dan thin pack
+- [ ] Konflik/merge: minimal tampilkan penanda dan selesaikan manual
+- [ ] Tag UI dan pemilih branch remote
 
-Catatan: jangan pakai shell `git`; Android tidak menyediakannya. Opsi:
-`libgit2` lewat FFI/native plugin, atau implementasi protokol terbatas. Ini
-fitur paling mahal secara teknis — jadikan pembeda Pro.
+Catatan: tidak memakai shell `git` (Android tidak menyediakannya). Protokol
+smart HTTP v0 dan packfile diimplementasikan langsung di Dart; operasi lokal
+memakai objek lepas + index v2. Pull sengaja fast-forward saja supaya tidak
+pernah menimpa commit lokal tanpa persetujuan.
 
 ### v2.1 — Sistem plugin (4–8 minggu)
 Target awal: plugin **deklaratif** (tema, snippet, template, perintah
@@ -280,7 +287,7 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Console preview** | Debug JS tanpa buka browser desktop | Sedang | ✅ |
 | **Formatter (HTML/CSS/JSON/JS/TS)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JSX menyusul) |
 | **HTTP/API client (.http)** | Pembeda unik: edit kode + uji endpoint di satu app | Sedang-tinggi | ✅ |
-| **Git lokal** | Staging/branch/amend/restore sudah ada; sinkronisasi menyusul | Tinggi | ✅ / lanjut |
+| **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS; merge/tag menyusul | Tinggi | ✅ / lanjut |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
 | **Tema & ikon marketplace** | Monetisasi konten, bukan cuma fitur | Sedang | Ide |
 | **FTP/WebDAV/SFTP** | Ceruk hosting statis; sedikit pesaing | Tinggi | Ide |
@@ -319,15 +326,16 @@ memakainya.
     menjadi proyek baru dengan progres, lalu buka otomatis.
 15. **v1.16 "Git lokal"** — inisialisasi repositori, status, commit,
     riwayat, diff, dan restore file tanpa binary Git.
-16. **v1.17 "Git lokal lengkap" (rilis ini)** — staging per file, commit
-    terpilih, branch/checkout, amend, undo commit, restore proyek, dan
-    identitas author.
-17. **v1.18 "Folder eksternal langsung"** — virtual filesystem SAF agar folder
+16. **v1.17 "Git lokal lengkap"** — staging per file, commit terpilih,
+    branch/checkout, amend, undo commit, restore proyek, dan identitas author.
+17. **v1.18 "Git remote" (rilis ini)** — clone, fetch, pull fast-forward, dan
+    push lewat HTTPS + token; pack ber-delta, tracking branch remote, clone
+    jadi proyek baru, dan token tersimpan aman di perangkat.
+18. **v1.19 "Folder eksternal langsung"** — virtual filesystem SAF agar folder
     bisa diedit tanpa menyalin, termasuk pencarian, preview, dan ekspor.
-18. **v2.0 "Sinkronisasi Git & plugin"** — fetch/pull/push dengan token,
-    penanganan konflik dasar, lalu plugin deklaratif setelah ada pengguna
-    aktif.
-19. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+19. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, pemilih branch
+    remote, SSH key, lalu plugin deklaratif setelah ada pengguna aktif.
+20. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -340,7 +348,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.17.1+27` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.18.0+28` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
@@ -372,8 +380,9 @@ memakainya.
 5. Rapikan signing + CI + rilis **closed testing**.
 6. Kumpulkan feedback, baru tentukan fitur Pro.
 
-Kalau sudah ada 100+ penguji aktif, baru masuk Git/AI/plugin. Membangun plugin
-system sebelum ada pengguna biasanya membuang waktu.
+Kalau sudah ada 100+ penguji aktif, baru masuk AI/plugin dan Git lanjutan
+(merge/konflik, tag). Membangun plugin system sebelum ada pengguna biasanya
+membuang waktu.
 
 ---
 
