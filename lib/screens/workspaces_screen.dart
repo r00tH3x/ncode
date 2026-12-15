@@ -175,12 +175,17 @@ class WorkspacesScreen extends StatelessWidget {
     WorkspaceInfo workspace,
   ) async {
     final service = context.read<WorkspaceService>();
+    final session = context.read<EditorSession>();
     final messenger = ScaffoldMessenger.of(context);
     try {
       final duplicate = await ImportProgress.run<WorkspaceInfo?>(
         context,
         context.tr('Menduplikasi proyek…'),
-        () => service.duplicateWorkspace(workspace.id),
+        () async {
+          // Perubahan yang masih di buffer editor ikut tersalin.
+          await session.saveAll();
+          return service.duplicateWorkspace(workspace.id);
+        },
       );
       if (!context.mounted) {
         return;
