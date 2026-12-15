@@ -16,6 +16,7 @@ import '../widgets/import_progress_dialog.dart';
 import '../widgets/quick_open_sheet.dart';
 import '../widgets/recent_files_sheet.dart';
 import '../widgets/zip_export_dialog.dart';
+import 'dev_server_screen.dart';
 import 'editor_screen.dart';
 import 'git_screen.dart';
 import 'http_files_screen.dart';
@@ -106,6 +107,19 @@ class HomeScreen extends StatelessWidget {
                     builder: (_) => const HttpFilesScreen(),
                   ),
                 );
+              } else if (value == 'dev_server') {
+                final id = workspace.activeId;
+                if (id != null) {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => DevServerScreen(
+                        workspaceId: id,
+                        projectName: workspace.activeWorkspaceName,
+                        projectRoot: workspace.rootPath,
+                      ),
+                    ),
+                  );
+                }
               } else if (value == 'git_local') {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -153,6 +167,10 @@ class HomeScreen extends StatelessWidget {
               PopupMenuItem<String>(
                 value: 'http_client',
                 child: Text(menuContext.tr('HTTP client')),
+              ),
+              PopupMenuItem<String>(
+                value: 'dev_server',
+                child: Text(menuContext.tr('Dev server')),
               ),
               PopupMenuItem<String>(
                 value: 'git_local',

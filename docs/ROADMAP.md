@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.19.0)
+## 1. Status sekarang (v1.20.0)
 
 Sudah jalan di source:
 
@@ -66,6 +66,16 @@ Sudah jalan di source:
   sendiri, dipilih dari layar request dan menimpa variabel file; variabel
   rahasia disamarkan di UI dan riwayat, tidak masuk file proyek, dan disimpan
   di preferensi privat aplikasi,
+- **dynamic dev server** — serve file statis dengan MIME lengkap, redirect
+  folder, fallback SPA untuk React/Vue, CORS + preflight `OPTIONS`, Basic
+  auth, reverse proxy per prefix terpanjang (method/path/query/header/body
+  diteruskan, `X-Forwarded-*` ditambahkan), HTTPS lokal dengan sertifikat PEM
+  pengguna, dan log request real-time (status, durasi, ukuran, remote,
+  user-agent, target proxy). Profil server disimpan per proyek (tambah,
+  duplikat, ganti nama, hapus), default bind `127.0.0.1`, akses LAN wajib
+  dikonfirmasi, dan foreground service Android menjaga server tetap hidup
+  dengan tombol Hentikan di notifikasi. File/folder tersembunyi, traversal,
+  dan symlink keluar proyek ditolak,
 - **multi-proyek** — beberapa proyek dalam satu aplikasi dengan pemilih
   proyek, folder terpisah, dan daftar tab per proyek; proyek bawaan tetap
   memakai folder lama agar aman saat pembaruan,
@@ -88,7 +98,8 @@ Sudah jalan di source:
   (`OFS_DELTA`/`REF_DELTA` + thin pack) dibaca saat fetch/clone.
 
 Belum ada: signing key rilis, kebijakan privasi, in-app purchase, telemetri,
-CI signing, pemilih folder eksternal, merge/konflik Git, dan UI tag.
+CI signing, pemilih folder eksternal, merge/konflik Git, UI tag, SQLite
+Studio, SSH/SFTP, dan runtime PHP.
 
 ---
 
@@ -241,6 +252,26 @@ pernah menimpa commit lokal tanpa persetujuan.
       `http_history`, dan exception ber-placeholder
 - [ ] Konflik/merge, UI tag, dan SSH key Git (dilanjutkan di v2.0)
 
+### v1.20 — Dynamic Dev Server (selesai)
+- [x] Serve file statis + MIME, HEAD, redirect folder, dan proteksi
+      file/folder tersembunyi, traversal, serta symlink keluar proyek
+- [x] Fallback SPA (`index.html`) hanya untuk navigasi HTML tanpa ekstensi
+- [x] CORS + preflight `OPTIONS`, Basic auth, dan validasi konfigurasi yang
+      bisa diterjemahkan
+- [x] Reverse proxy prefix terpanjang dengan streaming request/response,
+      `X-Forwarded-For`/`Proto`/`Host`, dan opsi buang prefix
+- [x] HTTPS lokal opsional lewat sertifikat + private key PEM pengguna
+- [x] Log request real-time (maks. 200) dengan detail, salin log, dan salin URL
+- [x] Profil server per proyek (tambah, duplikat, ganti nama, hapus) dan
+      konfirmasi perubahan belum tersimpan
+- [x] Foreground service Android + notifikasi dengan tombol Hentikan dan
+      fallback aman bila channel native tidak tersedia
+- [x] Layar Dev server (tab Server/Log), pratinjau WebView, dan entri menu
+      beranda + Pengaturan
+- [x] Test murni untuk codec profil, static/SPA, traversal, CORS, auth,
+      proxy, log, dan error konfigurasi
+- [ ] PHP/MySQL/SSH server dan WebSocket proxy (milestone berikutnya)
+
 ### v2.1 — Sistem plugin (4–8 minggu)
 Target awal: plugin **deklaratif** (tema, snippet, template, perintah
 sederhana), bukan kode arbitrer.
@@ -356,11 +387,19 @@ memakainya.
 17. **v1.18 "Git remote"** — clone, fetch, pull fast-forward, dan push lewat
     HTTPS + token; pack ber-delta, tracking branch remote, clone jadi proyek
     baru, dan token tersimpan aman di perangkat.
-18. **v1.19 "Workbench HTTP & Git andal" (rilis ini)** — composer HTTP ala
+18. **v1.19 "Workbench HTTP & Git andal"** — composer HTTP ala
     Postman dengan auth/environment/riwayat persisten, branch remote picker,
     dukungan `.gitignore`, mode file, proteksi checkout, dan pack lokal.
-19. **v1.20 "Folder eksternal langsung"** — virtual filesystem SAF agar folder
-    bisa diedit tanpa menyalin, termasuk pencarian, preview, dan ekspor.
+19. **v1.20 "Dynamic Dev Server" (rilis ini)** — server statis/SPA, reverse
+    proxy, CORS, Basic auth, HTTPS lokal, log request, profil per proyek, dan
+    foreground service Android dengan notifikasi Hentikan.
+20. **v1.21 "SQLite Studio"** — buka `.db`, jelajah tabel, query, edit baris,
+    impor/ekspor CSV/SQL, dan endpoint REST lokal opsional.
+21. **v1.22 "SSH/SFTP client"** — koneksi remote, jelajah file, edit, upload,
+    dan terminal ringan.
+22. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
+    plugin deklaratif setelah ada pengguna aktif.
+23. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 20. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
     plugin deklaratif setelah ada pengguna aktif.
 21. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
@@ -376,7 +415,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.19.0+29` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.20.0+30` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

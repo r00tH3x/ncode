@@ -6,6 +6,7 @@ import '../core/editor_theme.dart';
 import '../core/i18n.dart';
 import '../services/settings_service.dart';
 import '../services/workspace_service.dart';
+import 'dev_server_screen.dart';
 import 'http_environments_screen.dart';
 import 'workspaces_screen.dart';
 
@@ -67,6 +68,33 @@ class SettingsScreen extends StatelessWidget {
                 builder: (_) => const HttpEnvironmentsScreen(),
               ),
             ),
+          ),
+          const Divider(),
+          _SectionTitle(context.tr('Server')),
+          ListTile(
+            leading: const Icon(Icons.dns_outlined),
+            title: Text(context.tr('Dynamic dev server')),
+            subtitle: Text(
+              context.tr(
+                'Serve proyek, fallback SPA, reverse proxy, auth, log request',
+              ),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              final id = workspace.activeId;
+              if (id == null) {
+                return;
+              }
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DevServerScreen(
+                    workspaceId: id,
+                    projectName: workspace.activeWorkspaceName,
+                    projectRoot: workspace.rootPath,
+                  ),
+                ),
+              );
+            },
           ),
           const Divider(),
           _SectionTitle(context.tr('Editor')),

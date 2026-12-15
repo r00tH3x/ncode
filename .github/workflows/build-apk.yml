@@ -59,12 +59,13 @@ jobs:
           cp -R android_res/. android/app/src/main/res/
           find android/app/src/main/res -name 'ic_launcher*' -o -name 'splash_logo*' | sort
 
-      - name: Pasang jembatan SAF (impor folder)
+      - name: Pasang jembatan native (SAF + foreground service Dev server)
         run: |
           PKG_DIR=android/app/src/main/kotlin/com/nusacode/ncode
           mkdir -p "$PKG_DIR"
           cp android_src/MainActivity.kt "$PKG_DIR/MainActivity.kt"
           cp android_src/SafImportBridge.kt "$PKG_DIR/SafImportBridge.kt"
+          cp android_src/DevServerService.kt "$PKG_DIR/DevServerService.kt"
           ls -l "$PKG_DIR"
 
       - name: Patch AndroidManifest
@@ -80,7 +81,13 @@ jobs:
             sed -i 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"|' "$MANIFEST"
           fi
           sed -i 's/android:label="ncode"/android:label="Ncode"/' "$MANIFEST"
-          grep -nE 'android:(icon|roundIcon|label)' "$MANIFEST"
+          if ! grep -q 'FOREGROUND_SERVICE' "$MANIFEST"; then
+            sed -i 's|<application|    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' "$MANIFEST"
+          fi
+          if ! grep -q 'DevServerService' "$MANIFEST"; then
+            sed -i 's|</application>|        <service android:name=".DevServerService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>|' "$MANIFEST"
+          fi
+          grep -nE 'android:(icon|roundIcon|label)|uses-permission|DevServerService|foregroundServiceType' "$MANIFEST"
 
       - name: Ambil dependency
         run: flutter pub get

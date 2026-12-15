@@ -7,7 +7,8 @@ proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **antarmuka dua bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
-(tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, request dari
+(tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
+yang Anda nyalakan sendiri—termasuk akses LAN dan reverse proxy—request dari
 HTTP client, dan operasi Git remote yang Anda jalankan sendiri).
 
 > **Nama & paket:** nama tampilan **Ncode**, payung merek **Nusacode**,
@@ -19,9 +20,10 @@ HTTP client, dan operasi Git remote yang Anda jalankan sendiri).
 > templates, custom snippets, local file history, live preview, an HTTP/API
 > client, large-file viewer, and an Indonesian/English UI. Local Git plus
 > clone/fetch/pull/push over HTTPS are built in. Files stay on your device; the
-> app only uses the network for the local `127.0.0.1` preview, requests you
-> send yourself from the HTTP client, and remote Git operations you start
-> yourself. Switch the language in **Settings → App language**.
+> app only uses the network for the local `127.0.0.1` preview, the optional
+> Dev Server you start yourself (including LAN access and reverse proxy),
+> requests you send yourself from the HTTP client, and remote Git operations
+> you start yourself. Switch the language in **Settings → App language**.
 
 ---
 
@@ -90,6 +92,16 @@ HTTP client, dan operasi Git remote yang Anda jalankan sendiri).
   Request**, salin body, serta batas 1 MB agar ringan. Riwayat request
   tersimpan permanen (maksimal 50 entri, body dipotong 64 KB) dengan nilai
   rahasia environment dan header Authorization disamarkan.
+- **Dynamic Dev Server** — jalankan proyek web langsung dari HP: serve file
+  statis dengan MIME lengkap, redirect folder, **fallback SPA** untuk
+  React/Vue, **CORS**, **Basic auth**, **reverse proxy** per prefix (mis.
+  `/api` → server Express), **HTTPS lokal** dengan sertifikat PEM sendiri, dan
+  **log request real-time** (status, durasi, ukuran, remote, target proxy).
+  Profil server disimpan per proyek — tambah, duplikat, ganti nama, atau
+  hapus profil. **Foreground service Android + notifikasi** menjaga server
+  tetap hidup saat aplikasi di background; tombol **Hentikan** tersedia di
+  notifikasi. URL localhost/LAN bisa disalin atau langsung dibuka di browser
+  dalam aplikasi. Default bind `127.0.0.1`; akses LAN harus dikonfirmasi.
 - **Git lokal + remote HTTPS** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
@@ -274,6 +286,53 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   sendiri dengan nama dan isi awal pilihan: GET sederhana, POST JSON, atau
   kerangka kosong. Tombol **Buat contoh api.http** tetap tersedia kalau
   workspace belum punya file `.http`.
+- **Dynamic Dev Server** — buka **⋮ → Dev server** (atau **Pengaturan →
+  Server**). Layar ini punya dua tab: **Server** untuk konfigurasi dan **Log**
+  untuk request yang masuk.
+
+  1. Pilih atau buat **profil server**. Setiap proyek punya daftar profil
+     sendiri; menu **⋮** di samping dropdown bisa menambah, menduplikasi,
+     mengganti nama, atau menghapus profil.
+  2. Atur **Port** (bawaan 8080), **Folder root** relatif proyek (`.`,
+     `public`, atau `dist`), dan **Alamat bind**:
+     **Lokal (127.0.0.1)**, **Jaringan lokal (0.0.0.0)**, atau **Alamat
+     kustom**. Akses non-localhost menampilkan peringatan keamanan sebelum
+     server dinyalakan.
+  3. Nyalakan **Fallback SPA** agar path tanpa ekstensi (mis.
+     `/dashboard/pengguna`) diarahkan ke `index.html` untuk React/Vue.
+     Aktifkan **CORS** bila frontend dan API berbeda origin; preflight
+     `OPTIONS` dijawab otomatis. Aktifkan **Basic auth** untuk mewajibkan
+     username/password pada semua request.
+  4. **Reverse proxy**: tambahkan aturan prefix path → URL target. Contoh
+     `/api` → `http://127.0.0.1:3000` dengan **Buang prefix path** aktif
+     membuat `/api/users` diteruskan sebagai `/users`; kalau dimatikan,
+     path `/api/users` dipertahankan. Aturan dengan prefix paling spesifik
+     menang. Header `X-Forwarded-For`, `X-Forwarded-Proto`, dan
+     `X-Forwarded-Host` ikut dikirim.
+  5. **HTTPS lokal (opsional)**: isi path sertifikat dan private key PEM
+     relatif terhadap folder proyek (mis. `certs/dev-cert.pem` dan
+     `certs/dev-key.pem`). Biarkan kosong untuk HTTP biasa. Ncode tidak
+     membuat sertifikat sendiri.
+  6. Tekan **Mulai server**. Kartu status menampilkan URL localhost dan semua
+     alamat IPv4 LAN yang terdeteksi. Ketuk ikon salin per URL, **Salin semua
+     URL**, atau **Buka di browser** untuk membuka server di WebView dalam
+     aplikasi.
+  7. Buka tab **Log** untuk melihat request terbaru (maksimal 200): method,
+     path, status, durasi, ukuran, remote, user-agent, dan target proxy. Ketuk
+     baris untuk detail, lalu **Salin log** atau **Salin URL**. Tombol
+     **Bersihkan** menghapus log di sesi itu.
+
+  Saat server berjalan, notifikasi **Ncode Dev Server** muncul (Android 13+
+  meminta izin notifikasi). Tombol **Hentikan** di notifikasi mematikan
+  server. Jika aplikasi ditutup paksa oleh sistem, foreground service
+  membantu menjaga proses tetap hidup; tetap matikan server lewat tombol
+  **Hentikan** bila sudah selesai agar baterai tidak terpakai.
+
+  File tersembunyi dan folder seperti `.git`, `.env`, `.dart_tool`, dan
+  `.vscode` tidak pernah disajikan. Symlink yang mengarah keluar folder
+  proyek juga ditolak, dan URL traversal `..` diblokir. Ini bukan pengganti
+  server produksi: jangan memakai Basic auth dengan password yang sama
+  seperti akun penting, dan jangan membuka server ke internet publik.
 - **Git lokal** — buka **⋮ → Git lokal**. Tekan **Inisialisasi Git** sekali
   per proyek; Ncode membuat `.git` dengan branch `main` dan `.gitignore`
   awal.
@@ -440,9 +499,12 @@ bash tool/bootstrap.sh
 Skrip itu akan:
 
 1. membuat scaffold `android/` dari template Flutter,
-2. menambahkan izin `INTERNET` + `usesCleartextTraffic` (untuk preview lokal),
-3. menaikkan `minSdk` ke 21,
-4. menjalankan `flutter pub get`, `flutter analyze`, dan build APK.
+2. menambahkan izin `INTERNET`, `FOREGROUND_SERVICE`,
+   `FOREGROUND_SERVICE_DATA_SYNC`, dan `POST_NOTIFICATIONS`, plus
+   `usesCleartextTraffic` untuk preview/dev server lokal,
+3. memasang jembatan native SAF dan `DevServerService` (foreground service),
+4. menaikkan `minSdk` ke 21,
+5. menjalankan `flutter pub get`, `flutter analyze`, dan build APK.
 
 Hasil: `build/app/outputs/flutter-apk/ncode-release.apk`.
 
@@ -457,20 +519,32 @@ Lalu edit `android/app/src/main/AndroidManifest.xml`:
 
 ```xml
 <uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
 <application
     android:usesCleartextTraffic="true"
     android:label="Ncode"
     ... >
+    <service
+        android:name=".DevServerService"
+        android:exported="false"
+        android:foregroundServiceType="dataSync" />
+</application>
 ```
+
+Salin juga `android_src/MainActivity.kt`, `SafImportBridge.kt`, dan
+`DevServerService.kt` dari folder `android_src/` ke
+`android/app/src/main/kotlin/com/nusacode/ncode/`, lalu:
 
 ```bash
 flutter pub get
 flutter build apk --release
 ```
 
-> `usesCleartextTraffic` hanya dipakai untuk `http://127.0.0.1` (preview lokal),
-> bukan untuk membuka situs HTTP luar.
+> `usesCleartextTraffic` dipakai untuk `http://127.0.0.1` (preview/dev server
+> lokal), bukan untuk membuka situs HTTP luar.
 
 ---
 
@@ -488,6 +562,8 @@ lib/
 │   └── specs.dart               # kata kunci, tag, atribut, snippet
 ├── core/
 │   ├── app_info.dart            # nama & versi tampilan (rebranding)
+│   ├── dev_server.dart          # server HTTP statis/SPA/proxy/auth/log
+│   ├── dev_server_config.dart   # profil + konfigurasi server per proyek
 │   ├── editor_theme.dart        # daftar tema syntax highlight
 │   ├── language_registry.dart   # ekstensi file -> mode highlight + spec
 │   ├── text_diff.dart           # diff baris (Myers) + pelipatan konteks
@@ -506,6 +582,8 @@ lib/
 │   ├── template_service.dart    # template proyek bawaan
 │   ├── snippet_service.dart     # snippet buatan pengguna
 │   ├── local_history_service.dart   # snapshot file untuk pemulihan
+│   ├── dev_server_service.dart  # start/stop, profil, URL, log server
+│   ├── dev_server_foreground.dart   # jembatan foreground service Android
 │   └── preview_server.dart      # HTTP lokal + auto-reload
 ├── widgets/
 │   ├── file_explorer.dart       # pohon proyek + CRUD (dipakai home & editor)
@@ -518,10 +596,16 @@ lib/
     ├── home_screen.dart         # beranda: pohon proyek + menu alat
     ├── editor_screen.dart       # tab, toolbar, panel proyek, autocomplete
     ├── preview_screen.dart      # WebView live preview + console + viewport
+    ├── dev_server_screen.dart   # konfigurasi server, log, browser in-app
     ├── project_search_screen.dart  # cari di seluruh proyek
     ├── template_picker_screen.dart # pilih template proyek
     ├── snippet_manager_screen.dart # kelola snippet
     └── settings_screen.dart     # pengaturan
+
+android_src/
+├── MainActivity.kt              # kanal SAF + dev server + izin notifikasi
+├── SafImportBridge.kt           # impor folder lewat SAF
+└── DevServerService.kt          # foreground service + notifikasi Hentikan
 
 docs/
 └── ROADMAP.md                   # rencana fitur & monetisasi Play Store
@@ -601,6 +685,15 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   environment dan header Authorization disamarkan di riwayat, tetapi body
   request/respons lain yang memuat rahasia literal di luar environment tetap
   tersimpan apa adanya—bersihkan riwayat bila menguji token pribadi.
+- **Dynamic Dev Server** hanya menyajikan file statis/SPA dan meneruskan
+  proxy HTTP/HTTPS; server ini **tidak menjalankan PHP, Node.js, Python,
+  MySQL, atau SSH**. Jalankan backend tersebut di komputer/server lain lalu
+  arahkan reverse proxy ke sana. WebSocket upgrade, rewrite path lanjutan,
+  dan proxy authentication belum didukung. HTTPS membutuhkan file sertifikat
+  dan private key PEM milik pengguna (tidak ada pembuatan sertifikat
+  otomatis). Password Basic auth disimpan di preferensi privat aplikasi,
+  belum di keystore. Foreground service bisa dihentikan sistem pada mode
+  hemat baterai ekstrem; notifikasi Android 13+ butuh izin.
 - **Remote Git** hanya HTTP(S) dengan token Basic (disarankan HTTPS; HTTP hanya
   untuk server lokal/tepercaya); belum ada SSH key, tag, shallow clone, atau
   penanganan konflik merge. Pull hanya fast-forward; bila branch berbeda dari
@@ -616,12 +709,15 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 ## Ide pengembangan lanjutan
 
+- **SQLite Studio** — buka file `.db`, lihat tabel, jalankan query, edit baris,
+  impor/ekspor CSV/SQL, dan opsional endpoint REST lokal.
+- **SSH/SFTP client** dan terminal ringan (via `pty`) untuk server remote.
+- Runtime **PHP opsional** khusus ARM64 setelah fondasi server stabil.
 - Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
-- Terminal ringan (via `pty`) dan Git remote lanjutan (merge/konflik, tag,
-  SSH key).
+- Git remote lanjutan (merge/konflik, tag, SSH key).
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin deklaratif untuk tema/snippet/template.
 
@@ -634,6 +730,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | `minSdkVersion` error saat build | pastikan `minSdk` di `android/app/build.gradle(.kts)` = 21 |
 | Preview kosong / "Preview gagal dimuat" | cek izin `INTERNET` di manifest, lalu rebuild |
 | Halaman preview tidak auto-reload | pastikan `usesCleartextTraffic="true"` ada |
+| Dev server gagal mulai: port dipakai | ganti **Port** (mis. 8080 → 8081) atau hentikan proses lain yang memakai port itu |
+| Dev server tidak bisa dibuka dari HP lain | pilih **Jaringan lokal (0.0.0.0)**, pastikan HP dan perangkat lain di Wi-Fi yang sama, dan cek firewall/router |
+| Proxy dev server menghasilkan 502 | pastikan URL target benar, backend hidup, dan target bisa diakses dari HP (untuk backend di komputer, jangan bind ke `127.0.0.1` komputer) |
+| Notifikasi Dev server tidak muncul | izinkan notifikasi untuk Ncode di pengaturan Android (Android 13+) |
 | Impor folder ditolak / "Folder tidak bisa dibaca" | izinkan akses folder saat diminta; kalau penyedia memblokir, pakai **Impor ZIP** atau **Impor file** |
 | File 63 MB tidak bisa diedit | memang hanya-baca: Ncode membuka penampil halaman agar tidak OOM. Pecah file atau gunakan Acode untuk edit file sebesar itu |
 | Snippet tidak muncul | pastikan bahasa snippet `any` atau sesuai file, dan kata kunci diketik sebagai awalan |

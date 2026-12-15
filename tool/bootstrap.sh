@@ -29,11 +29,12 @@ cp -R "$TMP_DIR/scaffold/android" "$ROOT/android"
 echo "==> Memasang ikon & splash Ncode"
 cp -R "$ROOT/android_res/." "$ROOT/android/app/src/main/res/"
 
-echo "==> Memasang jembatan SAF (impor folder)"
+echo "==> Memasang jembatan native (SAF + foreground service Dev server)"
 PKG_DIR="$ROOT/android/app/src/main/kotlin/com/nusacode/ncode"
 mkdir -p "$PKG_DIR"
 cp "$ROOT/android_src/MainActivity.kt" "$PKG_DIR/MainActivity.kt"
 cp "$ROOT/android_src/SafImportBridge.kt" "$PKG_DIR/SafImportBridge.kt"
+cp "$ROOT/android_src/DevServerService.kt" "$PKG_DIR/DevServerService.kt"
 
 MANIFEST="$ROOT/android/app/src/main/AndroidManifest.xml"
 
@@ -46,6 +47,18 @@ fi
 if ! grep -q 'usesCleartextTraffic' "$MANIFEST"; then
   echo "==> Mengizinkan HTTP ke 127.0.0.1"
   sed -i.bak 's|<application|<application\n        android:usesCleartextTraffic="true"|' "$MANIFEST"
+  rm -f "$MANIFEST.bak"
+fi
+
+if ! grep -q 'FOREGROUND_SERVICE' "$MANIFEST"; then
+  echo "==> Menambahkan izin foreground service Dev server"
+  sed -i.bak 's|<application|    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' "$MANIFEST"
+  rm -f "$MANIFEST.bak"
+fi
+
+if ! grep -q 'DevServerService' "$MANIFEST"; then
+  echo "==> Mendaftarkan DevServerService"
+  sed -i.bak 's|</application>|        <service android:name=".DevServerService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>|' "$MANIFEST"
   rm -f "$MANIFEST.bak"
 fi
 

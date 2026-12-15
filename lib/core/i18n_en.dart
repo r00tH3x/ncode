@@ -831,4 +831,125 @@ const Map<String, String> kEnglishText = <String, String>{
       'File "{path}" is not tracked yet and blocks checkout',
   'Folder "{path}" berisi file lain dan menghalangi checkout':
       'Folder "{path}" contains other files and blocks checkout',
+  '1-65535; port 8080 sering dipakai': '1-65535; port 8080 is commonly used',
+  'Aksi profil': 'Profile actions',
+  'Alamat IP kustom': 'Custom IP address',
+  'Alamat bind': 'Bind address',
+  'Alamat kustom': 'Custom address',
+  'Atur profil lalu tekan Mulai server.':
+      'Configure a profile, then press Start server.',
+  'Aturan {n}': 'Rule {n}',
+  'Belum ada aturan proxy.': 'No proxy rules yet.',
+  'Belum ada request masuk. Jalankan server lalu buka URL-nya.':
+      'No requests yet. Start the server and open its URL.',
+  'Buang perubahan profil?': 'Discard profile changes?',
+  'Buang prefix path': 'Strip path prefix',
+  'Buka di browser': 'Open in browser',
+  'Buka server ke jaringan?': 'Expose server to the network?',
+  'CORS': 'CORS',
+  'Contoh: /api/users → /users di target':
+      'Example: /api/users → /users on target',
+  'Dev server': 'Dev server',
+  'Dev server berjalan': 'Dev server is running',
+  'Dev server dihentikan': 'Dev server stopped',
+  'Duplikat profil': 'Duplicate profile',
+  'Durasi': 'Duration',
+  'Dynamic dev server': 'Dynamic dev server',
+  'Fallback SPA (index.html)': 'SPA fallback (index.html)',
+  'Folder root (relatif proyek)': 'Root folder (relative to project)',
+  'Folder yang di-serve, mis. . atau dist': 'Folder to serve, e.g. . or dist',
+  'Gagal menyimpan profil: {error}': 'Failed to save profile: {error}',
+  'Ganti nama profil': 'Rename profile',
+  'Halaman gagal dimuat': 'Page failed to load',
+  'Hapus aturan': 'Remove rule',
+  'Hapus profil': 'Delete profile',
+  'Hapus profil "{name}"?': 'Delete profile "{name}"?',
+  'Hentikan': 'Stop',
+  'Isi path sertifikat dan kunci privat PEM (relatif terhadap folder proyek) untuk melayani HTTPS. Biarkan kosong untuk HTTP biasa.':
+      'Enter PEM certificate and private key paths (relative to the project folder) to serve HTTPS. Leave empty for plain HTTP.',
+  'Izinkan request lintas origin dan preflight OPTIONS':
+      'Allow cross-origin requests and OPTIONS preflight',
+  'Jaringan lokal (0.0.0.0)': 'Local network (0.0.0.0)',
+  'Konfigurasi profil ini akan dihapus dari proyek.':
+      'This profile configuration will be removed from the project.',
+  'Kunci privat PEM': 'PEM private key',
+  'Log ({count})': 'Logs ({count})',
+  'Log disalin': 'Log copied',
+  'Lokal (127.0.0.1)': 'Local (127.0.0.1)',
+  'Memulai...': 'Starting...',
+  'Minta username dan password untuk semua request':
+      'Require username and password for all requests',
+  'Mulai server': 'Start server',
+  'Nama profil': 'Profile name',
+  'Path tanpa ekstensi diarahkan ke index.html untuk React/Vue':
+      'Extensionless paths fall back to index.html for React/Vue',
+  'Perangkat lain di jaringan yang sama bisa mengakses server ini lewat alamat yang ditampilkan. Aktifkan Basic auth kalau tidak ingin sembarang orang bisa membuka file proyek.':
+      'Other devices on the same network can access this server via the displayed addresses. Enable Basic auth if you do not want anyone to open your project files.',
+  'Perubahan konfigurasi server belum disimpan ke profil.':
+      'Server configuration changes have not been saved to the profile.',
+  'Perubahan konfigurasi server yang belum disimpan akan hilang.':
+      'Unsaved server configuration changes will be lost.',
+  'Port': 'Port',
+  'Port harus berupa angka 1-65535': 'Port must be a number from 1 to 65535',
+  'Prefix path': 'Path prefix',
+  'Profil baru': 'New profile',
+  'Profil server': 'Server profile',
+  'Profil server baru': 'New server profile',
+  'Profil server disimpan': 'Server profile saved',
+  'Profil {n}': 'Profile {n}',
+  'Proxy': 'Proxy',
+  'Remote': 'Remote',
+  'Salin URL': 'Copy URL',
+  'Salin log': 'Copy log',
+  'Salin semua URL': 'Copy all URLs',
+  'Sembunyikan password': 'Hide password',
+  'Semua URL disalin': 'All URLs copied',
+  'Sertifikat PEM': 'PEM certificate',
+  'Serve proyek, fallback SPA, reverse proxy, auth, log request':
+      'Serve projects, SPA fallback, reverse proxy, auth, request logs',
+  'Server': 'Server',
+  'Server berhenti': 'Server stopped',
+  'Server berjalan': 'Server running',
+  'Server proyek lain sedang berjalan': 'Another project server is running',
+  'Simpan perubahan server?': 'Save server changes?',
+  'Simpan profil': 'Save profile',
+  'Status': 'Status',
+  'Tambah aturan proxy': 'Add proxy rule',
+  'Tampilkan password': 'Show password',
+  'Terjadi kesalahan: {error}': 'Something went wrong: {error}',
+  'Teruskan prefix path tertentu ke backend lain, misalnya /api ke server Express di port 3000.':
+      'Forward a path prefix to another backend, for example /api to an Express server on port 3000.',
+  'Tetap mulai': 'Start anyway',
+  'URL disalin': 'URL copied',
+  'URL target': 'Target URL',
+  'Ukuran': 'Size',
+  'Waktu': 'Time',
+  '{count} request terbaru': '{count} recent requests',
+  '{project} ({profile}) sedang aktif. Tekan Mulai server untuk menghentikannya dan menjalankan profil ini.':
+      '{project} ({profile}) is active. Press Start server to stop it and run this profile.',
+  'Folder root "{root}" tidak ditemukan atau bukan folder':
+      'Root folder "{root}" was not found or is not a directory',
+  'Username dan password Basic auth tidak boleh kosong':
+      'Basic auth username and password cannot be empty',
+  'Sertifikat dan kunci HTTPS harus diisi keduanya':
+      'Both HTTPS certificate and key must be provided',
+  'File sertifikat atau kunci HTTPS tidak ditemukan':
+      'HTTPS certificate or key file was not found',
+  'Gagal memuat sertifikat HTTPS: {error}':
+      'Failed to load HTTPS certificate: {error}',
+  'Port {port} tidak valid': 'Invalid port: {port}',
+  'Gagal memulai server di port {port}: {error}':
+      'Failed to start server on port {port}: {error}',
+  'Alamat bind kustom tidak boleh kosong':
+      'Custom bind address cannot be empty',
+  'Alamat bind kustom tidak valid: {host}':
+      'Invalid custom bind address: {host}',
+  'Aturan proxy "{prefix}" butuh URL target http/https yang valid':
+      'Proxy rule "{prefix}" needs a valid http/https target URL',
+  'Folder root harus berada di dalam proyek':
+      'Root folder must be inside the project',
+  'Path {label} harus berada di dalam proyek':
+      '{label} path must be inside the project',
+  'Browser dalam aplikasi bisa menolak sertifikat self-signed; gunakan browser eksternal untuk sertifikat seperti itu.':
+      'The in-app browser may reject self-signed certificates; use an external browser for those certificates.',
 };
