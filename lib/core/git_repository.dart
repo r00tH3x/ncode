@@ -15,10 +15,12 @@ const Set<String> kGitIgnoredNames = <String>{
   'build',
 };
 
-/// Jenis perubahan sebuah file terhadap commit terakhir.
+/// Jenis perubahan sebuah file.
+///
+/// Untuk status yang belum di-stage, [added] berarti file belum dilacak.
 enum GitChangeKind { added, modified, deleted }
 
-/// Satu file yang berbeda dari commit terakhir.
+/// Satu file yang berbeda pada sebuah perbandingan tree.
 class GitChange {
   const GitChange({required this.path, required this.kind});
 
@@ -27,19 +29,49 @@ class GitChange {
   final GitChangeKind kind;
 }
 
+/// Satu baris status: perubahan ter-stage dan/atau perubahan di working tree.
+class GitStatusEntry {
+  const GitStatusEntry({
+    required this.path,
+    this.staged,
+    this.unstaged,
+  });
+
+  final String path;
+
+  /// Perubahan index dibanding commit terakhir.
+  final GitChangeKind? staged;
+
+  /// Perubahan file di disk dibanding index. [GitChangeKind.added] berarti
+  /// file belum dilacak.
+  final GitChangeKind? unstaged;
+
+  bool get isUntracked => staged == null && unstaged == GitChangeKind.added;
+}
+
 /// Ringkasan keadaan repositori saat ini.
 class GitStatus {
   const GitStatus({
     required this.branch,
     required this.hasCommit,
-    required this.changes,
+    required this.entries,
   });
 
   final String branch;
   final bool hasCommit;
-  final List<GitChange> changes;
+  final List<GitStatusEntry> entries;
 
-  bool get isClean => changes.isEmpty;
+  bool get isClean => entries.isEmpty;
+
+  List<GitStatusEntry> get staged =>
+      entries.where((entry) => entry.staged != null).toList();
+
+  List<GitStatusEntry> get unstaged => entries
+      .where((entry) => entry.unstaged != null && !entry.isUntracked)
+      .toList();
+
+  List<GitStatusEntry> get untracked =>
+      entries.where((entry) => entry.isUntracked).toList();
 }
 
 /// Satu commit di riwayat.
@@ -65,11 +97,26 @@ class GitCommitInfo {
   String get shortHash => hash.length > 7 ? hash.substring(0, 7) : hash;
 }
 
-/// Repositori Git minimal yang ditulis langsung dengan format objek Git.
+/// Satu branch lokal.
+class GitBranchInfo {
+  const GitBranchInfo({
+    required this.name,
+    required this.isCurrent,
+    this.hash,
+  });
+
+  final String name;
+  final bool isCurrent;
+  final String? hash;
+
+  bool get hasCommits => hash != null;
+}
+
+/// Repositori Git lokal yang ditulis langsung dengan format objek Git.
 ///
-/// Hanya memakai objek lepas (`loose objects`) dan satu branch, sehingga
-/// tidak butuh binary `git` di Android. Commit yang dibuat tetap bisa dibaca
-/// oleh Git biasa; repositori yang sudah di-*pack* belum didukung.
+/// Memakai objek lepas (`loose objects`), index versi 2, dan branch lokal.
+/// Tidak butuh binary `git` di Android. Commit tetap bisa dibaca Git biasa;
+/// repositori yang sudah di-*pack* belum didukung.
 class GitRepository {
   GitRepository(this.rootPath);
 
@@ -101,9 +148,7 @@ class GitRepository {
       '\tname = Ncode\n'
       '\temail = ncode@localhost\n',
     );
-    await File('$gitPath/description').writeAsString(
-      'Proyek Ncode\n',
-    );
+    await File('$gitPath/description').writeAsString('Proyek Ncode\n');
     await Directory('$gitPath/refs/tags').create(recursive: true);
     final ignore = File('$rootPath/.gitignore');
     if (!await ignore.exists()) {
@@ -119,48 +164,25 @@ class GitRepository {
   }
 
   Future<String> currentBranch() async {
-    final headFile = File('$gitPath/HEAD');
-    if (!await headFile.exists()) {
-      return 'main';
+    final ref = await _headRef();
+    if (ref == null) {
+      return 'HEAD terlepas';
     }
-    final head = (await headFile.readAsString()).trim();
-    const prefix = 'ref: refs/heads/';
-    if (head.startsWith(prefix)) {
-      return head.substring(prefix.length);
-    }
-    return 'HEAD terlepas';
+    return ref.startsWith('refs/heads/') ? ref.substring(11) : ref;
   }
 
-  /// SHA commit terakhir, atau `null` kalau belum ada commit.
+  /// SHA commit terakhir, atau `null` kalau branch belum punya commit.
   Future<String?> headCommit() async {
-    final headFile = File('$gitPath/HEAD');
-    if (!await headFile.exists()) {
-      return null;
-    }
-    final head = (await headFile.readAsString()).trim();
-    if (!head.startsWith('ref: ')) {
-      return _validHash(head) ? head : null;
-    }
-    final ref = head.substring(5).trim();
-    final refFile = File('$gitPath/$ref');
-    if (await refFile.exists()) {
-      final value = (await refFile.readAsString()).trim();
+    final ref = await _headRef();
+    if (ref == null) {
+      final headFile = File('$gitPath/HEAD');
+      if (!await headFile.exists()) {
+        return null;
+      }
+      final value = (await headFile.readAsString()).trim();
       return _validHash(value) ? value : null;
     }
-    final packed = File('$gitPath/packed-refs');
-    if (await packed.exists()) {
-      for (final line in await packed.readAsLines()) {
-        final trimmed = line.trim();
-        if (trimmed.isEmpty || trimmed.startsWith('#')) {
-          continue;
-        }
-        final parts = trimmed.split(RegExp(r'\s+'));
-        if (parts.length >= 2 && parts[1] == ref && _validHash(parts[0])) {
-          return parts[0];
-        }
-      }
-    }
-    return null;
+    return _readRef(ref);
   }
 
   /// Daftar file di commit terakhir beserta hash blob-nya.
@@ -169,54 +191,190 @@ class GitRepository {
     if (head == null) {
       return const <String, String>{};
     }
-    final commit = await readCommit(head);
-    return flattenTree(commit.tree);
+    return flattenTree((await readCommit(head)).tree);
+  }
+
+  /// Isi index (staging area): path relatif → hash blob.
+  Future<Map<String, String>> indexTree() async {
+    final file = File('$gitPath/index');
+    if (!await file.exists()) {
+      return <String, String>{};
+    }
+    final bytes = await file.readAsBytes();
+    if (bytes.length < 32) {
+      return <String, String>{};
+    }
+    final data = ByteData.sublistView(bytes);
+    if (data.getUint32(0) != 0x44495243) {
+      throw const GitObjectException('File index Git rusak');
+    }
+    final version = data.getUint32(4);
+    if (version == 4) {
+      throw const GitObjectException(
+        'Index Git versi 4 belum didukung; jalankan git reset di repo lain',
+      );
+    }
+    final count = data.getUint32(8);
+    final result = <String, String>{};
+    var offset = 12;
+    final limit = bytes.length - 20;
+    for (var entry = 0; entry < count; entry++) {
+      if (offset + 62 > limit) {
+        break;
+      }
+      final flags = data.getUint16(offset + 60);
+      var nameLength = flags & 0x0FFF;
+      final start = offset + 62;
+      var end = start + nameLength;
+      if (nameLength == 0x0FFF) {
+        end = start;
+        while (end < limit && bytes[end] != 0) {
+          end++;
+        }
+      }
+      if (end > limit) {
+        break;
+      }
+      final path = utf8.decode(bytes.sublist(start, end), allowMalformed: true);
+      final hash = _hex(bytes.sublist(offset + 40, offset + 60));
+      result[path] = hash;
+      final entryLength = (end - offset) + 1;
+      offset += (entryLength + 7) & ~7;
+    }
+    return result;
   }
 
   Future<GitStatus> status() async {
     final branch = await currentBranch();
     final head = await headCommit();
-    final tracked = head == null
-        ? const <String, String>{}
-        : await flattenTree((await readCommit(head)).tree);
+    final committed =
+        head == null ? const <String, String>{} : await headTree();
+    final index = await indexTree();
     final working = await _scanWorkingTree(writeObjects: false);
 
-    final changes = <GitChange>[];
-    for (final entry in working.entries) {
-      final previous = tracked[entry.key];
-      if (previous == null) {
-        changes.add(GitChange(path: entry.key, kind: GitChangeKind.added));
-      } else if (previous != entry.value) {
-        changes.add(GitChange(path: entry.key, kind: GitChangeKind.modified));
+    final paths = <String>{...committed.keys, ...index.keys, ...working.keys};
+    final entries = <GitStatusEntry>[];
+    for (final path in paths) {
+      final headHash = committed[path];
+      final indexHash = index[path];
+      final workHash = working[path];
+
+      GitChangeKind? staged;
+      if (headHash == null && indexHash != null) {
+        staged = GitChangeKind.added;
+      } else if (headHash != null && indexHash == null) {
+        staged = GitChangeKind.deleted;
+      } else if (headHash != null &&
+          indexHash != null &&
+          headHash != indexHash) {
+        staged = GitChangeKind.modified;
+      }
+
+      GitChangeKind? unstaged;
+      if (indexHash == null && workHash != null) {
+        unstaged = GitChangeKind.added;
+      } else if (indexHash != null && workHash == null) {
+        unstaged = GitChangeKind.deleted;
+      } else if (indexHash != null &&
+          workHash != null &&
+          indexHash != workHash) {
+        unstaged = GitChangeKind.modified;
+      }
+
+      if (staged != null || unstaged != null) {
+        entries.add(
+          GitStatusEntry(path: path, staged: staged, unstaged: unstaged),
+        );
       }
     }
-    for (final path in tracked.keys) {
-      if (!working.containsKey(path)) {
-        changes.add(GitChange(path: path, kind: GitChangeKind.deleted));
-      }
-    }
-    changes.sort((a, b) => a.path.compareTo(b.path));
+    entries.sort((a, b) => a.path.compareTo(b.path));
     return GitStatus(
       branch: branch,
       hasCommit: head != null,
-      changes: changes,
+      entries: entries,
     );
+  }
+
+  /// Menandai satu file (atau menghapus tandanya kalau file sudah hilang)
+  /// ke staging area.
+  Future<void> stageFile(String path) async {
+    _validatePath(path);
+    final index = await indexTree();
+    final file = File('$rootPath/$path');
+    if (await file.exists()) {
+      index[path] = await _writeObject('blob', await file.readAsBytes());
+    } else {
+      index.remove(path);
+    }
+    await _writeIndex(index);
+  }
+
+  /// Menandai semua file di working tree, termasuk penghapusan.
+  Future<void> stageAll() async {
+    final working = await _scanWorkingTree(writeObjects: true);
+    await _writeIndex(working);
+  }
+
+  /// Mengeluarkan satu file dari staging area (kembali ke versi HEAD).
+  Future<void> unstageFile(String path) async {
+    _validatePath(path);
+    final index = await indexTree();
+    final committed = await headTree();
+    final headHash = committed[path];
+    if (headHash == null) {
+      index.remove(path);
+    } else {
+      index[path] = headHash;
+    }
+    await _writeIndex(index);
+  }
+
+  Future<void> unstageAll() async {
+    await _writeIndex(await headTree());
+  }
+
+  /// Membuang perubahan yang belum di-stage pada satu file.
+  ///
+  /// File yang belum dilacak akan dihapus. Perubahan yang sudah di-stage tetap
+  /// aman di index.
+  Future<void> discardWorkingFile(String path) async {
+    _validatePath(path);
+    final index = await indexTree();
+    final file = File('$rootPath/$path');
+    final hash = index[path];
+    if (hash == null) {
+      if (await file.exists()) {
+        await file.delete();
+        await _removeEmptyParents(file.parent);
+      }
+      return;
+    }
+    final bytes = (await _readObject(hash)).data;
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(bytes, flush: true);
   }
 
   /// Menyimpan semua perubahan sebagai satu commit baru.
   ///
-  /// Melempar [GitNothingToCommit] kalau tidak ada perubahan. Mengembalikan
-  /// informasi commit yang baru dibuat.
+  /// Semua file ikut di-stage terlebih dahulu; dipakai oleh alur lama dan tes.
   Future<GitCommitInfo> commitAll(String message) async {
+    await stageAll();
+    return commitStaged(message);
+  }
+
+  /// Membuat commit dari isi staging area saja.
+  Future<GitCommitInfo> commitStaged(String message) async {
     final cleanMessage = message.trim();
     if (cleanMessage.isEmpty) {
       throw ArgumentError('Pesan commit tidak boleh kosong');
     }
     final head = await headCommit();
-    final previousTree = head == null ? null : (await readCommit(head)).tree;
-    final working = await _scanWorkingTree(writeObjects: true);
-    final rootTree = await _writeTree(working);
-    if (head != null && rootTree == previousTree) {
+    final index = await indexTree();
+    final rootTree = await _writeTree(index);
+    if (head != null && rootTree == (await readCommit(head)).tree) {
+      throw const GitNothingToCommit();
+    }
+    if (head == null && index.isEmpty) {
       throw const GitNothingToCommit();
     }
 
@@ -236,7 +394,7 @@ class GitRepository {
       ..write('\n');
     final hash = await _writeObject('commit', utf8.encode(buffer.toString()));
     await _writeHead(hash);
-    await _writeIndex(working);
+    await _writeIndex(index);
     return GitCommitInfo(
       hash: hash,
       tree: rootTree,
@@ -248,6 +406,72 @@ class GitRepository {
     );
   }
 
+  /// Mengganti commit terakhir dengan isi staging area saat ini.
+  ///
+  /// [message] kosong berarti memakai pesan lama. Author dan waktunya
+  /// dipertahankan; committer diperbarui seperti `git commit --amend`.
+  Future<GitCommitInfo> amendCommit(String message) async {
+    final head = await headCommit();
+    if (head == null) {
+      throw const GitObjectException('Belum ada commit untuk di-amend');
+    }
+    final previous = await readCommit(head);
+    final index = await indexTree();
+    final rootTree = await _writeTree(index);
+    final cleanMessage =
+        message.trim().isEmpty ? previous.message : message.trim();
+    if (rootTree == previous.tree && cleanMessage == previous.message) {
+      throw const GitNothingToCommit();
+    }
+
+    final user = await _readUser();
+    final now = DateTime.now();
+    final offset = _formatOffset(now.timeZoneOffset);
+    final seconds = now.millisecondsSinceEpoch ~/ 1000;
+    final authorSeconds = previous.time.millisecondsSinceEpoch ~/ 1000;
+    final buffer = StringBuffer()..write('tree $rootTree\n');
+    if (previous.parent != null) {
+      buffer.write('parent ${previous.parent}\n');
+    }
+    buffer
+      ..write(
+        'author ${previous.author} <${previous.email}> '
+        '$authorSeconds ${_formatOffset(previous.time.timeZoneOffset)}\n',
+      )
+      ..write('committer ${user.name} <${user.email}> $seconds $offset\n')
+      ..write('\n')
+      ..write(cleanMessage)
+      ..write('\n');
+    final hash = await _writeObject('commit', utf8.encode(buffer.toString()));
+    await _writeHead(hash);
+    await _writeIndex(index);
+    return GitCommitInfo(
+      hash: hash,
+      tree: rootTree,
+      message: cleanMessage,
+      author: previous.author,
+      email: previous.email,
+      time: previous.time,
+      parent: previous.parent,
+    );
+  }
+
+  /// Membatalkan commit terakhir tetapi mempertahankan perubahannya di disk
+  /// dan mengosongkan staging area (setara `git reset --mixed HEAD~1`).
+  Future<void> undoLastCommit() async {
+    final head = await headCommit();
+    if (head == null) {
+      throw const GitObjectException('Belum ada commit untuk dibatalkan');
+    }
+    final commit = await readCommit(head);
+    final parent = commit.parent;
+    await _updateCurrentRef(parent);
+    final tree = parent == null
+        ? const <String, String>{}
+        : await flattenTree((await readCommit(parent)).tree);
+    await _writeIndex(tree);
+  }
+
   /// Riwayat commit terbaru, mengikuti rantai `parent`.
   Future<List<GitCommitInfo>> log({int limit = 50}) async {
     final commits = <GitCommitInfo>[];
@@ -255,6 +479,27 @@ class GitRepository {
     while (current != null && commits.length < limit) {
       final commit = await readCommit(current);
       commits.add(commit);
+      current = commit.parent;
+    }
+    return commits;
+  }
+
+  /// Commit yang mengubah [path], terbaru lebih dulu.
+  Future<List<GitCommitInfo>> fileHistory(
+    String path, {
+    int limit = 50,
+  }) async {
+    final commits = <GitCommitInfo>[];
+    var current = await headCommit();
+    while (current != null && commits.length < limit) {
+      final commit = await readCommit(current);
+      final tree = await flattenTree(commit.tree);
+      final parentTree = commit.parent == null
+          ? const <String, String>{}
+          : await flattenTree((await readCommit(commit.parent!)).tree);
+      if (tree[path] != parentTree[path]) {
+        commits.add(commit);
+      }
       current = commit.parent;
     }
     return commits;
@@ -316,15 +561,20 @@ class GitRepository {
     if (head == null) {
       return null;
     }
-    final tree = await flattenTree((await readCommit(head)).tree);
-    final blob = tree[path];
+    return fileAtCommit(head, path);
+  }
+
+  /// Isi file di staging area, atau `null` kalau tidak ada di index.
+  Future<Uint8List?> fileAtIndex(String path) async {
+    final index = await indexTree();
+    final blob = index[path];
     if (blob == null) {
       return null;
     }
     return (await _readObject(blob)).data;
   }
 
-  /// Isi file pada commit tertentu (mis. untuk melihat diff riwayat).
+  /// Isi file pada commit tertentu.
   Future<Uint8List?> fileAtCommit(String commitHash, String path) async {
     final commit = await readCommit(commitHash);
     final tree = await flattenTree(commit.tree);
@@ -341,28 +591,151 @@ class GitRepository {
     final current = await flattenTree(commit.tree);
     final parentTree = commit.parent == null
         ? const <String, String>{}
-        : await flattenTree(
-            (await readCommit(commit.parent!)).tree,
-          );
-    final changes = <GitChange>[];
-    for (final entry in current.entries) {
-      final previous = parentTree[entry.key];
-      if (previous == null) {
-        changes.add(GitChange(path: entry.key, kind: GitChangeKind.added));
-      } else if (previous != entry.value) {
-        changes.add(GitChange(path: entry.key, kind: GitChangeKind.modified));
-      }
-    }
-    for (final path in parentTree.keys) {
-      if (!current.containsKey(path)) {
-        changes.add(GitChange(path: path, kind: GitChangeKind.deleted));
-      }
-    }
-    changes.sort((a, b) => a.path.compareTo(b.path));
-    return changes;
+        : await flattenTree((await readCommit(commit.parent!)).tree);
+    return _compareTrees(parentTree, current);
   }
 
-  /// Mengembalikan satu file ke versi commit terakhir.
+  /// Daftar branch lokal, branch aktif lebih dulu.
+  Future<List<GitBranchInfo>> branches() async {
+    final current = await currentBranch();
+    final hashes = <String, String?>{};
+
+    final directory = Directory('$gitPath/refs/heads');
+    if (await directory.exists()) {
+      await for (final entity in directory.list(recursive: true)) {
+        if (entity is! File) {
+          continue;
+        }
+        final name = entity.path
+            .substring(directory.path.length + 1)
+            .replaceAll('\\', '/');
+        final value = (await entity.readAsString()).trim();
+        hashes[name] = _validHash(value) ? value : null;
+      }
+    }
+    final packed = File('$gitPath/packed-refs');
+    if (await packed.exists()) {
+      for (final line in await packed.readAsLines()) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty || trimmed.startsWith('#')) {
+          continue;
+        }
+        final parts = trimmed.split(RegExp(r'\s+'));
+        if (parts.length >= 2 &&
+            parts[1].startsWith('refs/heads/') &&
+            _validHash(parts[0])) {
+          hashes.putIfAbsent(parts[1].substring(11), () => parts[0]);
+        }
+      }
+    }
+    if (current != 'HEAD terlepas') {
+      hashes.putIfAbsent(current, () => null);
+    }
+    final names = hashes.keys.toList()
+      ..sort((a, b) {
+        if (a == current) {
+          return -1;
+        }
+        if (b == current) {
+          return 1;
+        }
+        return a.compareTo(b);
+      });
+    return <GitBranchInfo>[
+      for (final name in names)
+        GitBranchInfo(
+          name: name,
+          isCurrent: name == current,
+          hash: hashes[name],
+        ),
+    ];
+  }
+
+  /// Membuat branch baru dari commit terakhir.
+  Future<void> createBranch(String name, {bool checkout = false}) async {
+    final error = branchNameError(name);
+    if (error != null) {
+      throw GitObjectException(error);
+    }
+    final existing = await branches();
+    if (existing.any((branch) => branch.name == name)) {
+      throw GitObjectException('Branch "$name" sudah ada');
+    }
+    final head = await headCommit();
+    if (head == null) {
+      throw const GitObjectException(
+        'Buat commit pertama dulu sebelum membuat branch',
+      );
+    }
+    await _writeRef('refs/heads/$name', head);
+    if (checkout) {
+      await switchBranch(name);
+    }
+  }
+
+  /// Pindah branch. Working tree harus bersih agar tidak ada file hilang.
+  Future<void> switchBranch(String name) async {
+    final current = await currentBranch();
+    if (name == current) {
+      return;
+    }
+    final target = (await branches()).where((branch) => branch.name == name);
+    if (target.isEmpty) {
+      throw GitObjectException('Branch "$name" tidak ditemukan');
+    }
+    final hash = target.first.hash;
+    final tree = hash == null
+        ? const <String, String>{}
+        : await flattenTree((await readCommit(hash)).tree);
+    await _ensureCheckoutSafe(tree);
+    await _checkoutTree(tree);
+    await File('$gitPath/HEAD').writeAsString('ref: refs/heads/$name\n');
+    await _writeIndex(tree);
+  }
+
+  /// Menghapus branch lokal. Branch yang belum digabung butuh [force].
+  Future<void> deleteBranch(String name, {bool force = false}) async {
+    final current = await currentBranch();
+    if (name == current) {
+      throw const GitObjectException('Branch aktif tidak bisa dihapus');
+    }
+    final target = (await branches()).where((branch) => branch.name == name);
+    if (target.isEmpty) {
+      throw GitObjectException('Branch "$name" tidak ditemukan');
+    }
+    final tip = target.first.hash;
+    if (!force && tip != null) {
+      final head = await headCommit();
+      if (head == null || !await _isAncestor(tip, head)) {
+        throw GitBranchNotMerged(
+          'Branch "$name" punya commit yang belum digabung',
+        );
+      }
+    }
+    await _deleteRef('refs/heads/$name');
+  }
+
+  /// Menulis ulang proyek agar sama persis dengan sebuah commit, lalu
+  /// menyimpannya sebagai commit baru di branch aktif.
+  ///
+  /// Working tree harus bersih supaya perubahan yang belum disimpan tidak
+  /// hilang. Riwayat lama tetap utuh (seperti revert seluruh proyek).
+  Future<GitCommitInfo> restoreProjectFromCommit(
+    String hash, {
+    String? message,
+  }) async {
+    final commit = await readCommit(hash);
+    final tree = await flattenTree(commit.tree);
+    await _ensureCheckoutSafe(tree);
+    await _checkoutTree(tree);
+    await _writeIndex(tree);
+    final text = message?.trim();
+    return commitStaged(
+      text == null || text.isEmpty ? 'Pulihkan ke ${commit.shortHash}' : text,
+    );
+  }
+
+  /// Mengembalikan file ke versi commit terakhir.
   Future<void> restoreFile(String path) async {
     final bytes = await fileAtHead(path);
     if (bytes == null) {
@@ -371,6 +744,243 @@ class GitRepository {
     final file = File('$rootPath/$path');
     await file.parent.create(recursive: true);
     await file.writeAsBytes(bytes, flush: true);
+  }
+
+  /// Identitas yang dipakai untuk commit berikutnya.
+  Future<({String name, String email})> user() async {
+    return _readUser();
+  }
+
+  /// Menyimpan nama dan email author/committer di `.git/config`.
+  Future<void> setUser(String name, String email) async {
+    final cleanName = name.trim();
+    final cleanEmail = email.trim();
+    if (cleanName.isEmpty || cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+      throw const GitObjectException('Nama dan email Git tidak valid');
+    }
+    final config = File('$gitPath/config');
+    final kept = <String>[];
+    var inUser = false;
+    if (await config.exists()) {
+      for (final line in await config.readAsLines()) {
+        final trimmed = line.trim();
+        if (trimmed.startsWith('[')) {
+          inUser = trimmed.toLowerCase() == '[user]';
+        }
+        if (inUser) {
+          continue;
+        }
+        kept.add(line);
+      }
+    }
+    while (kept.isNotEmpty && kept.last.trim().isEmpty) {
+      kept.removeLast();
+    }
+    kept.addAll(<String>[
+      '[user]',
+      '\tname = $cleanName',
+      '\temail = $cleanEmail',
+      '',
+    ]);
+    await config.writeAsString(kept.join('\n'));
+  }
+
+  /// Memeriksa nama branch dan mengembalikan pesan kesalahan, atau `null`.
+  static String? branchNameError(String name) {
+    final value = name.trim();
+    if (value.isEmpty) {
+      return 'Nama branch tidak boleh kosong';
+    }
+    if (value.startsWith('-') || value.startsWith('.')) {
+      return 'Nama branch tidak boleh diawali - atau .';
+    }
+    if (value.endsWith('/') || value.endsWith('.') || value.endsWith('.lock')) {
+      return 'Nama branch tidak boleh berakhir /, ., atau .lock';
+    }
+    if (value.contains('..') ||
+        value.contains('//') ||
+        RegExp(r'[\s~^:?*\[\\]').hasMatch(value) ||
+        value.contains('@{')) {
+      return 'Nama branch mengandung karakter yang tidak diizinkan';
+    }
+    return null;
+  }
+
+  Future<String?> _headRef() async {
+    final headFile = File('$gitPath/HEAD');
+    if (!await headFile.exists()) {
+      return null;
+    }
+    final head = (await headFile.readAsString()).trim();
+    if (!head.startsWith('ref: ')) {
+      return null;
+    }
+    return head.substring(5).trim();
+  }
+
+  Future<String?> _readRef(String ref) async {
+    final refFile = File('$gitPath/$ref');
+    if (await refFile.exists()) {
+      final value = (await refFile.readAsString()).trim();
+      return _validHash(value) ? value : null;
+    }
+    final packed = File('$gitPath/packed-refs');
+    if (await packed.exists()) {
+      for (final line in await packed.readAsLines()) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty || trimmed.startsWith('#')) {
+          continue;
+        }
+        final parts = trimmed.split(RegExp(r'\s+'));
+        if (parts.length >= 2 && parts[1] == ref && _validHash(parts[0])) {
+          return parts[0];
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<void> _writeRef(String ref, String hash) async {
+    final file = File('$gitPath/$ref');
+    await file.parent.create(recursive: true);
+    await file.writeAsString('$hash\n', flush: true);
+    await _removePackedRef(ref);
+  }
+
+  Future<void> _deleteRef(String ref) async {
+    final file = File('$gitPath/$ref');
+    if (await file.exists()) {
+      await file.delete();
+    }
+    await _removePackedRef(ref);
+  }
+
+  Future<void> _removePackedRef(String ref) async {
+    final packed = File('$gitPath/packed-refs');
+    if (!await packed.exists()) {
+      return;
+    }
+    final kept = <String>[];
+    for (final line in await packed.readAsLines()) {
+      if (!line.trim().endsWith(' $ref')) {
+        kept.add(line);
+      }
+    }
+    await packed.writeAsString('${kept.join('\n')}\n');
+  }
+
+  Future<void> _updateCurrentRef(String? hash) async {
+    final ref = await _headRef();
+    if (ref == null) {
+      throw const GitObjectException('HEAD sedang terlepas');
+    }
+    if (hash == null) {
+      await _deleteRef(ref);
+    } else {
+      await _writeRef(ref, hash);
+    }
+  }
+
+  Future<void> _writeHead(String hash) async {
+    await _updateCurrentRef(hash);
+  }
+
+  Future<bool> _isAncestor(String ancestor, String descendant) async {
+    var current = descendant;
+    for (var depth = 0; depth < 5000; depth++) {
+      if (current == ancestor) {
+        return true;
+      }
+      final commit = await readCommit(current);
+      final parent = commit.parent;
+      if (parent == null) {
+        return false;
+      }
+      current = parent;
+    }
+    return false;
+  }
+
+  /// Memastikan checkout tidak menghilangkan perubahan yang belum di-commit.
+  ///
+  /// File yang belum dilacak boleh tetap ada selama path-nya tidak dipakai
+  /// oleh tree tujuan (kalau dipakai, file itu akan tertimpa).
+  Future<void> _ensureCheckoutSafe(Map<String, String> target) async {
+    final status = await this.status();
+    final trackedChanges = status.entries.where((entry) => !entry.isUntracked);
+    if (trackedChanges.isNotEmpty) {
+      throw const GitWorkingTreeDirty(
+        'Commit atau buang perubahan pada file yang dilacak dulu',
+      );
+    }
+    for (final entry in status.untracked) {
+      if (target.containsKey(entry.path)) {
+        throw GitWorkingTreeDirty(
+          'File "${entry.path}" belum dilacak dan akan tertimpa checkout',
+        );
+      }
+    }
+  }
+
+  Future<void> _checkoutTree(Map<String, String> tree) async {
+    final current = await indexTree();
+    for (final entry in tree.entries) {
+      if (current[entry.key] == entry.value) {
+        continue;
+      }
+      final bytes = (await _readObject(entry.value)).data;
+      final file = File('$rootPath/${entry.key}');
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(bytes, flush: true);
+    }
+    for (final path in current.keys) {
+      if (tree.containsKey(path)) {
+        continue;
+      }
+      final file = File('$rootPath/$path');
+      if (await file.exists()) {
+        await file.delete();
+        await _removeEmptyParents(file.parent);
+      }
+    }
+  }
+
+  Future<void> _removeEmptyParents(Directory directory) async {
+    var current = directory;
+    final root = Directory(rootPath).absolute.path;
+    while (current.absolute.path != root) {
+      if (!await current.exists()) {
+        current = current.parent;
+        continue;
+      }
+      if (!await current.list().isEmpty) {
+        return;
+      }
+      await current.delete();
+      current = current.parent;
+    }
+  }
+
+  List<GitChange> _compareTrees(
+    Map<String, String> oldTree,
+    Map<String, String> newTree,
+  ) {
+    final changes = <GitChange>[];
+    for (final entry in newTree.entries) {
+      final previous = oldTree[entry.key];
+      if (previous == null) {
+        changes.add(GitChange(path: entry.key, kind: GitChangeKind.added));
+      } else if (previous != entry.value) {
+        changes.add(GitChange(path: entry.key, kind: GitChangeKind.modified));
+      }
+    }
+    for (final path in oldTree.keys) {
+      if (!newTree.containsKey(path)) {
+        changes.add(GitChange(path: path, kind: GitChangeKind.deleted));
+      }
+    }
+    changes.sort((a, b) => a.path.compareTo(b.path));
+    return changes;
   }
 
   Future<void> _flatten(
@@ -465,10 +1075,12 @@ class GitRepository {
       entries.add(_TreeEntry('40000', entry.key, hash));
     }
     // Git mengurutkan entri seperti nama folder diberi akhiran `/`.
-    entries.sort((a, b) => _compareBytes(
-          utf8.encode(_sortName(a)),
-          utf8.encode(_sortName(b)),
-        ));
+    entries.sort(
+      (a, b) => _compareBytes(
+        utf8.encode(_sortName(a)),
+        utf8.encode(_sortName(b)),
+      ),
+    );
     final buffer = BytesBuilder(copy: false);
     for (final entry in entries) {
       buffer.add(ascii.encode('${entry.mode} ${entry.name}\x00'));
@@ -485,7 +1097,7 @@ class GitRepository {
     return sha1.convert(store).toString();
   }
 
-  /// Menulis `index` versi 2 supaya Git biasa melihat working tree bersih.
+  /// Menulis `index` versi 2 supaya Git biasa melihat staging area yang sama.
   ///
   /// Informasi stat yang tidak tersedia di Dart (dev/ino/uid/gid) diisi nol;
   /// Git akan menyegarkannya sendiri saat pertama kali dipakai.
@@ -493,10 +1105,18 @@ class GitRepository {
     final paths = files.keys.toList()..sort();
     final entries = BytesBuilder(copy: false);
     for (final path in paths) {
-      final stat = await File('$rootPath/$path').stat();
+      FileStat? stat;
+      try {
+        stat = await File('$rootPath/$path').stat();
+      } catch (_) {
+        stat = null;
+      }
       final pathBytes = utf8.encode(path);
-      final seconds = stat.modified.millisecondsSinceEpoch ~/ 1000;
-      final nanos = (stat.modified.millisecondsSinceEpoch % 1000) * 1000000;
+      final seconds =
+          stat == null ? 0 : stat.modified.millisecondsSinceEpoch ~/ 1000;
+      final nanos = stat == null
+          ? 0
+          : (stat.modified.millisecondsSinceEpoch % 1000) * 1000000;
       final entry = BytesBuilder(copy: false);
       void addUint32(int value) {
         entry.add(Uint8List(4)..buffer.asByteData().setUint32(0, value));
@@ -508,15 +1128,13 @@ class GitRepository {
       addUint32(nanos);
       addUint32(0); // dev
       addUint32(0); // ino
-      addUint32(stat.mode);
+      addUint32(stat?.mode ?? 0x81A4);
       addUint32(0); // uid
       addUint32(0); // gid
-      addUint32(stat.size);
+      addUint32(stat?.size ?? 0);
       entry.add(_fromHex(files[path]!));
       final flags = pathBytes.length > 0xFFF ? 0xFFF : pathBytes.length;
-      entry.add(
-        Uint8List(2)..buffer.asByteData().setUint16(0, flags),
-      );
+      entry.add(Uint8List(2)..buffer.asByteData().setUint16(0, flags));
       entry.add(pathBytes);
       entry.addByte(0);
       final raw = entry.takeBytes();
@@ -544,8 +1162,9 @@ class GitRepository {
       ..setRange(0, header.length, header)
       ..setRange(header.length, header.length + body.length, body);
     final hash = sha1.convert(store).toString();
-    final file =
-        File('$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}');
+    final file = File(
+      '$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}',
+    );
     if (!await file.exists()) {
       await file.parent.create(recursive: true);
       final compressed = ZLibCodec(level: 6).encode(store);
@@ -558,8 +1177,9 @@ class GitRepository {
     if (!_validHash(hash)) {
       throw GitObjectException('Hash tidak valid: $hash');
     }
-    final file =
-        File('$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}');
+    final file = File(
+      '$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}',
+    );
     if (!await file.exists()) {
       throw GitObjectException(
         'Objek $hash tidak ditemukan (repositori yang di-pack belum didukung)',
@@ -581,28 +1201,6 @@ class GitRepository {
       type: parts[0],
       data: Uint8List.sublistView(raw, zero + 1),
     );
-  }
-
-  Future<void> _writeHead(String hash) async {
-    final head = (await File('$gitPath/HEAD').readAsString()).trim();
-    if (head.startsWith('ref: ')) {
-      final ref = head.substring(5).trim();
-      final refFile = File('$gitPath/$ref');
-      await refFile.parent.create(recursive: true);
-      await refFile.writeAsString('$hash\n', flush: true);
-      final packed = File('$gitPath/packed-refs');
-      if (await packed.exists()) {
-        final kept = <String>[];
-        for (final line in await packed.readAsLines()) {
-          if (!line.trim().endsWith(' $ref')) {
-            kept.add(line);
-          }
-        }
-        await packed.writeAsString('${kept.join('\n')}\n');
-      }
-    } else {
-      await File('$gitPath/HEAD').writeAsString('$hash\n', flush: true);
-    }
   }
 
   Future<({String name, String email})> _readUser() async {
@@ -631,6 +1229,15 @@ class GitRepository {
       }
     }
     return (name: name, email: email);
+  }
+
+  void _validatePath(String path) {
+    if (path.isEmpty ||
+        path.startsWith('/') ||
+        path.replaceAll('\\', '/').split('/').contains('..') ||
+        path.split('/').first == '.git') {
+      throw GitObjectException('Path tidak valid: $path');
+    }
   }
 
   static bool _validHash(String value) {
@@ -662,10 +1269,6 @@ class GitRepository {
     return bytes;
   }
 
-  static String _sortName(_TreeEntry entry) {
-    return entry.mode == '40000' ? '${entry.name}/' : entry.name;
-  }
-
   static int _compareBytes(List<int> a, List<int> b) {
     final length = a.length < b.length ? a.length : b.length;
     for (var index = 0; index < length; index++) {
@@ -675,6 +1278,10 @@ class GitRepository {
       }
     }
     return a.length - b.length;
+  }
+
+  static String _sortName(_TreeEntry entry) {
+    return entry.mode == '40000' ? '${entry.name}/' : entry.name;
   }
 
   static String _formatOffset(Duration offset) {
@@ -692,7 +1299,7 @@ class GitRepository {
       return (
         value.trim(),
         '',
-        DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
+        DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       );
     }
     final name = value.substring(0, open).trim();
@@ -718,6 +1325,26 @@ class GitNothingToCommit implements Exception {
 
   @override
   String toString() => 'Tidak ada perubahan untuk di-commit';
+}
+
+/// Working tree masih punya perubahan yang bisa hilang.
+class GitWorkingTreeDirty implements Exception {
+  const GitWorkingTreeDirty(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Branch punya commit yang belum digabung ke branch aktif.
+class GitBranchNotMerged implements Exception {
+  const GitBranchNotMerged(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 /// Objek Git hilang atau rusak.
@@ -746,10 +1373,9 @@ class _TreeBuilder {
       files[parts.first] = hash;
       return;
     }
-    directories.putIfAbsent(parts.first, _TreeBuilder.new).add(
-          parts.sublist(1),
-          hash,
-        );
+    directories
+        .putIfAbsent(parts.first, _TreeBuilder.new)
+        .add(parts.sublist(1), hash);
   }
 }
 

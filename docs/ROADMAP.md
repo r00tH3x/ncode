@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.16.0)
+## 1. Status sekarang (v1.17.0)
 
 Sudah jalan di source:
 
@@ -71,12 +71,14 @@ Sudah jalan di source:
   sisa impor yang terputus dibersihkan saat aplikasi dibuka lagi,
 - **duplikat proyek** — menyalin seluruh proyek ke proyek baru tanpa
   `.git`/`node_modules`/`build`, berguna untuk eksperimen atau cadangan cepat,
-- **Git lokal** — inisialisasi repositori, status file, commit semua
-  perubahan, riwayat, diff, dan restore satu file. Ditulis murni di Dart
-  (objek lepas + index v2) supaya tetap offline tanpa binary Git.
+- **Git lokal** — inisialisasi repositori, staging per file, commit hanya
+  yang di-stage, branch lokal, amend, undo commit, riwayat, diff, restore
+  proyek, dan identitas author. Ditulis murni di Dart (objek lepas + index
+  v2) supaya tetap offline tanpa binary Git.
 
 Belum ada: signing key rilis, kebijakan privasi,
-in-app purchase, telemetri, CI signing, pemilih folder eksternal, Git.
+in-app purchase, telemetri, CI signing, pemilih folder eksternal, dan
+sinkronisasi Git (remote).
 
 ---
 
@@ -123,7 +125,7 @@ Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
 - multi-workspace + impor folder SAF native
 - **ganti massal di seluruh proyek** (bukan cuma cari)
 - **rapikan seluruh proyek** dan dukungan format JSX/TSX
-- Git lanjutan (staging, branch, push/pull)
+- sinkronisasi Git (fetch/pull/push) dengan token
 - plugin deklaratif (tema/snippet/template)
 
 ### Pro+ / Langganan (fitur server)
@@ -278,7 +280,7 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Console preview** | Debug JS tanpa buka browser desktop | Sedang | ✅ |
 | **Formatter (HTML/CSS/JSON/JS/TS)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JSX menyusul) |
 | **HTTP/API client (.http)** | Pembeda unik: edit kode + uji endpoint di satu app | Sedang-tinggi | ✅ |
-| **Git lokal** | Fitur "wow"; versi commit/diff sudah ada, sinkronisasi menyusul | Tinggi | ✅ / lanjut |
+| **Git lokal** | Staging/branch/amend/restore sudah ada; sinkronisasi menyusul | Tinggi | ✅ / lanjut |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
 | **Tema & ikon marketplace** | Monetisasi konten, bukan cuma fitur | Sedang | Ide |
 | **FTP/WebDAV/SFTP** | Ceruk hosting statis; sedikit pesaing | Tinggi | Ide |
@@ -315,13 +317,17 @@ memakainya.
     folder lama agar aman saat pembaruan.
 14. **v1.15 "Proyek dari folder"** — pilih folder lewat SAF, salin isinya
     menjadi proyek baru dengan progres, lalu buka otomatis.
-15. **v1.16 "Git lokal" (rilis ini)** — inisialisasi repositori, status,
-    commit semua perubahan, riwayat, diff, dan restore file tanpa binary Git.
-16. **v1.17 "Folder eksternal langsung"** — virtual filesystem SAF agar folder
+15. **v1.16 "Git lokal"** — inisialisasi repositori, status, commit,
+    riwayat, diff, dan restore file tanpa binary Git.
+16. **v1.17 "Git lokal lengkap" (rilis ini)** — staging per file, commit
+    terpilih, branch/checkout, amend, undo commit, restore proyek, dan
+    identitas author.
+17. **v1.18 "Folder eksternal langsung"** — virtual filesystem SAF agar folder
     bisa diedit tanpa menyalin, termasuk pencarian, preview, dan ekspor.
-17. **v2.0 "Git lanjutan & plugin"** — staging, branch, diff antar-commit,
-    lalu plugin deklaratif setelah ada pengguna aktif.
-18. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+18. **v2.0 "Sinkronisasi Git & plugin"** — fetch/pull/push dengan token,
+    penanganan konflik dasar, lalu plugin deklaratif setelah ada pengguna
+    aktif.
+19. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -334,7 +340,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.16.0+25` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.17.0+26` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

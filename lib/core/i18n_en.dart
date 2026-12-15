@@ -497,6 +497,86 @@ const Map<String, String> kEnglishText = <String, String>{
   'File .http berisi request; pisahkan dengan ###. Buat file sendiri lewat ikon dokumen di kanan atas.':
       'A .http file contains requests; separate them with ###. Create your own '
           'file with the document icon in the top right.',
+  'Ter-stage': 'Staged',
+  'Belum di-stage': 'Not staged',
+  'Belum dilacak': 'Untracked',
+  'Ter-stage: {state}': 'Staged: {state}',
+  'Stage file': 'Stage file',
+  'Keluarkan dari stage': 'Unstage file',
+  'Buang perubahan': 'Discard changes',
+  'Stage semua': 'Stage all',
+  'Stage semua file': 'Stage all files',
+  'Unstage semua': 'Unstage all',
+  'Unstage semua file': 'Unstage all files',
+  'Commit file ter-stage': 'Commit staged files',
+  'Commit {count} file': 'Commit {count} files',
+  'Stage dulu file yang ingin di-commit':
+      'Stage the files you want to commit first',
+  'Memproses Git…': 'Processing Git…',
+  'Men-stage semua file…': 'Staging all files…',
+  'Memulihkan proyek…': 'Restoring project…',
+  'Berpindah branch…': 'Switching branch…',
+  'Branch': 'Branches',
+  'Branch lokal di proyek ini': 'Local branches in this project',
+  'Belum ada branch': 'No branches yet',
+  'Branch baru': 'New branch',
+  'Nama branch': 'Branch name',
+  'Pindah ke branch baru': 'Switch to the new branch',
+  'Buat branch': 'Create branch',
+  'Nama branch tidak valid: {error}': 'Invalid branch name: {error}',
+  'Hapus branch': 'Delete branch',
+  'Hapus branch?': 'Delete branch?',
+  'Hapus paksa': 'Force delete',
+  'Branch "{name}" akan dihapus. Commit di branch lain tidak terpengaruh.':
+      'Branch "{name}" will be deleted. Commits on other branches are not '
+          'affected.',
+  'Branch "{name}" punya commit yang belum digabung. Menghapusnya bisa membuat commit itu sulit ditemukan.':
+      'Branch "{name}" has commits that are not merged. Deleting it may make '
+          'those commits hard to find.',
+  'Branch itu punya commit yang belum digabung ke branch aktif.':
+      'That branch has commits that are not merged into the active branch.',
+  'Working tree masih kotor. Commit atau buang perubahan dulu.':
+      'The working tree is still dirty. Commit or discard the changes first.',
+  'Commit atau buang perubahan dulu sebelum memulihkan':
+      'Commit or discard the changes before restoring',
+  'Amend': 'Amend',
+  'Amend commit terakhir': 'Amend latest commit',
+  'Isi staging area akan digabung ke commit terakhir. Riwayat tidak bertambah.':
+      'The staging area will be merged into the latest commit. History does '
+          'not grow.',
+  'Commit {hash} diperbarui': 'Commit {hash} updated',
+  'Batalkan commit terakhir': 'Undo latest commit',
+  'Batalkan commit terakhir?': 'Undo latest commit?',
+  'Batalkan commit': 'Undo commit',
+  'Commit "{message}" akan dihapus dari riwayat. Semua perubahannya tetap ada di file dan kembali belum di-stage.':
+      'Commit "{message}" will be removed from history. All of its changes '
+          'stay in the files and become unstaged again.',
+  'Pulihkan proyek ke commit ini': 'Restore project to this commit',
+  'Pulihkan proyek?': 'Restore project?',
+  'Semua file akan disamakan dengan commit {hash} lalu disimpan sebagai commit baru. Riwayat lama tetap ada.':
+      'Every file will match commit {hash} and be saved as a new commit. The '
+          'old history is kept.',
+  'Proyek dipulihkan ke {hash}': 'Project restored to {hash}',
+  'Index dibanding commit terakhir': 'Index compared to latest commit',
+  'File di disk dibanding index': 'File on disk compared to index',
+  'Perubahan pada commit ini': 'Changes in this commit',
+  'File "{path}" belum dilacak Git dan akan dihapus permanen.':
+      'File "{path}" is not tracked by Git and will be deleted permanently.',
+  'Perubahan pada "{path}" yang belum di-stage akan dibuang.':
+      'Unstaged changes to "{path}" will be discarded.',
+  'Hapus file': 'Delete file',
+  'Buang': 'Discard',
+  'Git lokal berjalan sepenuhnya offline di dalam proyek. Stage file, buat commit, pindah branch, dan pulihkan versi lama tanpa akun atau server.':
+      'Local Git runs fully offline inside the project. Stage files, create '
+          'commits, switch branches, and restore old versions without an '
+          'account or server.',
+  'Identitas Git': 'Git identity',
+  'Nama': 'Name',
+  'Email': 'Email',
+  'Nama dan email ini dipakai sebagai author pada commit baru. Disimpan di .git/config proyek.':
+      'This name and email are used as the author on new commits. They are '
+          'stored in the project .git/config.',
+  'Identitas Git disimpan': 'Git identity saved',
   'Letakkan kursor setelah singkatan Emmet, misalnya ! atau div.container':
       'Place the cursor after an Emmet abbreviation, e.g. ! or div.container',
 };

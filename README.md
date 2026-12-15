@@ -81,10 +81,11 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   `@baseUrl = ...` dipakai sebagai `{{baseUrl}}`, header dan body didukung.
   Respons menampilkan status, waktu, ukuran, body (JSON otomatis dirapikan),
   dan header; ada riwayat sesi, salin body, serta batas 1 MB agar ringan.
-- **Git lokal** — inisialisasi repositori di dalam proyek, lihat file yang
-  berubah, commit semua perubahan, baca riwayat, lihat diff baris per baris,
-  dan kembalikan file ke commit terakhir. Berjalan offline tanpa binary Git
-  dan tanpa akun; commit tetap kompatibel dengan Git biasa.
+- **Git lokal** — inisialisasi repositori di dalam proyek, **stage per
+  file**, commit hanya yang di-stage, branch lokal, amend, batalkan commit
+  terakhir, riwayat, diff, dan pulihkan proyek ke commit lama. Berjalan
+  offline tanpa binary Git dan tanpa akun; commit tetap kompatibel dengan
+  Git biasa. Nama/email author bisa diatur dari layar Git.
 - **Environment HTTP** — simpan base URL, token, dan variabel lain untuk
   **Development / Staging / Production**. Pilih environment dari layar HTTP
   client; nilainya menimpa variabel file tanpa mengedit `.http`. Variabel
@@ -236,13 +237,40 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   kerangka kosong. Tombol **Buat contoh api.http** tetap tersedia kalau
   workspace belum punya file `.http`.
 - **Git lokal** — buka **⋮ → Git lokal**. Tekan **Inisialisasi Git** sekali
-  per proyek; Ncode membuat `.git` dengan branch `main`. Setelah itu layar
-  Git menampilkan file **baru/diubah/dihapus**, diff terhadap commit terakhir,
-  kolom **Pesan commit**, dan tombol **Commit semua perubahan**. Tab
-  **Riwayat** menyimpan daftar commit beserta file yang berubah; ketuk file
-  untuk melihat diff antar-commit. Ikon **restore** mengembalikan satu file
-  ke commit terakhir (perubahan yang belum di-commit akan hilang). Semua
-  berjalan offline dan tidak butuh akun.
+  per proyek; Ncode membuat `.git` dengan branch `main` dan `.gitignore`
+  awal.
+
+  Alur hariannya seperti Git biasa:
+
+  1. File baru muncul di **Belum dilacak**; file yang berubah di
+     **Belum di-stage**.
+  2. Ketuk ikon **+** pada file, atau **Stage semua**, untuk memasukkannya ke
+     staging area. File ter-stage muncul di bagian **Ter-stage**.
+  3. Isi **Pesan commit**, lalu **Commit N file**. Hanya isi staging area
+     yang masuk commit; file lain tetap belum di-stage.
+  4. Ketuk file untuk melihat **diff**: file di disk dibanding index, atau
+     index dibanding commit terakhir.
+  5. **Unstage** mengeluarkan file dari staging tanpa mengubah isinya.
+     **Buang perubahan** mengembalikan file ke versi index; file yang belum
+     dilacak bisa dihapus.
+
+  Fitur lanjutan:
+
+  - Ketuk nama branch di judul (atau ikon cabang) untuk **pindah branch**,
+    **buat branch**, dan **hapus branch**. Branch yang belum digabung butuh
+    konfirmasi hapus paksa. Checkout aman: perubahan pada file terlacak
+    diblokir, file untracked boleh ikut selama tidak bentrok.
+  - Menu **⋮** berisi **Stage semua**, **Unstage semua**, **Amend commit
+    terakhir**, **Batalkan commit terakhir** (perubahan tetap di file dan
+    kembali belum di-stage), dan **Identitas Git** (nama/email author).
+  - Di tab **Riwayat**, ketuk commit untuk melihat file yang berubah dan
+    diff antar-commit. Tombol **Pulihkan proyek ke commit ini** menyamakan
+    seluruh file dengan commit lama lalu menyimpannya sebagai commit baru,
+    jadi riwayat tidak hilang.
+
+  Semua berjalan offline dan tidak butuh akun. Commit ditulis sebagai objek
+  Git asli plus index v2, sehingga `git log`, `git status`, `git diff`, dan
+  `git fsck` di komputer tetap bisa membacanya.
 
 - **Environment** — pilih **Development**, **Staging**, **Production**, atau
   **Tanpa environment** dari dropdown di layar HTTP client. Variabel
@@ -469,9 +497,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 ## Keterbatasan saat ini
 
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
-- Belum ada terminal atau reorder tab. Git lokal belum punya **push/pull/
-  clone**, branch, staging per file, atau merge; commit ditulis sebagai objek
-  lepas sehingga repositori yang sudah di-*pack* (`git gc`) belum bisa dibaca.
+- Belum ada terminal atau reorder tab. Git lokal sudah mendukung staging,
+  branch, amend, undo, dan restore, tetapi belum punya **push/pull/clone**,
+  merge, tag, atau konflik. Commit ditulis sebagai objek lepas sehingga
+  repositori yang sudah di-*pack* (`git gc`) belum bisa dibaca.
 - Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
   menyalin folder pilihan (bukan menautkannya), jadi perubahan pada folder
   asli tidak otomatis masuk ke proyek. Untuk memindahkan proyek, gunakan
@@ -487,9 +516,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   (bukan menautkannya). Folder sangat besar bisa memakan waktu dan ruang.
   Fitur ini tidak meminta izin "semua file" agar tetap aman di Play Store.
 - **Git lokal** mengabaikan `.git`, `.dart_tool`, `.idea`, `.vscode`,
-  `.gradle`, `node_modules`, dan `build` dari status/commit. Repositori
-  dengan object pack dari `git gc` belum didukung; proyek Ncode baru selalu
-  memakai objek lepas.
+  `.gradle`, `node_modules`, dan `build` dari status/commit; pola `.gitignore`
+  lain belum dibaca. Repositori dengan object pack dari `git gc` belum
+  didukung; proyek Ncode baru selalu memakai objek lepas. Checkout branch
+  menutup tab yang terbuka agar isi editor tidak menimpa branch baru.
 - Riwayat file disimpan di penyimpanan aplikasi (bukan di workspace), maksimal
   20 snapshot per file, dan tidak ikut saat ekspor ZIP.
 - APK release memakai debug signing key (cukup untuk pemakaian pribadi).
@@ -503,7 +533,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
-- Terminal ringan (via `pty`) dan integrasi Git.
+- Terminal ringan (via `pty`) dan sinkronisasi Git (fetch/pull/push).
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin deklaratif untuk tema/snippet/template.
 

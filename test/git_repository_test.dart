@@ -27,6 +27,18 @@ void main() {
     return file;
   }
 
+  Map<String, GitChangeKind?> stagedOf(GitStatus status) {
+    return <String, GitChangeKind?>{
+      for (final entry in status.entries) entry.path: entry.staged,
+    };
+  }
+
+  Map<String, GitChangeKind?> unstagedOf(GitStatus status) {
+    return <String, GitChangeKind?>{
+      for (final entry in status.entries) entry.path: entry.unstaged,
+    };
+  }
+
   test('init membuat HEAD branch main dan .gitignore', () async {
     expect(await repo.isInitialized(), isTrue);
     expect(await repo.currentBranch(), 'main');
@@ -36,76 +48,283 @@ void main() {
       'ref: refs/heads/main\n',
     );
     expect(await File('${temp.path}/.gitignore').exists(), isTrue);
+    expect(await repo.branches(), hasLength(1));
   });
 
   test('blob memakai hash Git yang sama dengan git asli', () async {
     await write('hello.txt', 'hello\n');
-    await repo.commitAll('Pertama');
+    await repo.stageAll();
+    await repo.commitStaged('Pertama');
+
+    final tree = await repo.headTree();
+    expect(tree['hello.txt'], 'ce013625030ba8dba906f756967f9e9ca394464a');
+  });
+
+  test('stage, unstage, dan status memisahkan index dari working tree',
+      () async {
+    await write('a.txt', 'satu\n');
+    await write('b.txt', 'dua\n');
+    var status = await repo.status();
+    expect(
+      status.untracked.map((entry) => entry.path),
+      containsAll(<String>['a.txt', 'b.txt', '.gitignore']),
+    );
+    expect(status.staged, isEmpty);
+
+    await repo.stageFile('a.txt');
+    status = await repo.status();
+    expect(stagedOf(status)['a.txt'], GitChangeKind.added);
+    expect(unstagedOf(status)['a.txt'], isNull);
+
+    await write('a.txt', 'satu diubah\n');
+    status = await repo.status();
+    expect(stagedOf(status)['a.txt'], GitChangeKind.added);
+    expect(unstagedOf(status)['a.txt'], GitChangeKind.modified);
+
+    await repo.unstageFile('a.txt');
+    status = await repo.status();
+    expect(stagedOf(status)['a.txt'], isNull);
+    expect(unstagedOf(status)['a.txt'], GitChangeKind.added);
+  });
+
+  test('commit hanya menyimpan file yang di-stage', () async {
+    await write('a.txt', 'versi satu\n');
+    await write('b.txt', 'versi satu\n');
+    await repo.stageAll();
+    await repo.commitStaged('Awal');
+
+    await write('a.txt', 'versi dua\n');
+    await write('b.txt', 'versi dua\n');
+    await repo.stageFile('a.txt');
+    final commit = await repo.commitStaged('Hanya a');
 
     final tree = await repo.headTree();
     expect(
-      tree['hello.txt'],
-      'ce013625030ba8dba906f756967f9e9ca394464a',
+      utf8.decode((await repo.fileAtCommit(commit.hash, 'a.txt'))!),
+      'versi dua\n',
     );
+    expect(
+      utf8.decode((await repo.fileAtCommit(commit.hash, 'b.txt'))!),
+      'versi satu\n',
+    );
+    expect(tree['a.txt'], isNot(tree['b.txt']));
+    final status = await repo.status();
+    expect(status.staged, isEmpty);
+    expect(unstagedOf(status)['b.txt'], GitChangeKind.modified);
   });
 
-  test('status mendeteksi file baru, diubah, dan dihapus', () async {
+  test('file baru, diubah, dan dihapus terdeteksi setelah commit', () async {
     await write('a.txt', 'satu\n');
     await write('lib/b.dart', 'dua\n');
-    var status = await repo.status();
-    final added = <String>{
-      for (final change in status.changes)
-        if (change.kind == GitChangeKind.added) change.path,
-    };
-    expect(added.containsAll(<String>['a.txt', 'lib/b.dart', '.gitignore']),
-        isTrue);
-    expect(
-      status.changes.every((change) => change.kind == GitChangeKind.added),
-      isTrue,
-    );
-
-    await repo.commitAll('Awal');
-    status = await repo.status();
-    expect(status.isClean, isTrue);
-    expect(status.hasCommit, isTrue);
+    await repo.stageAll();
+    await repo.commitStaged('Awal');
+    expect((await repo.status()).isClean, isTrue);
 
     await write('a.txt', 'satu lagi\n');
     await write('baru.txt', 'baru\n');
     await File('${temp.path}/lib/b.dart').delete();
-    status = await repo.status();
-    final kinds = <String, GitChangeKind>{
-      for (final change in status.changes) change.path: change.kind,
-    };
-    expect(kinds['a.txt'], GitChangeKind.modified);
-    expect(kinds['baru.txt'], GitChangeKind.added);
-    expect(kinds['lib/b.dart'], GitChangeKind.deleted);
+    await repo.stageAll();
+
+    final status = await repo.status();
+    expect(stagedOf(status)['a.txt'], GitChangeKind.modified);
+    expect(stagedOf(status)['baru.txt'], GitChangeKind.added);
+    expect(stagedOf(status)['lib/b.dart'], GitChangeKind.deleted);
+    expect((await repo.status()).unstaged, isEmpty);
   });
 
-  test('commit menyimpan pesan, parent, dan riwayat', () async {
+  test('commitAll men-stage semua lalu commit', () async {
     await write('a.txt', 'satu\n');
-    final first = await repo.commitAll('Commit pertama');
+    final first = await repo.commitAll('Pertama');
+    expect(first.shortHash.length, 7);
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('amend mengganti commit terakhir dan mempertahankan parent', () async {
+    await write('a.txt', 'satu\n');
+    final first = await repo.commitAll('Pertama');
     await write('a.txt', 'dua\n');
-    final second = await repo.commitAll('Commit kedua\n\nDengan body.');
+    await repo.stageFile('a.txt');
+    final amended = await repo.amendCommit('Pertama (diperbaiki)');
 
-    expect(second.parent, first.hash);
-    expect(second.message, 'Commit kedua\n\nDengan body.');
+    expect(amended.hash, isNot(first.hash));
+    expect(amended.parent, first.parent);
     final log = await repo.log();
-    expect(log.length, 2);
-    expect(log.first.hash, second.hash);
-    expect(log.last.hash, first.hash);
-    expect(log.first.shortHash.length, 7);
-    expect(log.first.author, 'Ncode');
-    expect(log.first.email, 'ncode@localhost');
+    expect(log, hasLength(1));
+    expect(log.first.message, 'Pertama (diperbaiki)');
+    expect(
+      utf8.decode((await repo.fileAtHead('a.txt'))!),
+      'dua\n',
+    );
   });
 
-  test('commit tanpa perubahan ditolak', () async {
+  test('undo commit mempertahankan perubahan di disk', () async {
     await write('a.txt', 'satu\n');
+    final first = await repo.commitAll('Pertama');
+    await write('a.txt', 'dua\n');
+    await repo.commitAll('Kedua');
+    await repo.undoLastCommit();
+
+    expect(await repo.headCommit(), first.hash);
+    expect(await File('${temp.path}/a.txt').readAsString(), 'dua\n');
+    final status = await repo.status();
+    expect(status.staged, isEmpty);
+    expect(unstagedOf(status)['a.txt'], GitChangeKind.modified);
+  });
+
+  test('branch baru bisa dipindah, digabung, dan dihapus', () async {
+    await write('a.txt', 'utama\n');
     await repo.commitAll('Awal');
+    await repo.createBranch('fitur');
+    expect((await repo.branches()).map((branch) => branch.name),
+        containsAll(<String>['main', 'fitur']));
+
+    await repo.switchBranch('fitur');
+    expect(await repo.currentBranch(), 'fitur');
+    await write('fitur.txt', 'baru\n');
+    await repo.commitAll('Kerja di fitur');
+
+    await repo.switchBranch('main');
+    expect(await repo.currentBranch(), 'main');
+    expect(await File('${temp.path}/fitur.txt').exists(), isFalse);
+    expect(await File('${temp.path}/a.txt').exists(), isTrue);
 
     await expectLater(
-      repo.commitAll('Kosong'),
-      throwsA(isA<GitNothingToCommit>()),
+      repo.deleteBranch('fitur'),
+      throwsA(isA<GitBranchNotMerged>()),
     );
+    await repo.deleteBranch('fitur', force: true);
+    expect((await repo.branches()).map((branch) => branch.name),
+        isNot(contains('fitur')));
+  });
+
+  test('file untracked boleh ikut pindah branch selama tidak bentrok',
+      () async {
+    await write('a.txt', 'utama\n');
+    await repo.commitAll('Awal');
+    await repo.createBranch('fitur');
+    await write('catatan.txt', 'belum dilacak\n');
+
+    await repo.switchBranch('fitur');
+    expect(await File('${temp.path}/catatan.txt').exists(), isTrue);
+
+    await repo.switchBranch('main');
+    await write('bentrok.txt', 'di main\n');
+    await repo.switchBranch('fitur');
+    await write('bentrok.txt', 'di fitur\n');
+    await repo.commitAll('Tambah bentrok');
+    await repo.switchBranch('main');
+    await write('bentrok.txt', 'untracked di main\n');
+
+    await expectLater(
+      repo.switchBranch('fitur'),
+      throwsA(isA<GitWorkingTreeDirty>()),
+    );
+    expect(await repo.currentBranch(), 'main');
+    expect(
+      await File('${temp.path}/bentrok.txt').readAsString(),
+      'untracked di main\n',
+    );
+  });
+
+  test('undo commit pertama mengosongkan branch tanpa menghapus file',
+      () async {
+    await write('a.txt', 'satu\n');
+    await repo.commitAll('Pertama');
+    await repo.undoLastCommit();
+
+    expect(await repo.headCommit(), isNull);
+    expect(await File('${temp.path}/a.txt').readAsString(), 'satu\n');
+    final status = await repo.status();
+    expect(status.untracked.map((entry) => entry.path), contains('a.txt'));
+    expect(status.staged, isEmpty);
+  });
+
+  test('pindah branch ditolak kalau working tree kotor', () async {
+    await write('a.txt', 'satu\n');
+    await repo.commitAll('Awal');
+    await repo.createBranch('fitur');
+    await write('a.txt', 'belum disimpan\n');
+
+    await expectLater(
+      repo.switchBranch('fitur'),
+      throwsA(isA<GitWorkingTreeDirty>()),
+    );
+    expect(await repo.currentBranch(), 'main');
+  });
+
+  test('nama branch divalidasi', () {
+    expect(GitRepository.branchNameError('fitur/login'), isNull);
+    expect(GitRepository.branchNameError('fitur-2'), isNull);
+    expect(GitRepository.branchNameError(''), isNotNull);
+    expect(GitRepository.branchNameError('-fitur'), isNotNull);
+    expect(GitRepository.branchNameError('fitur..lama'), isNotNull);
+    expect(GitRepository.branchNameError('fitur baru'), isNotNull);
+    expect(GitRepository.branchNameError('fitur.lock'), isNotNull);
+  });
+
+  test('pulihkan proyek dari commit lama membuat commit baru', () async {
+    await write('a.txt', 'versi satu\n');
+    final first = await repo.commitAll('Versi satu');
+    await write('a.txt', 'versi dua\n');
+    await write('baru.txt', 'baru\n');
+    await repo.commitAll('Versi dua');
+
+    final restored = await repo.restoreProjectFromCommit(first.hash);
+    expect(await File('${temp.path}/a.txt').readAsString(), 'versi satu\n');
+    expect(await File('${temp.path}/baru.txt').exists(), isFalse);
+    expect(restored.message, 'Pulihkan ke ${first.shortHash}');
+    expect(await repo.log(), hasLength(3));
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('buang perubahan mengembalikan file ke index atau menghapus untracked',
+      () async {
+    await write('a.txt', 'satu\n');
+    await repo.commitAll('Awal');
+    await write('a.txt', 'diubah\n');
+    await repo.stageFile('a.txt');
+    await write('a.txt', 'diubah lagi\n');
+    await write('baru.txt', 'sementara\n');
+
+    await repo.discardWorkingFile('a.txt');
+    expect(await File('${temp.path}/a.txt').readAsString(), 'diubah\n');
+    await repo.discardWorkingFile('baru.txt');
+    expect(await File('${temp.path}/baru.txt').exists(), isFalse);
+    expect(stagedOf(await repo.status())['a.txt'], GitChangeKind.modified);
+  });
+
+  test('identitas Git disimpan dan dipakai pada commit', () async {
+    await repo.setUser('Budi', 'budi@example.com');
+    final user = await repo.user();
+    expect(user.name, 'Budi');
+    expect(user.email, 'budi@example.com');
+
+    await write('a.txt', 'satu\n');
+    final commit = await repo.commitAll('Dengan identitas');
+    expect(commit.author, 'Budi');
+    expect(commit.email, 'budi@example.com');
+
+    await expectLater(
+      repo.setUser('', 'tanpa-email'),
+      throwsA(isA<GitObjectException>()),
+    );
+    await expectLater(
+      repo.setUser('Nama', 'bukan-email'),
+      throwsA(isA<GitObjectException>()),
+    );
+  });
+
+  test('riwayat file hanya menampilkan commit yang menyentuh file', () async {
+    await write('a.txt', 'satu\n');
+    await write('b.txt', 'satu\n');
+    await repo.commitAll('Awal');
+    await write('a.txt', 'dua\n');
+    await repo.commitAll('Ubah a');
+    await write('b.txt', 'dua\n');
+    await repo.commitAll('Ubah b');
+
+    final history = await repo.fileHistory('a.txt');
+    expect(history.map((commit) => commit.message), <String>['Ubah a', 'Awal']);
   });
 
   test('folder yang diabaikan tidak ikut di-commit', () async {
@@ -121,42 +340,29 @@ void main() {
     expect(tree.length, 2);
   });
 
-  test('fileAtHead, changesInCommit, dan restoreFile', () async {
-    await write('catatan.txt', 'versi satu\n');
-    final first = await repo.commitAll('Satu');
-    await write('catatan.txt', 'versi dua\n');
-    await write('tambahan.txt', 'baru\n');
-    final second = await repo.commitAll('Dua');
+  test('commit tanpa perubahan dan pesan kosong ditolak', () async {
+    await write('a.txt', 'satu\n');
+    await repo.commitAll('Awal');
 
-    final head = await repo.fileAtHead('catatan.txt');
-    expect(utf8.decode(head!), 'versi dua\n');
-
-    final changes = await repo.changesInCommit(second.hash);
-    final kinds = <String, GitChangeKind>{
-      for (final change in changes) change.path: change.kind,
-    };
-    expect(kinds['catatan.txt'], GitChangeKind.modified);
-    expect(kinds['tambahan.txt'], GitChangeKind.added);
-
-    await write('catatan.txt', 'versi tiga\n');
-    await repo.restoreFile('catatan.txt');
-    expect(
-      await File('${temp.path}/catatan.txt').readAsString(),
-      'versi dua\n',
+    await expectLater(
+      repo.commitStaged('Kosong'),
+      throwsA(isA<GitNothingToCommit>()),
     );
-    final restored = (await repo.status()).changes.map(
-          (change) => change.path,
-        );
-    expect(restored, isNot(contains('catatan.txt')));
-    expect(first.hash, isNot(second.hash));
+    await write('a.txt', 'dua\n');
+    await repo.stageFile('a.txt');
+    await expectLater(
+      repo.commitStaged('   '),
+      throwsArgumentError,
+    );
   });
 
-  test('dump/commit bisa dibaca ulang setelah repo dibuka lagi', () async {
+  test('index dibaca ulang oleh repositori baru', () async {
     await write('src/main.dart', 'void main() {}\n');
-    final commit = await repo.commitAll('Awal');
+    await write('README.md', '# Halo\n');
+    await repo.stageAll();
+    final index = await repo.indexTree();
     final reopened = GitRepository(temp.path);
-    expect(await reopened.headCommit(), commit.hash);
-    expect(await reopened.currentBranch(), 'main');
-    expect((await reopened.headTree())['src/main.dart'], isNotNull);
+    expect(await reopened.indexTree(), index);
+    expect(index.keys, containsAll(<String>['src/main.dart', 'README.md']));
   });
 }
