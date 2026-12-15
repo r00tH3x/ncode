@@ -81,6 +81,10 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   `@baseUrl = ...` dipakai sebagai `{{baseUrl}}`, header dan body didukung.
   Respons menampilkan status, waktu, ukuran, body (JSON otomatis dirapikan),
   dan header; ada riwayat sesi, salin body, serta batas 1 MB agar ringan.
+- **Git lokal** — inisialisasi repositori di dalam proyek, lihat file yang
+  berubah, commit semua perubahan, baca riwayat, lihat diff baris per baris,
+  dan kembalikan file ke commit terakhir. Berjalan offline tanpa binary Git
+  dan tanpa akun; commit tetap kompatibel dengan Git biasa.
 - **Environment HTTP** — simpan base URL, token, dan variabel lain untuk
   **Development / Staging / Production**. Pilih environment dari layar HTTP
   client; nilainya menimpa variabel file tanpa mengedit `.http`. Variabel
@@ -166,7 +170,8 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   **⋮ → Ganti proyek** / **Pengaturan → Proyek**.
 - **Proyek baru** membuat folder baru di penyimpanan internal aplikasi dan
   langsung membukanya. Menu titik tiga pada setiap proyek bisa dipakai untuk
-  **ganti nama** atau **hapus** (file ikut terhapus permanen).
+  **ganti nama**, **duplikat** (salinan cepat tanpa `.git`/`node_modules`),
+  atau **hapus** (file ikut terhapus permanen).
 - **Proyek dari folder** (ikon folder di layar Proyek) memilih folder dari
   penyimpanan HP lewat SAF, menyalin isinya dengan progres, lalu membuka
   proyek baru dengan nama folder tersebut. Folder sumber tidak diubah. Cocok
@@ -225,8 +230,19 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
 
   Tekan **Kirim request**; hasilnya menampilkan status, durasi, ukuran, body,
   dan header. Body JSON dirapikan otomatis dan bisa disalin. Riwayat sesi
-  menyimpan respons yang sudah dikirim selama layar masih terbuka. Tombol
-  **Buat contoh api.http** tersedia kalau workspace belum punya file `.http`.
+  menyimpan respons yang sudah dikirim selama layar masih terbuka.
+  **File .http baru** (ikon dokumen di kanan atas) membuat file request
+  sendiri dengan nama dan isi awal pilihan: GET sederhana, POST JSON, atau
+  kerangka kosong. Tombol **Buat contoh api.http** tetap tersedia kalau
+  workspace belum punya file `.http`.
+- **Git lokal** — buka **⋮ → Git lokal**. Tekan **Inisialisasi Git** sekali
+  per proyek; Ncode membuat `.git` dengan branch `main`. Setelah itu layar
+  Git menampilkan file **baru/diubah/dihapus**, diff terhadap commit terakhir,
+  kolom **Pesan commit**, dan tombol **Commit semua perubahan**. Tab
+  **Riwayat** menyimpan daftar commit beserta file yang berubah; ketuk file
+  untuk melihat diff antar-commit. Ikon **restore** mengembalikan satu file
+  ke commit terakhir (perubahan yang belum di-commit akan hilang). Semua
+  berjalan offline dan tidak butuh akun.
 
 - **Environment** — pilih **Development**, **Staging**, **Production**, atau
   **Tanpa environment** dari dropdown di layar HTTP client. Variabel
@@ -453,7 +469,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 ## Keterbatasan saat ini
 
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
-- Belum ada terminal, Git, atau reorder tab.
+- Belum ada terminal atau reorder tab. Git lokal belum punya **push/pull/
+  clone**, branch, staging per file, atau merge; commit ditulis sebagai objek
+  lepas sehingga repositori yang sudah di-*pack* (`git gc`) belum bisa dibaca.
 - Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
   menyalin folder pilihan (bukan menautkannya), jadi perubahan pada folder
   asli tidak otomatis masuk ke proyek. Untuk memindahkan proyek, gunakan
@@ -468,6 +486,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - **Impor folder** memakai SAF dan menyalin isi folder ke penyimpanan aplikasi
   (bukan menautkannya). Folder sangat besar bisa memakan waktu dan ruang.
   Fitur ini tidak meminta izin "semua file" agar tetap aman di Play Store.
+- **Git lokal** mengabaikan `.git`, `.dart_tool`, `.idea`, `.vscode`,
+  `.gradle`, `node_modules`, dan `build` dari status/commit. Repositori
+  dengan object pack dari `git gc` belum didukung; proyek Ncode baru selalu
+  memakai objek lepas.
 - Riwayat file disimpan di penyimpanan aplikasi (bukan di workspace), maksimal
   20 snapshot per file, dan tidak ikut saat ekspor ZIP.
 - APK release memakai debug signing key (cukup untuk pemakaian pribadi).

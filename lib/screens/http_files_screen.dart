@@ -29,6 +29,46 @@ Content-Type: application/json
 }
 ''';
 
+const List<String> _kTemplateNames = <String>[
+  'GET sederhana',
+  'POST JSON',
+  'Kosong'
+];
+
+const List<String> _kTemplateBodies = <String>[
+  '''
+# Ganti URL di bawah dengan endpoint kamu.
+# Variabel @baseUrl bisa ditimpa lewat environment (dev/staging/prod).
+@baseUrl = https://jsonplaceholder.typicode.com
+
+### Ambil data
+GET {{baseUrl}}/posts?_limit=3
+Accept: application/json
+''',
+  '''
+@baseUrl = https://jsonplaceholder.typicode.com
+
+### Kirim data JSON
+POST {{baseUrl}}/posts
+Content-Type: application/json
+
+{
+  "title": "Halo",
+  "body": "Dikirim dari Ncode",
+  "userId": 1
+}
+''',
+  '''
+# Tulis request di sini.
+# Pisahkan beberapa request dengan ###.
+# Variabel: @nama = nilai, dipakai dengan {{nama}}.
+
+### Request pertama
+GET https://contoh.com/api
+Accept: application/json
+''',
+];
+
 /// Daftar file `.http` di workspace dan tombol membuat contoh.
 class HttpFilesScreen extends StatelessWidget {
   const HttpFilesScreen({super.key});
@@ -55,14 +95,22 @@ class HttpFilesScreen extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: context.tr('Buat contoh api.http'),
+            tooltip: context.tr('File .http baru'),
             icon: const Icon(Icons.note_add_outlined),
+            onPressed: () => _createFile(context),
+          ),
+          IconButton(
+            tooltip: context.tr('Buat contoh api.http'),
+            icon: const Icon(Icons.auto_awesome_outlined),
             onPressed: () => _createSample(context),
           ),
         ],
       ),
       body: files.isEmpty
-          ? _EmptyHttpFiles(onCreate: () => _createSample(context))
+          ? _EmptyHttpFiles(
+              onCreateFile: () => _createFile(context),
+              onCreateSample: () => _createSample(context),
+            )
           : ListView(
               padding: const EdgeInsets.only(bottom: 32),
               children: <Widget>[
@@ -90,7 +138,8 @@ class HttpFilesScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(16),
                   child: Text(
                     context.tr(
-                      'File .http berisi request; pisahkan dengan ###.',
+                      'File .http berisi request; pisahkan dengan ###. '
+                      'Buat file sendiri lewat ikon dokumen di kanan atas.',
                     ),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
@@ -127,6 +176,128 @@ class HttpFilesScreen extends StatelessWidget {
         ),
       );
     }
+  }
+
+  Future<void> _createFile(BuildContext context) async {
+    final nameController = TextEditingController(text: 'request.http');
+    var template = 0;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: Text(dialogContext.tr('File .http baru')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextField(
+                  controller: nameController,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: dialogContext.tr('Nama file'),
+                    suffixText: '.http',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<int>(
+                  value: template,
+                  decoration: InputDecoration(
+                    labelText: dialogContext.tr('Isi awal'),
+                    border: const OutlineInputBorder(),
+                  ),
+                  items: <DropdownMenuItem<int>>[
+                    for (var index = 0; index < _kTemplateNames.length; index++)
+                      DropdownMenuItem<int>(
+                        value: index,
+                        child: Text(dialogContext.tr(_kTemplateNames[index])),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => template = value);
+                    }
+                  },
+                ),
+              ],
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: Text(dialogContext.tr('Batal')),
+              ),
+              FilledButton(
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop(nameController.text),
+                child: Text(dialogContext.tr('Buat file')),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    nameController.dispose();
+    if (name == null || !context.mounted) {
+      return;
+    }
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    final workspace = context.read<WorkspaceService>();
+    final root = workspace.rootDirectory;
+    if (root == null) {
+      return;
+    }
+    try {
+      final file = await _uniqueHttpFile(root, trimmed);
+      await file.writeAsString(_kTemplateBodies[template]);
+      await workspace.refresh();
+      if (!context.mounted) {
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HttpClientScreen(
+            title: baseNameOf(file.path),
+            content: _kTemplateBodies[template],
+            path: file.path,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Gagal membuat file: {error}', {'error': error}),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<File> _uniqueHttpFile(Directory root, String rawName) async {
+    var name = rawName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-').trim();
+    if (name.isEmpty) {
+      name = 'request.http';
+    }
+    if (!name.toLowerCase().endsWith('.http')) {
+      name = '$name.http';
+    }
+    var file = File('${root.path}/$name');
+    if (!await file.exists()) {
+      return file;
+    }
+    final stem = name.substring(0, name.length - 5);
+    var counter = 2;
+    while (await file.exists()) {
+      file = File('${root.path}/$stem-$counter.http');
+      counter++;
+    }
+    return file;
   }
 
   Future<void> _createSample(BuildContext context) async {
@@ -174,9 +345,13 @@ class HttpFilesScreen extends StatelessWidget {
 }
 
 class _EmptyHttpFiles extends StatelessWidget {
-  const _EmptyHttpFiles({required this.onCreate});
+  const _EmptyHttpFiles({
+    required this.onCreateFile,
+    required this.onCreateSample,
+  });
 
-  final VoidCallback onCreate;
+  final VoidCallback onCreateFile;
+  final VoidCallback onCreateSample;
 
   @override
   Widget build(BuildContext context) {
@@ -204,8 +379,14 @@ class _EmptyHttpFiles extends StatelessWidget {
             ),
             const SizedBox(height: 22),
             FilledButton.icon(
-              onPressed: onCreate,
+              onPressed: onCreateFile,
               icon: const Icon(Icons.note_add_outlined),
+              label: Text(context.tr('File .http baru')),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: onCreateSample,
+              icon: const Icon(Icons.auto_awesome_outlined),
               label: Text(context.tr('Buat contoh api.http')),
             ),
           ],

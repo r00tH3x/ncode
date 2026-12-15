@@ -17,6 +17,7 @@ import '../widgets/quick_open_sheet.dart';
 import '../widgets/recent_files_sheet.dart';
 import '../widgets/zip_export_dialog.dart';
 import 'editor_screen.dart';
+import 'git_screen.dart';
 import 'http_files_screen.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
@@ -105,6 +106,12 @@ class HomeScreen extends StatelessWidget {
                     builder: (_) => const HttpFilesScreen(),
                   ),
                 );
+              } else if (value == 'git_local') {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const GitScreen(),
+                  ),
+                );
               } else if (value == 'settings') {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -146,6 +153,10 @@ class HomeScreen extends StatelessWidget {
               PopupMenuItem<String>(
                 value: 'http_client',
                 child: Text(menuContext.tr('HTTP client')),
+              ),
+              PopupMenuItem<String>(
+                value: 'git_local',
+                child: Text(menuContext.tr('Git lokal')),
               ),
               const PopupMenuDivider(),
               PopupMenuItem<String>(

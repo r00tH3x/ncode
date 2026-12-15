@@ -443,6 +443,60 @@ const Map<String, String> kEnglishText = <String, String>{
       'Pick a folder and copy it as a new project…',
   'Impor folder dibatalkan': 'Folder import cancelled',
   'Proyek "{name}" dibuat dari folder': 'Project "{name}" created from folder',
+  'Git lokal': 'Local Git',
+  'Belum ada repositori Git': 'No Git repository yet',
+  'Inisialisasi Git': 'Initialize Git',
+  'Git lokal berjalan sepenuhnya offline di dalam proyek. Buat commit untuk menyimpan titik pulih, lihat diff, dan kembalikan file ke versi sebelumnya. Tidak perlu akun.':
+      'Local Git runs fully offline inside the project. Create commits to save '
+          'restore points, view diffs, and revert files to earlier versions. '
+          'No account needed.',
+  'Repositori dibuat dengan branch main dan commit pertama berisi seluruh file proyek.':
+      'The repository is created with the main branch and a first commit '
+          'containing every project file.',
+  'Perubahan': 'Changes',
+  'Riwayat': 'History',
+  'Tidak ada perubahan': 'No changes',
+  '{count} file berubah': '{count} files changed',
+  'Pesan commit': 'Commit message',
+  'Ringkas perubahan yang dibuat': 'Summarize the changes you made',
+  'Commit semua perubahan': 'Commit all changes',
+  'Menyimpan commit…': 'Saving commit…',
+  'Commit {hash} dibuat': 'Commit {hash} created',
+  'Tidak ada perubahan untuk di-commit': 'Nothing to commit',
+  'Pesan commit masih kosong': 'Commit message is still empty',
+  'Gagal membuat commit: {error}': 'Could not create the commit: {error}',
+  'Gagal membuka Git: {error}': 'Could not open Git: {error}',
+  'Gagal menginisialisasi Git: {error}': 'Could not initialize Git: {error}',
+  'Gagal membaca commit: {error}': 'Could not read the commit: {error}',
+  'Gagal membaca diff: {error}': 'Could not read the diff: {error}',
+  'Gagal mengembalikan file: {error}': 'Could not restore the file: {error}',
+  'Diubah': 'Modified',
+  'Dihapus': 'Deleted',
+  'Commit ini tidak mengubah file': 'This commit did not change any files',
+  'Belum ada commit': 'No commits yet',
+  'Diff Git': 'Git diff',
+  '… {count} baris sama': '… {count} unchanged lines',
+  'File biner — pratinjau teks tidak tersedia':
+      'Binary file — text preview is not available',
+  'Kembalikan file?': 'Restore file?',
+  'Perubahan pada "{path}" akan dibuang dan diganti isi dari commit terakhir.':
+      'Changes to "{path}" will be discarded and replaced with the latest '
+          'commit version.',
+  'Kembalikan': 'Restore',
+  'Kembalikan dari commit terakhir': 'Restore from latest commit',
+  'Working tree bersih. Semua perubahan sudah tersimpan di commit terakhir.':
+      'The working tree is clean. Every change is saved in the latest commit.',
+  'File .http baru': 'New .http file',
+  'Nama file': 'File name',
+  'Isi awal': 'Starting content',
+  'Buat file': 'Create file',
+  'Gagal membuat file: {error}': 'Could not create the file: {error}',
+  'GET sederhana': 'Simple GET',
+  'POST JSON': 'POST JSON',
+  'Kosong': 'Empty',
+  'File .http berisi request; pisahkan dengan ###. Buat file sendiri lewat ikon dokumen di kanan atas.':
+      'A .http file contains requests; separate them with ###. Create your own '
+          'file with the document icon in the top right.',
   'Letakkan kursor setelah singkatan Emmet, misalnya ! atau div.container':
       'Place the cursor after an Emmet abbreviation, e.g. ! or div.container',
 };

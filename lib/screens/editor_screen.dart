@@ -33,6 +33,7 @@ import '../widgets/import_progress_dialog.dart';
 import '../widgets/outline_sheet.dart';
 import '../widgets/quick_open_sheet.dart';
 import '../widgets/zip_export_dialog.dart';
+import 'git_screen.dart';
 import 'http_client_screen.dart';
 import 'preview_screen.dart';
 import 'project_search_screen.dart';
@@ -202,6 +203,12 @@ class _EditorScreenState extends State<EditorScreen> {
                 await _exportZip();
               } else if (value == 'http_request') {
                 await _openHttpClient();
+              } else if (value == 'git_local') {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const GitScreen(),
+                  ),
+                );
               } else if (value == 'duplicate_line') {
                 final active = context.read<EditorSession>().active;
                 if (active != null) {
@@ -233,6 +240,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   value: 'http_request',
                   child: Text(menuContext.tr('HTTP request')),
                 ),
+              PopupMenuItem<String>(
+                value: 'git_local',
+                child: Text(menuContext.tr('Git lokal')),
+              ),
               PopupMenuItem<String>(
                 value: 'template',
                 child: Text(menuContext.tr('Proyek dari template')),

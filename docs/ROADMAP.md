@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.15.1)
+## 1. Status sekarang (v1.16.0)
 
 Sudah jalan di source:
 
@@ -70,7 +70,10 @@ Sudah jalan di source:
   menjadi proyek baru dengan dialog progres; folder sumber tidak diubah dan
   sisa impor yang terputus dibersihkan saat aplikasi dibuka lagi,
 - **duplikat proyek** — menyalin seluruh proyek ke proyek baru tanpa
-  `.git`/`node_modules`/`build`, berguna untuk eksperimen atau cadangan cepat.
+  `.git`/`node_modules`/`build`, berguna untuk eksperimen atau cadangan cepat,
+- **Git lokal** — inisialisasi repositori, status file, commit semua
+  perubahan, riwayat, diff, dan restore satu file. Ditulis murni di Dart
+  (objek lepas + index v2) supaya tetap offline tanpa binary Git.
 
 Belum ada: signing key rilis, kebijakan privasi,
 in-app purchase, telemetri, CI signing, pemilih folder eksternal, Git.
@@ -120,7 +123,7 @@ Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
 - multi-workspace + impor folder SAF native
 - **ganti massal di seluruh proyek** (bukan cuma cari)
 - **rapikan seluruh proyek** dan dukungan format JSX/TSX
-- Git lokal (status/diff/commit)
+- Git lanjutan (staging, branch, push/pull)
 - plugin deklaratif (tema/snippet/template)
 
 ### Pro+ / Langganan (fitur server)
@@ -275,7 +278,7 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Console preview** | Debug JS tanpa buka browser desktop | Sedang | ✅ |
 | **Formatter (HTML/CSS/JSON/JS/TS)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JSX menyusul) |
 | **HTTP/API client (.http)** | Pembeda unik: edit kode + uji endpoint di satu app | Sedang-tinggi | ✅ |
-| **Git lokal** | Fitur "wow", tapi mahal dan rawan bug | Tinggi | Nanti |
+| **Git lokal** | Fitur "wow"; versi commit/diff sudah ada, sinkronisasi menyusul | Tinggi | ✅ / lanjut |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
 | **Tema & ikon marketplace** | Monetisasi konten, bukan cuma fitur | Sedang | Ide |
 | **FTP/WebDAV/SFTP** | Ceruk hosting statis; sedikit pesaing | Tinggi | Ide |
@@ -310,13 +313,15 @@ memakainya.
 13. **v1.14 "Multi-proyek"** — beberapa proyek dalam satu aplikasi, pemilih
     proyek, tab terpisah per proyek, dan proyek bawaan yang tetap memakai
     folder lama agar aman saat pembaruan.
-14. **v1.15 "Proyek dari folder" (rilis ini)** — pilih folder lewat SAF,
-    salin isinya menjadi proyek baru dengan progres, lalu buka otomatis.
-15. **v1.16 "Folder eksternal langsung"** — virtual filesystem SAF agar folder
+14. **v1.15 "Proyek dari folder"** — pilih folder lewat SAF, salin isinya
+    menjadi proyek baru dengan progres, lalu buka otomatis.
+15. **v1.16 "Git lokal" (rilis ini)** — inisialisasi repositori, status,
+    commit semua perubahan, riwayat, diff, dan restore file tanpa binary Git.
+16. **v1.17 "Folder eksternal langsung"** — virtual filesystem SAF agar folder
     bisa diedit tanpa menyalin, termasuk pencarian, preview, dan ekspor.
-16. **v2.0 "Git lokal & plugin"** — status/diff/commit minimal, lalu plugin
-    deklaratif setelah ada pengguna aktif.
-17. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+17. **v2.0 "Git lanjutan & plugin"** — staging, branch, diff antar-commit,
+    lalu plugin deklaratif setelah ada pengguna aktif.
+18. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -329,7 +334,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.15.1+24` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.16.0+25` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
