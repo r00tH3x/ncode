@@ -427,9 +427,22 @@ const Map<String, String> kEnglishText = <String, String>{
   'Proyek bawaan · ketuk untuk membuka': 'Default project · tap to open',
   'Ketuk untuk membuka': 'Tap to open',
   'Aktif: {name}': 'Active: {name}',
-  'Setiap proyek punya folder dan tab sendiri. Proyek disimpan di penyimpanan internal aplikasi; ekspor ZIP untuk memindahkannya ke perangkat lain.':
+  'Setiap proyek punya folder dan tab sendiri. Proyek disimpan di penyimpanan internal aplikasi; ekspor ZIP untuk memindahkannya ke perangkat lain. Fitur Proyek dari folder menyalin folder dari penyimpanan HP menjadi proyek baru tanpa mengubah folder aslinya.':
       'Every project has its own folder and tabs. Projects are stored in the '
-          'app internal storage; export a ZIP to move them to another device.',
+          'app internal storage; export a ZIP to move them to another device. '
+          'Project from folder copies a folder from device storage into a new '
+          'project without changing the original folder.',
+  'Proyek dari folder': 'Project from folder',
+  'Duplikat proyek': 'Duplicate project',
+  'Menduplikasi proyek…': 'Duplicating project…',
+  'Proyek "{name}" diduplikasi': 'Project "{name}" duplicated',
+  'Gagal menduplikasi proyek': 'Could not duplicate the project',
+  'Gagal menduplikasi proyek: {error}':
+      'Could not duplicate the project: {error}',
+  'Pilih folder lalu salin jadi proyek…':
+      'Pick a folder and copy it as a new project…',
+  'Impor folder dibatalkan': 'Folder import cancelled',
+  'Proyek "{name}" dibuat dari folder': 'Project "{name}" created from folder',
   'Letakkan kursor setelah singkatan Emmet, misalnya ! atau div.container':
       'Place the cursor after an Emmet abbreviation, e.g. ! or div.container',
 };

@@ -5,6 +5,7 @@ import '../core/i18n.dart';
 import '../core/workspace_registry.dart';
 import '../services/editor_session.dart';
 import '../services/workspace_service.dart';
+import '../widgets/import_progress_dialog.dart';
 
 /// Daftar proyek Ncode: pindah proyek, buat, ganti nama, dan hapus.
 class WorkspacesScreen extends StatelessWidget {
@@ -19,6 +20,11 @@ class WorkspacesScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(context.tr('Proyek')),
         actions: <Widget>[
+          IconButton(
+            tooltip: context.tr('Proyek dari folder'),
+            icon: const Icon(Icons.drive_folder_upload_outlined),
+            onPressed: () => _importFolder(context),
+          ),
           IconButton(
             tooltip: context.tr('Proyek baru'),
             icon: const Icon(Icons.add),
@@ -36,6 +42,7 @@ class WorkspacesScreen extends StatelessWidget {
               canDelete: !workspace.isDefault,
               onOpen: () => _activate(context, workspace),
               onRename: () => _rename(context, workspace),
+              onDuplicate: () => _duplicate(context, workspace),
               onDelete: () => _delete(context, workspace),
             ),
           const SizedBox(height: 10),
@@ -47,7 +54,9 @@ class WorkspacesScreen extends StatelessWidget {
                 context.tr(
                   'Setiap proyek punya folder dan tab sendiri. Proyek '
                   'disimpan di penyimpanan internal aplikasi; ekspor ZIP '
-                  'untuk memindahkannya ke perangkat lain.',
+                  'untuk memindahkannya ke perangkat lain. Fitur Proyek dari '
+                  'folder menyalin folder dari penyimpanan HP menjadi proyek '
+                  'baru tanpa mengubah folder aslinya.',
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -58,6 +67,12 @@ class WorkspacesScreen extends StatelessWidget {
             onPressed: () => _create(context),
             icon: const Icon(Icons.create_new_folder_outlined),
             label: Text(context.tr('Proyek baru')),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _importFolder(context),
+            icon: const Icon(Icons.drive_folder_upload_outlined),
+            label: Text(context.tr('Proyek dari folder')),
           ),
         ],
       ),
@@ -111,6 +126,89 @@ class WorkspacesScreen extends StatelessWidget {
         SnackBar(
           content: Text(
             context.tr('Gagal membuat proyek: {error}', {'error': error}),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _importFolder(BuildContext context) async {
+    final service = context.read<WorkspaceService>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final workspace = await ImportProgress.run<WorkspaceInfo?>(
+        context,
+        context.tr('Pilih folder lalu salin jadi proyek…'),
+        () => service.createWorkspaceFromFolder(),
+      );
+      if (!context.mounted) {
+        return;
+      }
+      if (workspace == null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(context.tr('Impor folder dibatalkan'))),
+        );
+        return;
+      }
+      final message = context.tr(
+        'Proyek "{name}" dibuat dari folder',
+        {'name': workspace.name},
+      );
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengimpor folder: {error}', {'error': error}),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _duplicate(
+    BuildContext context,
+    WorkspaceInfo workspace,
+  ) async {
+    final service = context.read<WorkspaceService>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final duplicate = await ImportProgress.run<WorkspaceInfo?>(
+        context,
+        context.tr('Menduplikasi proyek…'),
+        () => service.duplicateWorkspace(workspace.id),
+      );
+      if (!context.mounted) {
+        return;
+      }
+      if (duplicate == null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(context.tr('Gagal menduplikasi proyek')),
+          ),
+        );
+        return;
+      }
+      final message = context.tr(
+        'Proyek "{name}" diduplikasi',
+        {'name': duplicate.name},
+      );
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Gagal menduplikasi proyek: {error}', {
+              'error': error,
+            }),
           ),
         ),
       );
@@ -192,6 +290,7 @@ class _WorkspaceCard extends StatelessWidget {
     required this.canDelete,
     required this.onOpen,
     required this.onRename,
+    required this.onDuplicate,
     required this.onDelete,
   });
 
@@ -200,6 +299,7 @@ class _WorkspaceCard extends StatelessWidget {
   final bool canDelete;
   final VoidCallback onOpen;
   final VoidCallback onRename;
+  final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
   @override
@@ -245,6 +345,8 @@ class _WorkspaceCard extends StatelessWidget {
                     onOpen();
                   case 'rename':
                     onRename();
+                  case 'duplicate':
+                    onDuplicate();
                   case 'delete':
                     onDelete();
                 }
@@ -258,6 +360,10 @@ class _WorkspaceCard extends StatelessWidget {
                 PopupMenuItem<String>(
                   value: 'rename',
                   child: Text(menuContext.tr('Ganti nama')),
+                ),
+                PopupMenuItem<String>(
+                  value: 'duplicate',
+                  child: Text(menuContext.tr('Duplikat proyek')),
                 ),
                 if (canDelete)
                   PopupMenuItem<String>(

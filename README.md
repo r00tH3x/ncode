@@ -33,7 +33,9 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   baru, mengganti nama, atau menghapusnya. Setiap proyek punya folder dan
   daftar tab sendiri, jadi tab proyek A tidak ikut terbuka di proyek B.
   Proyek bawaan tetap memakai folder lama supaya file pengguna tidak
-  dipindahkan saat pembaruan.
+  dipindahkan saat pembaruan. **Proyek dari folder** memilih folder lewat
+  Storage Access Framework lalu menyalin isinya menjadi proyek baru (folder
+  asli tidak diubah).
 - **Multi-tab** dengan indikator file belum tersimpan.
 - **Identitas Ncode** — ikon launcher adaptif (gradien biru→cyan), splash
   screen gelap dengan logo, dan kartu *Tentang* berlogo.
@@ -165,6 +167,11 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 - **Proyek baru** membuat folder baru di penyimpanan internal aplikasi dan
   langsung membukanya. Menu titik tiga pada setiap proyek bisa dipakai untuk
   **ganti nama** atau **hapus** (file ikut terhapus permanen).
+- **Proyek dari folder** (ikon folder di layar Proyek) memilih folder dari
+  penyimpanan HP lewat SAF, menyalin isinya dengan progres, lalu membuka
+  proyek baru dengan nama folder tersebut. Folder sumber tidak diubah. Cocok
+  untuk membawa proyek dari aplikasi lain; untuk proyek besar, lebih cepat
+  memakai **Impor ZIP**.
 - Proyek bawaan bernama **Proyek utama**. Proyek ini tidak bisa dihapus dan
   tetap memakai folder `Ncode` lama, jadi memperbarui aplikasi tidak
   memindahkan atau menghilangkan file yang sudah ada.
@@ -447,9 +454,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
 - Belum ada terminal, Git, atau reorder tab.
-- Multi-proyek memakai folder internal aplikasi; belum ada pemilih folder
-  proyek sendiri lewat SAF. Untuk memindahkan proyek, gunakan impor/ekspor
-  ZIP.
+- Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
+  menyalin folder pilihan (bukan menautkannya), jadi perubahan pada folder
+  asli tidak otomatis masuk ke proyek. Untuk memindahkan proyek, gunakan
+  impor/ekspor ZIP.
 - Autocomplete berbasis kamus/snippet, **bukan** Language Server (LSP) — jadi
   belum ada go-to-definition atau type checking.
 - File biner tidak bisa dibuka. File ≥ 5 MB tidak bisa diedit: dibuka di
@@ -469,7 +477,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 ## Ide pengembangan lanjutan
 
-- Pilih folder proyek sendiri lewat SAF native (tanpa menyalin file).
+- Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
+  filesystem, termasuk pencarian, preview, dan ekspor.
 - Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
 - Terminal ringan (via `pty`) dan integrasi Git.

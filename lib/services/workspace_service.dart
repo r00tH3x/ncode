@@ -1,12 +1,16 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/directory_copy.dart';
 import '../core/file_utils.dart';
+import '../core/i18n.dart';
 import '../core/workspace_registry.dart';
 import '../models/workspace_entry.dart';
+import 'saf_import_service.dart';
 
 /// Mengelola folder kerja aplikasi di penyimpanan internal.
 ///
@@ -132,6 +136,26 @@ class WorkspaceService extends ChangeNotifier {
       );
     }
 
+    // Bersihkan sisa impor folder yang gagal/terputus, kecuali folder yang
+    // sudah tercatat sebagai proyek.
+    final projectsParent = Directory('$_documentsPath/$kWorkspacesFolder');
+    if (await projectsParent.exists()) {
+      final referenced = registry.map((workspace) => workspace.folder).toSet();
+      await for (final entity in projectsParent.list()) {
+        final name = baseNameOf(entity.path);
+        if (entity is! Directory ||
+            !name.startsWith('.import-') ||
+            referenced.contains('$kWorkspacesFolder/$name')) {
+          continue;
+        }
+        try {
+          await entity.delete(recursive: true);
+        } catch (_) {
+          // Abaikan: sisa folder bisa dibersihkan pada pembukaan berikutnya.
+        }
+      }
+    }
+
     // Pastikan folder setiap proyek masih ada. Proyek yang foldernya hilang
     // dibuat ulang supaya aplikasi tidak menunjuk ke folder yang tidak ada.
     final verified = <WorkspaceInfo>[];
@@ -197,12 +221,7 @@ class WorkspaceService extends ChangeNotifier {
       await parent.create(recursive: true);
     }
 
-    final existing = <String>[
-      for (final workspace in _workspaces)
-        if (workspace.folder.startsWith('$kWorkspacesFolder/'))
-          workspace.folder.substring(kWorkspacesFolder.length + 1),
-    ];
-    final folderName = uniqueWorkspaceFolder(existing, safeName);
+    final folderName = await _uniqueProjectFolder(safeName);
     final directory = Directory('${parent.path}/$folderName');
     await directory.create(recursive: true);
     await _writeWelcomeFile(directory, safeName);
@@ -217,6 +236,150 @@ class WorkspaceService extends ChangeNotifier {
     await _persistRegistry();
     await switchWorkspace(workspace.id);
     return workspace;
+  }
+
+  /// Memilih folder lewat SAF lalu menyalin isinya menjadi proyek baru.
+  ///
+  /// Folder sumber tidak diubah. Pengguna bisa menamai ulang proyek setelah
+  /// dibuat; nama awal mengikuti nama folder yang dipilih.
+  Future<WorkspaceInfo?> createWorkspaceFromFolder() async {
+    if (!SafImportService.isSupported) {
+      throw UnsupportedError('SAF import is only available on Android');
+    }
+
+    final parent = Directory('$_documentsPath/$kWorkspacesFolder');
+    if (!await parent.exists()) {
+      await parent.create(recursive: true);
+    }
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final staging = Directory('${parent.path}/.import-$stamp');
+    await staging.create(recursive: true);
+
+    SafFolderResult? picked;
+    try {
+      picked = await SafImportService.pickAndImportFolder(staging.path);
+    } on MissingPluginException {
+      await _deleteQuietly(staging);
+      throw UnsupportedError('SAF import is only available on Android');
+    } catch (_) {
+      await _deleteQuietly(staging);
+      rethrow;
+    }
+    if (picked == null) {
+      await _deleteQuietly(staging);
+      return null;
+    }
+
+    final pickedName = picked.name.trim();
+    final displayName = pickedName.isEmpty ? 'Proyek impor' : pickedName;
+    var folderName = await _uniqueProjectFolder(displayName);
+    var target = Directory('${parent.path}/$folderName');
+    try {
+      await staging.rename(target.path);
+    } on FileSystemException {
+      // Biasanya rename dalam folder yang sama selalu berhasil. Kalau gagal,
+      // pakai folder staging apa adanya agar file hasil salinan tidak hilang.
+      folderName = baseNameOf(staging.path);
+      target = staging;
+    }
+
+    if (await target.list().isEmpty) {
+      await _writeWelcomeFile(target, displayName);
+    }
+
+    final workspace = WorkspaceInfo(
+      id: 'ws-${DateTime.now().microsecondsSinceEpoch}',
+      name: displayName,
+      folder: '$kWorkspacesFolder/$folderName',
+    );
+    _workspaces = <WorkspaceInfo>[..._workspaces, workspace];
+    notifyListeners();
+    await _persistRegistry();
+    await switchWorkspace(workspace.id);
+    return workspace;
+  }
+
+  /// Menduplikasi proyek beserta isinya ke folder proyek baru.
+  ///
+  /// Folder `.git`, `node_modules`, `build`, dan folder sejenis dilewati.
+  /// Proyek hasil salinan langsung dibuka.
+  Future<WorkspaceInfo?> duplicateWorkspace(String id) async {
+    WorkspaceInfo? source;
+    for (final workspace in _workspaces) {
+      if (workspace.id == id) {
+        source = workspace;
+        break;
+      }
+    }
+    if (source == null) {
+      return null;
+    }
+
+    final sourceDirectory = Directory('$_documentsPath/${source.folder}');
+    if (!await sourceDirectory.exists()) {
+      return null;
+    }
+
+    final parent = Directory('$_documentsPath/$kWorkspacesFolder');
+    if (!await parent.exists()) {
+      await parent.create(recursive: true);
+    }
+    final displayName = AppStrings.current.translate(
+      '{name} (salinan)',
+      <String, Object?>{'name': source.name},
+    );
+    final folderName = await _uniqueProjectFolder(displayName);
+    final target = Directory('${parent.path}/$folderName');
+    await target.create(recursive: true);
+
+    try {
+      await copyDirectoryContents(
+        sourceDirectory,
+        target,
+        ignoredNames: _ignoredNames,
+      );
+    } catch (error) {
+      await _deleteQuietly(target);
+      rethrow;
+    }
+
+    final workspace = WorkspaceInfo(
+      id: 'ws-${DateTime.now().microsecondsSinceEpoch}',
+      name: displayName,
+      folder: '$kWorkspacesFolder/$folderName',
+    );
+    _workspaces = <WorkspaceInfo>[..._workspaces, workspace];
+    notifyListeners();
+    await _persistRegistry();
+    await switchWorkspace(workspace.id);
+    return workspace;
+  }
+
+  /// Nama folder unik untuk proyek baru, memperhitungkan folder di disk yang
+  /// belum tercatat di registri.
+  Future<String> _uniqueProjectFolder(String name) async {
+    final existing = <String>{
+      for (final workspace in _workspaces)
+        if (workspace.folder.startsWith('$kWorkspacesFolder/'))
+          workspace.folder.substring(kWorkspacesFolder.length + 1),
+    };
+    final parent = Directory('$_documentsPath/$kWorkspacesFolder');
+    if (await parent.exists()) {
+      await for (final entity in parent.list()) {
+        existing.add(baseNameOf(entity.path));
+      }
+    }
+    return uniqueWorkspaceFolder(existing, name);
+  }
+
+  Future<void> _deleteQuietly(Directory directory) async {
+    try {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    } catch (_) {
+      // Abaikan: folder sementara dibersihkan saat aplikasi dibuka lagi.
+    }
   }
 
   Future<void> renameWorkspace(String id, String name) async {
