@@ -50,6 +50,12 @@ const Map<String, String> kEnglishText = <String, String>{
   'ZIP proyek siap dibagikan ({name})':
       'Project ZIP is ready to share ({name})',
   'Gagal mengekspor ZIP: {error}': 'Could not export the ZIP: {error}',
+  'Mengekspor ZIP': 'Exporting ZIP',
+  'Menyiapkan daftar file…': 'Preparing the file list…',
+  'Mengompres {done} dari {total} file': 'Compressing {done} of {total} files',
+  'Menyelesaikan ZIP…': 'Finishing the ZIP…',
+  'Membatalkan…': 'Cancelling…',
+  'Ekspor ZIP dibatalkan': 'ZIP export cancelled',
   'Mengimpor folder…': 'Importing folder…',
   'Cari nama file...': 'Search file name...',
   '{count} file': '{count} files',

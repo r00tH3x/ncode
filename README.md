@@ -78,7 +78,9 @@ Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
   baris ditambah/dihapus, lalu bisa dipulihkan (tetap bisa di-undo).
 - **Impor / ekspor proyek** — impor file, folder, atau ZIP ke workspace;
   ekspor seluruh workspace sebagai ZIP lalu bagikan lewat aplikasi lain.
-  File `.git`, `node_modules`, `build`, dan folder sejenis dilewati.
+  Kompresi berjalan di **latar** dengan progres per file dan tombol batal,
+  jadi aplikasi tidak macet walau proyeknya besar. File `.git`,
+  `node_modules`, `build`, dan folder sejenis dilewati.
 - **Emmet-lite** — ketik `!` lalu pilih saran untuk boilerplate HTML5, atau
   `div.container`, `ul>li*3`, `a#home.link`, `input:text`, dan sejenisnya.
   Ada juga tombol **perluas Emmet** di toolbar HTML.
@@ -162,7 +164,9 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   Impor folder memakai **Storage Access Framework (SAF)**, jadi seluruh isi
   folder (termasuk subfolder) ikut tersalin di Android 11+ tanpa izin
   "semua file".
-- **Ekspor ZIP** — membuat ZIP workspace lalu membuka dialog berbagi.
+- **Ekspor ZIP** — membuat ZIP workspace di isolate latar (progres file +
+  ukuran, bisa dibatalkan) lalu membuka dialog berbagi. File setengah jadi
+  dihapus otomatis kalau ekspor gagal atau dibatalkan.
 - **Penampil file besar** — file **≥ 5 MB** dibuka per halaman (256 KB)
   dengan pencarian seluruh file, slider posisi, salin halaman, bagikan, dan
   **Edit halaman**: tombol pensil membuka halaman aktif di editor layar penuh,

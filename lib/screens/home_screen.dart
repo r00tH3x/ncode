@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -13,6 +15,7 @@ import '../widgets/file_explorer.dart';
 import '../widgets/import_progress_dialog.dart';
 import '../widgets/quick_open_sheet.dart';
 import '../widgets/recent_files_sheet.dart';
+import '../widgets/zip_export_dialog.dart';
 import 'editor_screen.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
@@ -329,11 +332,25 @@ class HomeScreen extends StatelessWidget {
   Future<void> _exportZip(BuildContext context) async {
     final workspace = context.read<WorkspaceService>();
     try {
-      final file = await ProjectIoService.exportZip(workspace);
-      if (file == null || !context.mounted) {
+      final task = await ProjectIoService.startExportZip(workspace);
+      if (task == null || !context.mounted) {
         return;
       }
-      await ProjectIoService.shareFile(file);
+      final outcome = await ZipExportDialog.run(context, task);
+      if (!context.mounted) {
+        return;
+      }
+      if (outcome.cancelled) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('Ekspor ZIP dibatalkan'))),
+        );
+        return;
+      }
+      final result = outcome.result;
+      if (result == null) {
+        throw outcome.error ?? 'Ekspor ZIP gagal';
+      }
+      await ProjectIoService.shareFile(File(result.path));
       if (!context.mounted) {
         return;
       }
@@ -341,7 +358,7 @@ class HomeScreen extends StatelessWidget {
         SnackBar(
           content: Text(
             context.tr('ZIP proyek siap dibagikan ({name})', {
-              'name': baseNameOf(file.path),
+              'name': baseNameOf(result.path),
             }),
           ),
         ),

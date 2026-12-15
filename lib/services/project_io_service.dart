@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/file_utils.dart';
 import '../core/i18n.dart';
+import '../core/zip_export.dart';
 import 'saf_import_service.dart';
 import 'workspace_service.dart';
 
@@ -22,15 +23,7 @@ class ImportSummary {
 class ProjectIoService {
   const ProjectIoService._();
 
-  static const Set<String> _ignoredNames = <String>{
-    '.git',
-    '.dart_tool',
-    '.idea',
-    '.vscode',
-    '.gradle',
-    'node_modules',
-    'build',
-  };
+  static const Set<String> _ignoredNames = kZipIgnoredNames;
 
   /// Impor folder proyek.
   ///
@@ -273,7 +266,14 @@ class ProjectIoService {
     return ImportSummary(folderName: folderName, fileCount: count);
   }
 
-  static Future<File?> exportZip(WorkspaceService workspace) async {
+  /// Memulai ekspor ZIP di isolate latar.
+  ///
+  /// Mengembalikan `null` kalau belum ada folder proyek. Tugas yang
+  /// dikembalikan membawa progres dan bisa dibatalkan; UI tidak ikut beku
+  /// karena kompresi berjalan di isolate lain.
+  static Future<ZipExportTask?> startExportZip(
+    WorkspaceService workspace,
+  ) async {
     final root = workspace.rootDirectory;
     if (root == null) {
       return null;
@@ -285,16 +285,7 @@ class ProjectIoService {
         .replaceAll(RegExp(r'[:.]'), '-')
         .replaceAll('T', '_');
     final zipFile = File('${temp.path}/ncode-$stamp.zip');
-
-    final encoder = ZipFileEncoder();
-    encoder.create(zipFile.path);
-    try {
-      await _addDirectory(encoder, root, '');
-    } finally {
-      encoder.closeSync();
-    }
-
-    return zipFile;
+    return startZipExport(rootPath: root.path, outputPath: zipFile.path);
   }
 
   static Future<void> shareFile(File file) async {
@@ -344,26 +335,6 @@ class ProjectIoService {
       counter++;
     }
     return candidate;
-  }
-
-  static Future<void> _addDirectory(
-    ZipFileEncoder encoder,
-    Directory directory,
-    String relativePath,
-  ) async {
-    await for (final entity in directory.list(followLinks: false)) {
-      final name = baseNameOf(entity.path);
-      if (name.isEmpty || _ignoredNames.contains(name)) {
-        continue;
-      }
-      final relative = relativePath.isEmpty ? name : '$relativePath/$name';
-
-      if (entity is Directory) {
-        await _addDirectory(encoder, entity, relative);
-      } else if (entity is File) {
-        await encoder.addFile(entity, relative);
-      }
-    }
   }
 
   static List<String>? _safeSegments(String name) {
