@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'services/editor_session.dart';
 import 'services/http_environment_service.dart';
+import 'services/http_history_service.dart';
 import 'services/local_history_service.dart';
 import 'services/recent_files_service.dart';
 import 'services/settings_service.dart';
@@ -30,6 +31,9 @@ Future<void> main() async {
   final httpEnvironments = HttpEnvironmentService();
   await httpEnvironments.load();
 
+  final httpHistory = HttpHistoryService();
+  await httpHistory.load();
+
   final session = EditorSession(workspace: workspace, history: history);
   // Pulihkan tab terakhir supaya pengguna tidak kehilangan konteks setelah
   // aplikasi ditutup sistem.
@@ -44,6 +48,7 @@ Future<void> main() async {
       history: history,
       recentFiles: recentFiles,
       httpEnvironments: httpEnvironments,
+      httpHistory: httpHistory,
     ),
   );
 }

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'git_ignore.dart';
 import 'git_pack.dart';
 import 'git_remote_protocol.dart';
 
@@ -117,13 +118,16 @@ class GitBranchInfo {
 
 /// Repositori Git lokal yang ditulis langsung dengan format objek Git.
 ///
-/// Memakai objek lepas (`loose objects`), index versi 2, dan branch lokal.
-/// Tidak butuh binary `git` di Android. Commit tetap bisa dibaca Git biasa;
-/// repositori yang sudah di-*pack* belum didukung.
+/// Memakai objek lepas (`loose objects`), pack lokal, index versi 2, dan branch
+/// lokal. Tidak butuh binary `git` di Android. Commit tetap bisa dibaca Git
+/// biasa, termasuk repositori yang sudah di-`git gc`.
 class GitRepository {
   GitRepository(this.rootPath);
 
   final String rootPath;
+
+  Map<String, GitRawObject>? _packedCache;
+  bool _packsLoaded = false;
 
   String get gitPath => '$rootPath/.git';
 
@@ -171,14 +175,60 @@ class GitRepository {
     }
   }
 
-  /// Apakah objek [hash] tersedia sebagai objek lepas di repositori ini.
+  File _looseObjectFile(String hash) => File(
+        '$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}',
+      );
+
+  /// Memuat semua objek dari pack lokal (`objects/pack/*.pack`) sekali saja.
+  ///
+  /// Repositori yang di-`git gc` atau dibawa dari komputer memakai pack, bukan
+  /// objek lepas. Pack dari server remote tetap dipecah ke objek lepas saat
+  /// fetch/clone, tetapi pack lokal tetap dibaca agar kompatibel dengan Git.
+  Future<void> _ensurePackedObjectsLoaded() async {
+    if (_packsLoaded) {
+      return;
+    }
+    final objects = <String, GitRawObject>{};
+    final directory = Directory('$gitPath/objects/pack');
+    if (await directory.exists()) {
+      final files = <File>[];
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is File && entity.path.toLowerCase().endsWith('.pack')) {
+          files.add(entity);
+        }
+      }
+      files.sort((a, b) => a.path.compareTo(b.path));
+      for (final file in files) {
+        try {
+          final decoded = await decodePackfile(await file.readAsBytes());
+          for (final object in decoded) {
+            objects.putIfAbsent(object.hash, () => object);
+          }
+        } catch (error) {
+          throw GitObjectException(
+            'Pack Git rusak ({name}): {detail}',
+            <String, Object?>{
+              'name': _baseName(file.path),
+              'detail': '$error',
+            },
+          );
+        }
+      }
+    }
+    _packedCache = objects;
+    _packsLoaded = true;
+  }
+
+  /// Apakah objek [hash] tersedia sebagai objek lepas atau di pack lokal.
   Future<bool> hasObject(String hash) async {
     if (!_validHash(hash)) {
       return false;
     }
-    return File(
-      '$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}',
-    ).exists();
+    if (await _looseObjectFile(hash).exists()) {
+      return true;
+    }
+    await _ensurePackedObjectsLoaded();
+    return _packedCache!.containsKey(hash);
   }
 
   /// Membaca objek Git mentah (tipe + isi) beserta hash-nya.
@@ -192,13 +242,12 @@ class GitRepository {
     if (!_validHash(hash)) {
       return null;
     }
-    final file = File(
-      '$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}',
-    );
-    if (!await file.exists()) {
-      return null;
+    final file = _looseObjectFile(hash);
+    if (await file.exists()) {
+      return readRawObject(hash);
     }
-    return readRawObject(hash);
+    await _ensurePackedObjectsLoaded();
+    return _packedCache![hash];
   }
 
   /// Menulis objek Git mentah sebagai objek lepas dan mengembalikan hash-nya.
@@ -230,42 +279,81 @@ class GitRepository {
 
   /// Daftar file di commit terakhir beserta hash blob-nya.
   Future<Map<String, String>> headTree() async {
+    return _hashesOf(await _headEntries());
+  }
+
+  Future<Map<String, _GitFileEntry>> _headEntries() async {
     final head = await headCommit();
     if (head == null) {
-      return const <String, String>{};
+      return <String, _GitFileEntry>{};
     }
-    return flattenTree((await readCommit(head)).tree);
+    return _flattenEntries((await readCommit(head)).tree);
+  }
+
+  static Map<String, String> _hashesOf(Map<String, _GitFileEntry> entries) {
+    return <String, String>{
+      for (final entry in entries.entries) entry.key: entry.value.hash,
+    };
   }
 
   /// Isi index (staging area): path relatif → hash blob.
   Future<Map<String, String>> indexTree() async {
+    return _hashesOf(await _indexEntries());
+  }
+
+  Future<Map<String, _GitFileEntry>> _indexEntries() async {
     final file = File('$gitPath/index');
     if (!await file.exists()) {
-      return <String, String>{};
+      return <String, _GitFileEntry>{};
     }
     final bytes = await file.readAsBytes();
     if (bytes.length < 32) {
-      return <String, String>{};
+      return <String, _GitFileEntry>{};
     }
     final data = ByteData.sublistView(bytes);
     if (data.getUint32(0) != 0x44495243) {
       throw const GitObjectException('File index Git rusak');
     }
     final version = data.getUint32(4);
-    if (version == 4) {
-      throw const GitObjectException(
-        'Index Git versi 4 belum didukung; jalankan git reset di repo lain',
+    if (version != 2) {
+      if (version == 4) {
+        throw const GitObjectException(
+          'Index Git versi 4 belum didukung; jalankan git reset di repo lain',
+        );
+      }
+      throw GitObjectException(
+        'Index Git versi {version} belum didukung; jalankan git reset di repo lain',
+        <String, Object?>{'version': version},
       );
     }
+    final storedChecksum = _hex(bytes.sublist(bytes.length - 20));
+    final actualChecksum = sha1
+        .convert(Uint8List.sublistView(bytes, 0, bytes.length - 20))
+        .toString();
+    if (storedChecksum != actualChecksum) {
+      throw const GitObjectException('File index Git rusak (checksum)');
+    }
     final count = data.getUint32(8);
-    final result = <String, String>{};
+    final result = <String, _GitFileEntry>{};
     var offset = 12;
     final limit = bytes.length - 20;
     for (var entry = 0; entry < count; entry++) {
       if (offset + 62 > limit) {
-        break;
+        throw const GitObjectException('File index Git rusak');
       }
       final flags = data.getUint16(offset + 60);
+      if ((flags & 0x4000) != 0) {
+        throw const GitObjectException(
+          'Index Git memakai extended flag yang belum didukung; '
+          'jalankan git reset di repo lain',
+        );
+      }
+      final stage = (flags >> 12) & 3;
+      if (stage != 0) {
+        throw const GitObjectException(
+          'Index Git sedang konflik merge; selesaikan konflik di komputer dulu',
+        );
+      }
       var nameLength = flags & 0x0FFF;
       final start = offset + 62;
       var end = start + nameLength;
@@ -276,11 +364,14 @@ class GitRepository {
         }
       }
       if (end > limit) {
-        break;
+        throw const GitObjectException('File index Git rusak');
       }
       final path = utf8.decode(bytes.sublist(start, end), allowMalformed: true);
+      final mode = _normalizeGitMode(
+        data.getUint32(offset + 24).toRadixString(8).padLeft(6, '0'),
+      );
       final hash = _hex(bytes.sublist(offset + 40, offset + 60));
-      result[path] = hash;
+      result[path] = _GitFileEntry(hash: hash, mode: mode);
       final entryLength = (end - offset) + 1;
       offset += (entryLength + 7) & ~7;
     }
@@ -291,36 +382,39 @@ class GitRepository {
     final branch = await currentBranch();
     final head = await headCommit();
     final committed =
-        head == null ? const <String, String>{} : await headTree();
-    final index = await indexTree();
-    final working = await _scanWorkingTree(writeObjects: false);
+        head == null ? <String, _GitFileEntry>{} : await _headEntries();
+    final index = await _indexEntries();
+    final working = await _scanWorkingTree(
+      writeObjects: false,
+      trackedPaths: <String>{...committed.keys, ...index.keys},
+    );
 
     final paths = <String>{...committed.keys, ...index.keys, ...working.keys};
     final entries = <GitStatusEntry>[];
     for (final path in paths) {
-      final headHash = committed[path];
-      final indexHash = index[path];
-      final workHash = working[path];
+      final headEntry = committed[path];
+      final indexEntry = index[path];
+      final workEntry = working[path];
 
       GitChangeKind? staged;
-      if (headHash == null && indexHash != null) {
+      if (headEntry == null && indexEntry != null) {
         staged = GitChangeKind.added;
-      } else if (headHash != null && indexHash == null) {
+      } else if (headEntry != null && indexEntry == null) {
         staged = GitChangeKind.deleted;
-      } else if (headHash != null &&
-          indexHash != null &&
-          headHash != indexHash) {
+      } else if (headEntry != null &&
+          indexEntry != null &&
+          !headEntry.sameAs(indexEntry)) {
         staged = GitChangeKind.modified;
       }
 
       GitChangeKind? unstaged;
-      if (indexHash == null && workHash != null) {
+      if (indexEntry == null && workEntry != null) {
         unstaged = GitChangeKind.added;
-      } else if (indexHash != null && workHash == null) {
+      } else if (indexEntry != null && workEntry == null) {
         unstaged = GitChangeKind.deleted;
-      } else if (indexHash != null &&
-          workHash != null &&
-          indexHash != workHash) {
+      } else if (indexEntry != null &&
+          workEntry != null &&
+          !indexEntry.sameAs(workEntry)) {
         unstaged = GitChangeKind.modified;
       }
 
@@ -342,38 +436,62 @@ class GitRepository {
   /// ke staging area.
   Future<void> stageFile(String path) async {
     _validatePath(path);
-    final index = await indexTree();
-    final file = File('$rootPath/$path');
-    if (await file.exists()) {
-      index[path] = await _writeObject('blob', await file.readAsBytes());
-    } else {
+    final index = await _indexEntries();
+    final fullPath = '$rootPath/$path';
+    final type = await FileSystemEntity.type(fullPath, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
       index.remove(path);
+    } else if (type == FileSystemEntityType.directory) {
+      throw GitObjectException(
+        'Path adalah folder, bukan file: {path}',
+        <String, Object?>{'path': path},
+      );
+    } else if (type == FileSystemEntityType.link) {
+      final target = await Link(fullPath).target();
+      final bytes = utf8.encode(target);
+      index[path] = _GitFileEntry(
+        hash: await _writeObject('blob', bytes),
+        mode: '120000',
+      );
+    } else {
+      final bytes = await File(fullPath).readAsBytes();
+      index[path] = _GitFileEntry(
+        hash: await _writeObject('blob', bytes),
+        mode: await _workingFileMode(fullPath),
+      );
     }
     await _writeIndex(index);
   }
 
   /// Menandai semua file di working tree, termasuk penghapusan.
   Future<void> stageAll() async {
-    final working = await _scanWorkingTree(writeObjects: true);
+    final tracked = <String>{
+      ...(await _headEntries()).keys,
+      ...(await _indexEntries()).keys,
+    };
+    final working = await _scanWorkingTree(
+      writeObjects: true,
+      trackedPaths: tracked,
+    );
     await _writeIndex(working);
   }
 
   /// Mengeluarkan satu file dari staging area (kembali ke versi HEAD).
   Future<void> unstageFile(String path) async {
     _validatePath(path);
-    final index = await indexTree();
-    final committed = await headTree();
-    final headHash = committed[path];
-    if (headHash == null) {
+    final index = await _indexEntries();
+    final committed = await _headEntries();
+    final headEntry = committed[path];
+    if (headEntry == null) {
       index.remove(path);
     } else {
-      index[path] = headHash;
+      index[path] = headEntry;
     }
     await _writeIndex(index);
   }
 
   Future<void> unstageAll() async {
-    await _writeIndex(await headTree());
+    await _writeIndex(await _headEntries());
   }
 
   /// Membuang perubahan yang belum di-stage pada satu file.
@@ -382,19 +500,25 @@ class GitRepository {
   /// aman di index.
   Future<void> discardWorkingFile(String path) async {
     _validatePath(path);
-    final index = await indexTree();
-    final file = File('$rootPath/$path');
-    final hash = index[path];
-    if (hash == null) {
-      if (await file.exists()) {
-        await file.delete();
-        await _removeEmptyParents(file.parent);
+    final index = await _indexEntries();
+    final entry = index[path];
+    final fullPath = '$rootPath/$path';
+    final type = await FileSystemEntity.type(fullPath, followLinks: false);
+    if (entry == null) {
+      if (type == FileSystemEntityType.notFound) {
+        return;
       }
+      if (type == FileSystemEntityType.directory) {
+        await Directory(fullPath).delete(recursive: true);
+      } else if (type == FileSystemEntityType.link) {
+        await Link(fullPath).delete();
+      } else {
+        await File(fullPath).delete();
+      }
+      await _removeEmptyParents(Directory('$rootPath/$path').parent);
       return;
     }
-    final bytes = (await _readObject(hash)).data;
-    await file.parent.create(recursive: true);
-    await file.writeAsBytes(bytes, flush: true);
+    await _writeWorkingEntry(path, entry);
   }
 
   /// Menyimpan semua perubahan sebagai satu commit baru.
@@ -412,7 +536,7 @@ class GitRepository {
       throw ArgumentError('Pesan commit tidak boleh kosong');
     }
     final head = await headCommit();
-    final index = await indexTree();
+    final index = await _indexEntries();
     final rootTree = await _writeTree(index);
     if (head != null && rootTree == (await readCommit(head)).tree) {
       throw const GitNothingToCommit();
@@ -459,7 +583,7 @@ class GitRepository {
       throw const GitObjectException('Belum ada commit untuk di-amend');
     }
     final previous = await readCommit(head);
-    final index = await indexTree();
+    final index = await _indexEntries();
     final rootTree = await _writeTree(index);
     final cleanMessage =
         message.trim().isEmpty ? previous.message : message.trim();
@@ -510,8 +634,8 @@ class GitRepository {
     final parent = commit.parent;
     await _updateCurrentRef(parent);
     final tree = parent == null
-        ? const <String, String>{}
-        : await flattenTree((await readCommit(parent)).tree);
+        ? <String, _GitFileEntry>{}
+        : await _flattenEntries((await readCommit(parent)).tree);
     await _writeIndex(tree);
   }
 
@@ -536,11 +660,14 @@ class GitRepository {
     var current = await headCommit();
     while (current != null && commits.length < limit) {
       final commit = await readCommit(current);
-      final tree = await flattenTree(commit.tree);
+      final tree = await _flattenEntries(commit.tree);
       final parentTree = commit.parent == null
-          ? const <String, String>{}
-          : await flattenTree((await readCommit(commit.parent!)).tree);
-      if (tree[path] != parentTree[path]) {
+          ? <String, _GitFileEntry>{}
+          : await _flattenEntries((await readCommit(commit.parent!)).tree);
+      final nowEntry = tree[path];
+      final previousEntry = parentTree[path];
+      if (nowEntry?.hash != previousEntry?.hash ||
+          nowEntry?.mode != previousEntry?.mode) {
         commits.add(commit);
       }
       current = commit.parent;
@@ -551,7 +678,10 @@ class GitRepository {
   Future<GitCommitInfo> readCommit(String hash) async {
     final object = await _readObject(hash);
     if (object.type != 'commit') {
-      throw GitObjectException('Objek $hash bukan commit');
+      throw GitObjectException(
+        'Objek {hash} bukan commit',
+        <String, Object?>{'hash': hash},
+      );
     }
     final text = utf8.decode(object.data, allowMalformed: true);
     final separator = text.indexOf('\n\n');
@@ -578,7 +708,10 @@ class GitRepository {
       }
     }
     if (tree == null) {
-      throw GitObjectException('Commit $hash tidak punya tree');
+      throw GitObjectException(
+        'Commit {hash} tidak punya tree',
+        <String, Object?>{'hash': hash},
+      );
     }
     return GitCommitInfo(
       hash: hash,
@@ -593,7 +726,11 @@ class GitRepository {
 
   /// Semua file (rekursif) pada sebuah tree, path relatif → hash blob.
   Future<Map<String, String>> flattenTree(String tree) async {
-    final files = <String, String>{};
+    return _hashesOf(await _flattenEntries(tree));
+  }
+
+  Future<Map<String, _GitFileEntry>> _flattenEntries(String tree) async {
+    final files = <String, _GitFileEntry>{};
     await _flatten(tree, '', files);
     return files;
   }
@@ -631,10 +768,10 @@ class GitRepository {
   /// Perubahan yang dibawa sebuah commit dibanding induknya.
   Future<List<GitChange>> changesInCommit(String commitHash) async {
     final commit = await readCommit(commitHash);
-    final current = await flattenTree(commit.tree);
+    final current = await _flattenEntries(commit.tree);
     final parentTree = commit.parent == null
-        ? const <String, String>{}
-        : await flattenTree((await readCommit(commit.parent!)).tree);
+        ? <String, _GitFileEntry>{}
+        : await _flattenEntries((await readCommit(commit.parent!)).tree);
     return _compareTrees(parentTree, current);
   }
 
@@ -694,6 +831,62 @@ class GitRepository {
     ];
   }
 
+  /// Branch yang diketahui dari remote (ref tracking `refs/remotes/<remote>/…`).
+  ///
+  /// Map berisi nama branch → hash commit, terurut berdasarkan nama. Branch
+  /// remote belum membuat branch lokal sampai [checkoutRemoteBranch] dipanggil.
+  Future<Map<String, String>> remoteBranches({String remote = 'origin'}) async {
+    if (!RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(remote)) {
+      return const <String, String>{};
+    }
+    final prefix = 'refs/remotes/$remote/';
+    final result = <String, String>{};
+    for (final ref in await refsUnder(prefix)) {
+      final name = ref.substring(prefix.length);
+      if (name.isEmpty || name == 'HEAD') {
+        continue;
+      }
+      final hash = await _readRef(ref);
+      if (hash != null) {
+        result[name] = hash;
+      }
+    }
+    return result;
+  }
+
+  /// Membuat branch lokal dari remote tracking lalu pindah ke sana.
+  ///
+  /// Kalau branch lokal dengan nama sama sudah ada, branch itu yang dipindah
+  /// (tanpa menimpa commit lokal). Working tree harus aman untuk checkout.
+  Future<void> checkoutRemoteBranch(
+    String name, {
+    String remote = 'origin',
+  }) async {
+    final error = branchNameError(name);
+    if (error != null) {
+      throw GitObjectException(error);
+    }
+    final existing = await branches();
+    if (existing.any((branch) => branch.name == name)) {
+      await switchBranch(name);
+      return;
+    }
+    final ref = 'refs/remotes/$remote/$name';
+    final hash = await _readRef(ref);
+    if (hash == null) {
+      throw GitObjectException(
+        'Branch remote "{name}" tidak ditemukan',
+        <String, Object?>{'name': name},
+      );
+    }
+    final tree = await _flattenEntries((await readCommit(hash)).tree);
+    await _ensureCheckoutSafe(tree);
+    await _checkoutTree(tree);
+    await _writeRef('refs/heads/$name', hash);
+    await File('$gitPath/HEAD').writeAsString('ref: refs/heads/$name\n');
+    await _writeIndex(tree);
+  }
+
   /// Membuat branch baru dari commit terakhir.
   Future<void> createBranch(String name, {bool checkout = false}) async {
     final error = branchNameError(name);
@@ -702,7 +895,10 @@ class GitRepository {
     }
     final existing = await branches();
     if (existing.any((branch) => branch.name == name)) {
-      throw GitObjectException('Branch "$name" sudah ada');
+      throw GitObjectException(
+        'Branch "{name}" sudah ada',
+        <String, Object?>{'name': name},
+      );
     }
     final head = await headCommit();
     if (head == null) {
@@ -724,12 +920,15 @@ class GitRepository {
     }
     final target = (await branches()).where((branch) => branch.name == name);
     if (target.isEmpty) {
-      throw GitObjectException('Branch "$name" tidak ditemukan');
+      throw GitObjectException(
+        'Branch "{name}" tidak ditemukan',
+        <String, Object?>{'name': name},
+      );
     }
     final hash = target.first.hash;
     final tree = hash == null
-        ? const <String, String>{}
-        : await flattenTree((await readCommit(hash)).tree);
+        ? <String, _GitFileEntry>{}
+        : await _flattenEntries((await readCommit(hash)).tree);
     await _ensureCheckoutSafe(tree);
     await _checkoutTree(tree);
     await File('$gitPath/HEAD').writeAsString('ref: refs/heads/$name\n');
@@ -744,14 +943,18 @@ class GitRepository {
     }
     final target = (await branches()).where((branch) => branch.name == name);
     if (target.isEmpty) {
-      throw GitObjectException('Branch "$name" tidak ditemukan');
+      throw GitObjectException(
+        'Branch "{name}" tidak ditemukan',
+        <String, Object?>{'name': name},
+      );
     }
     final tip = target.first.hash;
     if (!force && tip != null) {
       final head = await headCommit();
       if (head == null || !await _isAncestor(tip, head)) {
         throw GitBranchNotMerged(
-          'Branch "$name" punya commit yang belum digabung',
+          'Branch "{name}" punya commit yang belum digabung',
+          <String, Object?>{'name': name},
         );
       }
     }
@@ -768,7 +971,7 @@ class GitRepository {
     String? message,
   }) async {
     final commit = await readCommit(hash);
-    final tree = await flattenTree(commit.tree);
+    final tree = await _flattenEntries(commit.tree);
     await _ensureCheckoutSafe(tree);
     await _checkoutTree(tree);
     await _writeIndex(tree);
@@ -780,13 +983,11 @@ class GitRepository {
 
   /// Mengembalikan file ke versi commit terakhir.
   Future<void> restoreFile(String path) async {
-    final bytes = await fileAtHead(path);
-    if (bytes == null) {
+    final entry = (await _headEntries())[path];
+    if (entry == null) {
       return;
     }
-    final file = File('$rootPath/$path');
-    await file.parent.create(recursive: true);
-    await file.writeAsBytes(bytes, flush: true);
+    await _writeWorkingEntry(path, entry);
   }
 
   /// Apakah [ancestor] reachable dari [descendant] lewat rantai parentcommit.
@@ -802,7 +1003,7 @@ class GitRepository {
   /// memblokir operasi; tab editor ditutup oleh pemanggil setelah berhasil.
   Future<void> fastForwardTo(String hash) async {
     final commit = await readCommit(hash);
-    final tree = await flattenTree(commit.tree);
+    final tree = await _flattenEntries(commit.tree);
     await _ensureCheckoutSafe(tree);
     await _checkoutTree(tree);
     await _writeHead(hash);
@@ -818,7 +1019,7 @@ class GitRepository {
       throw GitObjectException(error);
     }
     final commit = await readCommit(hash);
-    final tree = await flattenTree(commit.tree);
+    final tree = await _flattenEntries(commit.tree);
     await _checkoutTree(tree);
     await _writeIndex(tree);
     await File('$gitPath/HEAD').writeAsString('ref: refs/heads/$branch\n');
@@ -896,7 +1097,10 @@ class GitRepository {
   /// URL dinormalkan dan tidak boleh memuat token di dalamnya.
   Future<void> setRemoteUrl(String url, {String name = 'origin'}) async {
     if (!RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(name)) {
-      throw GitObjectException('Nama remote tidak valid: $name');
+      throw GitObjectException(
+        'Nama remote tidak valid: {name}',
+        <String, Object?>{'name': name},
+      );
     }
     final normalized = normalizeGitRemoteUrl(url);
     final config = File('$gitPath/config');
@@ -940,10 +1144,16 @@ class GitRepository {
   /// Menulis ref langsung ke file di bawah `.git/<ref>`.
   Future<void> writeRef(String ref, String hash) async {
     if (!_validHash(hash)) {
-      throw GitObjectException('Hash tidak valid: $hash');
+      throw GitObjectException(
+        'Hash tidak valid: {hash}',
+        <String, Object?>{'hash': hash},
+      );
     }
     if (!ref.startsWith('refs/')) {
-      throw GitObjectException('Nama ref tidak valid: $ref');
+      throw GitObjectException(
+        'Nama ref tidak valid: {ref}',
+        <String, Object?>{'ref': ref},
+      );
     }
     await _writeRef(ref, hash);
   }
@@ -951,7 +1161,10 @@ class GitRepository {
   /// Menghapus ref (termasuk entri di `packed-refs`).
   Future<void> deleteRef(String ref) async {
     if (!ref.startsWith('refs/')) {
-      throw GitObjectException('Nama ref tidak valid: $ref');
+      throw GitObjectException(
+        'Nama ref tidak valid: {ref}',
+        <String, Object?>{'ref': ref},
+      );
     }
     await _deleteRef(ref);
   }
@@ -1183,9 +1396,11 @@ class GitRepository {
 
   /// Memastikan checkout tidak menghilangkan perubahan yang belum di-commit.
   ///
-  /// File yang belum dilacak boleh tetap ada selama path-nya tidak dipakai
-  /// oleh tree tujuan (kalau dipakai, file itu akan tertimpa).
-  Future<void> _ensureCheckoutSafe(Map<String, String> target) async {
+  /// File yang belum dilacak (termasuk yang diabaikan .gitignore) tidak boleh
+  /// tertimpa file/folder dari tree tujuan.
+  Future<void> _ensureCheckoutSafe(
+    Map<String, _GitFileEntry> target,
+  ) async {
     final status = await this.status();
     final trackedChanges = status.entries.where((entry) => !entry.isUntracked);
     if (trackedChanges.isNotEmpty) {
@@ -1193,35 +1408,187 @@ class GitRepository {
         'Commit atau buang perubahan pada file yang dilacak dulu',
       );
     }
+    final current = await _indexEntries();
     for (final entry in status.untracked) {
-      if (target.containsKey(entry.path)) {
+      for (final path in target.keys) {
+        if (_pathsCollide(entry.path, path)) {
+          throw GitWorkingTreeDirty(
+            'File "{path}" belum dilacak dan akan tertimpa checkout',
+            <String, Object?>{'path': entry.path},
+          );
+        }
+      }
+    }
+    for (final path in target.keys) {
+      if (current.containsKey(path)) {
+        continue;
+      }
+      final fullPath = '$rootPath/$path';
+      final type = await FileSystemEntity.type(fullPath, followLinks: false);
+      if (type == FileSystemEntityType.file ||
+          type == FileSystemEntityType.link) {
         throw GitWorkingTreeDirty(
-          'File "${entry.path}" belum dilacak dan akan tertimpa checkout',
+          'File "{path}" belum dilacak dan akan tertimpa checkout',
+          <String, Object?>{'path': path},
+        );
+      }
+      if (type == FileSystemEntityType.directory) {
+        await _ensureDirectoryHasNoUntracked(path, current);
+      }
+      var slash = path.indexOf('/');
+      while (slash >= 0) {
+        final ancestor = path.substring(0, slash);
+        if (!current.containsKey(ancestor)) {
+          final ancestorType = await FileSystemEntity.type(
+            '$rootPath/$ancestor',
+            followLinks: false,
+          );
+          if (ancestorType == FileSystemEntityType.file ||
+              ancestorType == FileSystemEntityType.link) {
+            throw GitWorkingTreeDirty(
+              'File "{path}" belum dilacak dan menghalangi checkout',
+              <String, Object?>{'path': ancestor},
+            );
+          }
+        }
+        slash = path.indexOf('/', slash + 1);
+      }
+    }
+  }
+
+  /// Memastikan folder yang akan diganti file dari checkout tidak berisi file
+  /// lokal yang tidak dilacak. File yang terdaftar di index lama boleh hilang
+  /// karena memang bagian dari transisi tree (mis. `a/b` → `a`).
+  Future<void> _ensureDirectoryHasNoUntracked(
+    String relativeDir,
+    Map<String, _GitFileEntry> current,
+  ) async {
+    final directory = Directory('$rootPath/$relativeDir');
+    if (!await directory.exists()) {
+      return;
+    }
+    await for (final entity in directory.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      final type = await FileSystemEntity.type(entity.path, followLinks: false);
+      if (type == FileSystemEntityType.directory) {
+        continue;
+      }
+      final relative = entity.path
+          .substring(rootPath.length)
+          .replaceAll('\\', '/')
+          .replaceAll(RegExp(r'^/+'), '');
+      if (!current.containsKey(relative)) {
+        throw GitWorkingTreeDirty(
+          'Folder "{path}" berisi file yang belum dilacak dan akan tertimpa '
+          'checkout',
+          <String, Object?>{'path': relativeDir},
         );
       }
     }
   }
 
-  Future<void> _checkoutTree(Map<String, String> tree) async {
-    final current = await indexTree();
-    for (final entry in tree.entries) {
-      if (current[entry.key] == entry.value) {
-        continue;
-      }
-      final bytes = (await _readObject(entry.value)).data;
-      final file = File('$rootPath/${entry.key}');
-      await file.parent.create(recursive: true);
-      await file.writeAsBytes(bytes, flush: true);
-    }
+  static bool _pathsCollide(String a, String b) {
+    return a == b || a.startsWith('$b/') || b.startsWith('$a/');
+  }
+
+  Future<void> _checkoutTree(Map<String, _GitFileEntry> tree) async {
+    final current = await _indexEntries();
+    // Hapus file yang tidak ada di tree tujuan lebih dulu supaya transisi
+    // file ↔ folder (mis. `a` menjadi `a/b`) tidak gagal di filesystem.
     for (final path in current.keys) {
       if (tree.containsKey(path)) {
         continue;
       }
-      final file = File('$rootPath/$path');
-      if (await file.exists()) {
-        await file.delete();
-        await _removeEmptyParents(file.parent);
+      await _deleteWorkingPath(path);
+      await _removeEmptyParents(Directory('$rootPath/$path').parent);
+    }
+    for (final entry in tree.entries) {
+      final previous = current[entry.key];
+      if (previous != null && previous.sameAs(entry.value)) {
+        continue;
       }
+      await _writeWorkingEntry(entry.key, entry.value);
+    }
+  }
+
+  Future<void> _writeWorkingEntry(
+    String path,
+    _GitFileEntry entry,
+  ) async {
+    final fullPath = '$rootPath/$path';
+    final bytes = (await _readObject(entry.hash)).data;
+    final type = await FileSystemEntity.type(fullPath, followLinks: false);
+    if (type == FileSystemEntityType.directory) {
+      final directory = Directory(fullPath);
+      if (!await directory.list().isEmpty) {
+        throw GitWorkingTreeDirty(
+          'Folder "{path}" berisi file lain dan menghalangi checkout',
+          <String, Object?>{'path': path},
+        );
+      }
+      await directory.delete();
+    } else if (type == FileSystemEntityType.link) {
+      await Link(fullPath).delete();
+    } else if (type == FileSystemEntityType.file) {
+      // File biasa akan ditimpa; link sudah dihapus di atas.
+    }
+    final parent = Directory('$rootPath/$path').parent;
+    await parent.create(recursive: true);
+    if (entry.mode == '120000') {
+      final target = utf8.decode(bytes, allowMalformed: true);
+      await Link(fullPath).create(target);
+      return;
+    }
+    await File(fullPath).writeAsBytes(bytes, flush: true);
+    await _applyWorkingMode(fullPath, entry.mode);
+  }
+
+  Future<void> _deleteWorkingPath(String path) async {
+    final fullPath = '$rootPath/$path';
+    final type = await FileSystemEntity.type(fullPath, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      return;
+    }
+    if (type == FileSystemEntityType.directory) {
+      final directory = Directory(fullPath);
+      if (await directory.list().isEmpty) {
+        await directory.delete();
+      }
+      return;
+    }
+    if (type == FileSystemEntityType.link) {
+      await Link(fullPath).delete();
+    } else {
+      await File(fullPath).delete();
+    }
+  }
+
+  Future<String> _workingFileMode(String fullPath) async {
+    try {
+      final stat = await File(fullPath).stat();
+      return (stat.mode & 0x49) != 0 ? '100755' : '100644';
+    } catch (_) {
+      return '100644';
+    }
+  }
+
+  Future<void> _applyWorkingMode(String fullPath, String mode) async {
+    try {
+      final stat = await File(fullPath).stat();
+      final isExecutable = (stat.mode & 0x49) != 0;
+      final wantExecutable = mode == '100755';
+      if (isExecutable == wantExecutable) {
+        return;
+      }
+      await Process.run(
+        'chmod',
+        <String>[wantExecutable ? '755' : '644', fullPath],
+      );
+    } catch (_) {
+      // Perangkat tanpa binary chmod tetap bisa memakai file; bit executable
+      // akan tampil sebagai perubahan mode biasa.
     }
   }
 
@@ -1242,15 +1609,15 @@ class GitRepository {
   }
 
   List<GitChange> _compareTrees(
-    Map<String, String> oldTree,
-    Map<String, String> newTree,
+    Map<String, _GitFileEntry> oldTree,
+    Map<String, _GitFileEntry> newTree,
   ) {
     final changes = <GitChange>[];
     for (final entry in newTree.entries) {
       final previous = oldTree[entry.key];
       if (previous == null) {
         changes.add(GitChange(path: entry.key, kind: GitChangeKind.added));
-      } else if (previous != entry.value) {
+      } else if (!previous.sameAs(entry.value)) {
         changes.add(GitChange(path: entry.key, kind: GitChangeKind.modified));
       }
     }
@@ -1266,11 +1633,14 @@ class GitRepository {
   Future<void> _flatten(
     String treeHash,
     String prefix,
-    Map<String, String> files,
+    Map<String, _GitFileEntry> files,
   ) async {
     final object = await _readObject(treeHash);
     if (object.type != 'tree') {
-      throw GitObjectException('Objek $treeHash bukan tree');
+      throw GitObjectException(
+        'Objek {hash} bukan tree',
+        <String, Object?>{'hash': treeHash},
+      );
     }
     var index = 0;
     final data = object.data;
@@ -1297,21 +1667,57 @@ class GitRepository {
       if (mode == '40000' || mode == '040000') {
         await _flatten(sha, '$prefix$name/', files);
       } else {
-        files['$prefix$name'] = sha;
+        files['$prefix$name'] = _GitFileEntry(
+          hash: sha,
+          mode: _normalizeGitMode(mode),
+        );
       }
     }
   }
 
-  Future<Map<String, String>> _scanWorkingTree({
+  static String _normalizeGitMode(String mode) {
+    switch (mode) {
+      case '40000':
+      case '040000':
+        return '40000';
+      case '100755':
+        return '100755';
+      case '120000':
+        return '120000';
+      case '160000':
+        return '160000';
+      default:
+        return '100644';
+    }
+  }
+
+  Future<Map<String, _GitFileEntry>> _scanWorkingTree({
     required bool writeObjects,
+    Set<String> trackedPaths = const <String>{},
   }) async {
-    final result = <String, String>{};
+    final result = <String, _GitFileEntry>{};
     final root = Directory(rootPath);
     if (!await root.exists()) {
       return result;
     }
+    var matcher = const GitIgnoreMatcher.empty();
+    final exclude = File('$gitPath/info/exclude');
+    if (await exclude.exists()) {
+      matcher = matcher.extend('', await exclude.readAsString());
+    }
+    final rootIgnore = File('$rootPath/.gitignore');
+    if (await rootIgnore.exists()) {
+      matcher = matcher.extend('', await rootIgnore.readAsString());
+    }
     await for (final entity in root.list(followLinks: false)) {
-      await _scanEntity(entity, '', result, writeObjects);
+      await _scanEntity(
+        entity,
+        '',
+        result,
+        writeObjects,
+        matcher,
+        trackedPaths,
+      );
     }
     return result;
   }
@@ -1319,29 +1725,71 @@ class GitRepository {
   Future<void> _scanEntity(
     FileSystemEntity entity,
     String prefix,
-    Map<String, String> result,
+    Map<String, _GitFileEntry> result,
     bool writeObjects,
-  ) async {
+    GitIgnoreMatcher matcher,
+    Set<String> trackedPaths, {
+    bool inheritedIgnored = false,
+  }) async {
     final name = _baseName(entity.path);
     if (name.isEmpty || kGitIgnoredNames.contains(name)) {
       return;
     }
+    final relativePath = '$prefix$name';
     final type = await FileSystemEntity.type(entity.path, followLinks: false);
-    if (type == FileSystemEntityType.directory) {
+    final isDirectory = type == FileSystemEntityType.directory;
+    final trackedHere = trackedPaths.contains(relativePath);
+    final containsTracked = isDirectory &&
+        trackedPaths.any((path) => path.startsWith('$relativePath/'));
+    final ignored = inheritedIgnored ||
+        matcher.isIgnored(relativePath, isDirectory: isDirectory);
+    if (ignored && !trackedHere && !containsTracked) {
+      return;
+    }
+    if (isDirectory) {
+      var childMatcher = matcher;
+      if (!ignored) {
+        final ignoreFile = File('${entity.path}/.gitignore');
+        if (await ignoreFile.exists()) {
+          childMatcher = childMatcher.extend(
+            relativePath,
+            await ignoreFile.readAsString(),
+          );
+        }
+      }
       await for (final child
           in Directory(entity.path).list(followLinks: false)) {
-        await _scanEntity(child, '$prefix$name/', result, writeObjects);
+        await _scanEntity(
+          child,
+          '$relativePath/',
+          result,
+          writeObjects,
+          childMatcher,
+          trackedPaths,
+          inheritedIgnored: ignored,
+        );
       }
+    } else if (type == FileSystemEntityType.link) {
+      final target = await Link(entity.path).target();
+      final bytes = utf8.encode(target);
+      result[relativePath] = _GitFileEntry(
+        hash: writeObjects
+            ? await _writeObject('blob', bytes)
+            : _hashObject('blob', bytes),
+        mode: '120000',
+      );
     } else if (type == FileSystemEntityType.file) {
-      final path = '$prefix$name';
       final bytes = await File(entity.path).readAsBytes();
-      result[path] = writeObjects
-          ? await _writeObject('blob', bytes)
-          : _hashObject('blob', bytes);
+      result[relativePath] = _GitFileEntry(
+        hash: writeObjects
+            ? await _writeObject('blob', bytes)
+            : _hashObject('blob', bytes),
+        mode: await _workingFileMode(entity.path),
+      );
     }
   }
 
-  Future<String> _writeTree(Map<String, String> files) async {
+  Future<String> _writeTree(Map<String, _GitFileEntry> files) async {
     final root = _TreeBuilder();
     for (final entry in files.entries) {
       root.add(entry.key.split('/'), entry.value);
@@ -1352,7 +1800,9 @@ class GitRepository {
   Future<String> _writeTreeNode(_TreeBuilder node) async {
     final entries = <_TreeEntry>[];
     for (final entry in node.files.entries) {
-      entries.add(_TreeEntry('100644', entry.key, entry.value));
+      entries.add(
+        _TreeEntry(entry.value.mode, entry.key, entry.value.hash),
+      );
     }
     for (final entry in node.directories.entries) {
       final hash = await _writeTreeNode(entry.value);
@@ -1385,15 +1835,19 @@ class GitRepository {
   ///
   /// Informasi stat yang tidak tersedia di Dart (dev/ino/uid/gid) diisi nol;
   /// Git akan menyegarkannya sendiri saat pertama kali dipakai.
-  Future<void> _writeIndex(Map<String, String> files) async {
-    final paths = files.keys.toList()..sort();
+  Future<void> _writeIndex(Map<String, _GitFileEntry> files) async {
+    final paths = files.keys.toList()
+      ..sort((a, b) => _compareBytes(utf8.encode(a), utf8.encode(b)));
     final entries = BytesBuilder(copy: false);
     for (final path in paths) {
+      final fileEntry = files[path]!;
       FileStat? stat;
-      try {
-        stat = await File('$rootPath/$path').stat();
-      } catch (_) {
-        stat = null;
+      if (fileEntry.mode != '120000') {
+        try {
+          stat = await File('$rootPath/$path').stat();
+        } catch (_) {
+          stat = null;
+        }
       }
       final pathBytes = utf8.encode(path);
       final seconds =
@@ -1412,11 +1866,11 @@ class GitRepository {
       addUint32(nanos);
       addUint32(0); // dev
       addUint32(0); // ino
-      addUint32(stat?.mode ?? 0x81A4);
+      addUint32(int.tryParse(fileEntry.mode, radix: 8) ?? 0x81A4);
       addUint32(0); // uid
       addUint32(0); // gid
-      addUint32(stat?.size ?? 0);
-      entry.add(_fromHex(files[path]!));
+      addUint32(fileEntry.mode == '120000' ? 0 : (stat?.size ?? 0));
+      entry.add(_fromHex(fileEntry.hash));
       final flags = pathBytes.length > 0xFFF ? 0xFFF : pathBytes.length;
       entry.add(Uint8List(2)..buffer.asByteData().setUint16(0, flags));
       entry.add(pathBytes);
@@ -1437,7 +1891,9 @@ class GitRepository {
       ..setRange(header.length, header.length + body.length, body);
     final checksum = sha1.convert(content).bytes;
     final file = File('$gitPath/index');
-    await file.writeAsBytes(<int>[...content, ...checksum], flush: true);
+    final lock = File('$gitPath/index.lock');
+    await lock.writeAsBytes(<int>[...content, ...checksum], flush: true);
+    await lock.rename(file.path);
   }
 
   Future<String> _writeObject(String type, List<int> body) async {
@@ -1446,9 +1902,7 @@ class GitRepository {
       ..setRange(0, header.length, header)
       ..setRange(header.length, header.length + body.length, body);
     final hash = sha1.convert(store).toString();
-    final file = File(
-      '$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}',
-    );
+    final file = _looseObjectFile(hash);
     if (!await file.exists()) {
       await file.parent.create(recursive: true);
       final compressed = ZLibCodec(level: 6).encode(store);
@@ -1459,14 +1913,21 @@ class GitRepository {
 
   Future<_GitObject> _readObject(String hash) async {
     if (!_validHash(hash)) {
-      throw GitObjectException('Hash tidak valid: $hash');
-    }
-    final file = File(
-      '$gitPath/objects/${hash.substring(0, 2)}/${hash.substring(2)}',
-    );
-    if (!await file.exists()) {
       throw GitObjectException(
-        'Objek $hash tidak ditemukan (repositori yang di-pack belum didukung)',
+        'Hash tidak valid: {hash}',
+        <String, Object?>{'hash': hash},
+      );
+    }
+    final file = _looseObjectFile(hash);
+    if (!await file.exists()) {
+      await _ensurePackedObjectsLoaded();
+      final packed = _packedCache![hash];
+      if (packed != null) {
+        return _GitObject(type: packed.type, data: packed.data);
+      }
+      throw GitObjectException(
+        'Objek {hash} tidak ditemukan',
+        <String, Object?>{'hash': hash},
       );
     }
     final raw = Uint8List.fromList(
@@ -1474,12 +1935,18 @@ class GitRepository {
     );
     final zero = raw.indexOf(0x00);
     if (zero < 0) {
-      throw GitObjectException('Objek $hash rusak');
+      throw GitObjectException(
+        'Objek {hash} rusak',
+        <String, Object?>{'hash': hash},
+      );
     }
     final header = ascii.decode(raw.sublist(0, zero));
     final parts = header.split(' ');
     if (parts.length != 2) {
-      throw GitObjectException('Header objek $hash rusak');
+      throw GitObjectException(
+        'Header objek {hash} rusak',
+        <String, Object?>{'hash': hash},
+      );
     }
     return _GitObject(
       type: parts[0],
@@ -1520,7 +1987,10 @@ class GitRepository {
         path.startsWith('/') ||
         path.replaceAll('\\', '/').split('/').contains('..') ||
         path.split('/').first == '.git') {
-      throw GitObjectException('Path tidak valid: $path');
+      throw GitObjectException(
+        'Path tidak valid: {path}',
+        <String, Object?>{'path': path},
+      );
     }
   }
 
@@ -1611,34 +2081,51 @@ class GitNothingToCommit implements Exception {
   String toString() => 'Tidak ada perubahan untuk di-commit';
 }
 
+String _formatGitErrorMessage(
+  String message,
+  Map<String, Object?>? args,
+) {
+  var text = message;
+  final values = args;
+  if (values != null) {
+    values.forEach((key, value) {
+      text = text.replaceAll('{$key}', '$value');
+    });
+  }
+  return text;
+}
+
 /// Working tree masih punya perubahan yang bisa hilang.
 class GitWorkingTreeDirty implements Exception {
-  const GitWorkingTreeDirty(this.message);
+  const GitWorkingTreeDirty(this.message, [this.args]);
 
   final String message;
+  final Map<String, Object?>? args;
 
   @override
-  String toString() => message;
+  String toString() => _formatGitErrorMessage(message, args);
 }
 
 /// Branch punya commit yang belum digabung ke branch aktif.
 class GitBranchNotMerged implements Exception {
-  const GitBranchNotMerged(this.message);
+  const GitBranchNotMerged(this.message, [this.args]);
 
   final String message;
+  final Map<String, Object?>? args;
 
   @override
-  String toString() => message;
+  String toString() => _formatGitErrorMessage(message, args);
 }
 
 /// Objek Git hilang atau rusak.
 class GitObjectException implements Exception {
-  const GitObjectException(this.message);
+  const GitObjectException(this.message, [this.args]);
 
   final String message;
+  final Map<String, Object?>? args;
 
   @override
-  String toString() => message;
+  String toString() => _formatGitErrorMessage(message, args);
 }
 
 class _GitObject {
@@ -1648,18 +2135,27 @@ class _GitObject {
   final Uint8List data;
 }
 
+class _GitFileEntry {
+  const _GitFileEntry({required this.hash, required this.mode});
+
+  final String hash;
+  final String mode;
+
+  bool sameAs(_GitFileEntry other) => hash == other.hash && mode == other.mode;
+}
+
 class _TreeBuilder {
-  final Map<String, String> files = <String, String>{};
+  final Map<String, _GitFileEntry> files = <String, _GitFileEntry>{};
   final Map<String, _TreeBuilder> directories = <String, _TreeBuilder>{};
 
-  void add(List<String> parts, String hash) {
+  void add(List<String> parts, _GitFileEntry entry) {
     if (parts.length == 1) {
-      files[parts.first] = hash;
+      files[parts.first] = entry;
       return;
     }
     directories
         .putIfAbsent(parts.first, _TreeBuilder.new)
-        .add(parts.sublist(1), hash);
+        .add(parts.sublist(1), entry);
   }
 }
 

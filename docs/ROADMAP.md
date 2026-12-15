@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.18.0)
+## 1. Status sekarang (v1.19.0)
 
 Sudah jalan di source:
 
@@ -55,14 +55,17 @@ Sudah jalan di source:
 - **ekspor ZIP di latar** — kompresi berjalan di isolate terpisah dengan
   progres per file/ukuran dan tombol batal; UI tetap responsif, dan file
   setengah jadi dibersihkan saat gagal atau dibatalkan,
-- **HTTP client (.http)** — file request dengan variabel `{{nama}}`, beberapa
-  request dipisah `###`, header + body, eksekusi lewat `dart:io` tanpa paket
-  tambahan, respons berisi status/waktu/ukuran/body/header, riwayat sesi, dan
-  batas body 1 MB,
+- **workbench HTTP (.http) bergaya Postman** — composer method/URL dengan tab
+  Params/Headers/Body/Auth, kelola request (tambah, duplikat, ganti nama,
+  hapus), simpan balik ke file dengan komentar & `{{variabel}}` tetap utuh,
+  konfirmasi perubahan belum tersimpan, Auth Bearer/Basic (variabel
+  diselesaikan saat kirim), environment selector/chip, panel respons
+  Pretty/Raw/Headers/Request + salin body, riwayat persisten (50 entri, body
+  64 KB, rahasia & Authorization disamarkan), dan batas body respons 1 MB,
 - **environment HTTP** — dev/staging/prod dengan base URL dan variabel
   sendiri, dipilih dari layar request dan menimpa variabel file; variabel
-  rahasia disamarkan di UI, tidak masuk file proyek, dan disimpan di
-  preferensi privat aplikasi,
+  rahasia disamarkan di UI dan riwayat, tidak masuk file proyek, dan disimpan
+  di preferensi privat aplikasi,
 - **multi-proyek** — beberapa proyek dalam satu aplikasi dengan pemilih
   proyek, folder terpisah, dan daftar tab per proyek; proyek bawaan tetap
   memakai folder lama agar aman saat pembaruan,
@@ -76,10 +79,13 @@ Sudah jalan di source:
   restore proyek, dan identitas author. **Clone, fetch, pull (fast-forward),
   dan push** lewat smart HTTP v0 (`git-upload-pack`/`git-receive-pack`) dengan
   token Basic opsional; token disimpan per host di preferensi privat aplikasi,
-  tidak pernah ditulis ke `.git/config` atau file proyek. Pack ber-delta
-  (termasuk `OFS_DELTA`/`REF_DELTA` dan thin pack) bisa dibaca saat
-  fetch/clone. Inti Git ditulis murni di Dart (objek lepas + index v2) supaya
-  operasi lokal tetap offline tanpa binary Git.
+  tidak pernah ditulis ke `.git/config` atau file proyek. Branch remote bisa
+  diambil menjadi branch lokal dari lembar Branch. Inti Git ditulis murni di
+  Dart (objek lepas + index v2) supaya operasi lokal tetap offline tanpa
+  binary Git; aturan `.gitignore`/`.git/info/exclude`, symlink, mode
+  executable, checkout file↔folder, proteksi collision, dan pembacaan pack
+  lokal (`git gc`) sudah didukung, sementara pack ber-delta
+  (`OFS_DELTA`/`REF_DELTA` + thin pack) dibaca saat fetch/clone.
 
 Belum ada: signing key rilis, kebijakan privasi, in-app purchase, telemetri,
 CI signing, pemilih folder eksternal, merge/konflik Git, dan UI tag.
@@ -209,12 +215,31 @@ biaya server; langganan hanya untuk yang malas setting.
 - [x] Tracking ref `refs/remotes/origin/*` dan symref `origin/HEAD`
 - [x] Pack decoder dengan delta (`OFS_DELTA`/`REF_DELTA`) dan thin pack
 - [ ] Konflik/merge: minimal tampilkan penanda dan selesaikan manual
-- [ ] Tag UI dan pemilih branch remote
+- [ ] Tag UI
 
 Catatan: tidak memakai shell `git` (Android tidak menyediakannya). Protokol
 smart HTTP v0 dan packfile diimplementasikan langsung di Dart; operasi lokal
 memakai objek lepas + index v2. Pull sengaja fast-forward saja supaya tidak
 pernah menimpa commit lokal tanpa persetujuan.
+
+### v1.19 — Workbench HTTP & Git lebih andal (selesai)
+- [x] Composer HTTP bergaya Postman (method/URL, Params/Headers/Body/Auth,
+      tambah/duplikat/ganti nama/hapus request, simpan balik ke `.http`,
+      konfirmasi perubahan belum tersimpan)
+- [x] Auth Bearer/Basic dengan resolusi variabel saat kirim, environment
+      selector/chip, serta panel respons Pretty/Raw/Headers/Request
+- [x] Riwayat request persisten (maksimal 50 entri, body 64 KB) dengan
+      penyamaran nilai rahasia environment dan header Authorization
+- [x] Editor `.http` disinkronkan: buka composer menyimpan dokumen dulu, dan
+      kembali dari composer memuat ulang file dari disk
+- [x] Git: dukungan `.gitignore`/`.git/info/exclude` (negasi, folder, glob),
+      symlink/mode executable, checkout file↔folder, proteksi file
+      untracked/ignored, checksum/index v2, dan pack lokal hasil `git gc`
+- [x] Git: daftar branch remote + ambil branch remote menjadi branch lokal,
+      pesan exception Git diterjemahkan (ID/EN)
+- [x] Test baru untuk `git_ignore`, `git_repository`, `http_document`,
+      `http_history`, dan exception ber-placeholder
+- [ ] Konflik/merge, UI tag, dan SSH key Git (dilanjutkan di v2.0)
 
 ### v2.1 — Sistem plugin (4–8 minggu)
 Target awal: plugin **deklaratif** (tema, snippet, template, perintah
@@ -286,8 +311,8 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Split preview + viewport** | Tablet makin umum; terasa seperti IDE | Sedang | ✅ |
 | **Console preview** | Debug JS tanpa buka browser desktop | Sedang | ✅ |
 | **Formatter (HTML/CSS/JSON/JS/TS)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JSX menyusul) |
-| **HTTP/API client (.http)** | Pembeda unik: edit kode + uji endpoint di satu app | Sedang-tinggi | ✅ |
-| **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS; merge/tag menyusul | Tinggi | ✅ / lanjut |
+| **HTTP/API client (.http)** | Workbench ala Postman: edit kode + uji endpoint + environment + riwayat di satu app | Sedang-tinggi | ✅ |
+| **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS, branch remote, ignore/pack; merge/tag menyusul | Tinggi | ✅ / lanjut |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
 | **Tema & ikon marketplace** | Monetisasi konten, bukan cuma fitur | Sedang | Ide |
 | **FTP/WebDAV/SFTP** | Ceruk hosting statis; sedikit pesaing | Tinggi | Ide |
@@ -328,14 +353,17 @@ memakainya.
     riwayat, diff, dan restore file tanpa binary Git.
 16. **v1.17 "Git lokal lengkap"** — staging per file, commit terpilih,
     branch/checkout, amend, undo commit, restore proyek, dan identitas author.
-17. **v1.18 "Git remote" (rilis ini)** — clone, fetch, pull fast-forward, dan
-    push lewat HTTPS + token; pack ber-delta, tracking branch remote, clone
-    jadi proyek baru, dan token tersimpan aman di perangkat.
-18. **v1.19 "Folder eksternal langsung"** — virtual filesystem SAF agar folder
+17. **v1.18 "Git remote"** — clone, fetch, pull fast-forward, dan push lewat
+    HTTPS + token; pack ber-delta, tracking branch remote, clone jadi proyek
+    baru, dan token tersimpan aman di perangkat.
+18. **v1.19 "Workbench HTTP & Git andal" (rilis ini)** — composer HTTP ala
+    Postman dengan auth/environment/riwayat persisten, branch remote picker,
+    dukungan `.gitignore`, mode file, proteksi checkout, dan pack lokal.
+19. **v1.20 "Folder eksternal langsung"** — virtual filesystem SAF agar folder
     bisa diedit tanpa menyalin, termasuk pencarian, preview, dan ekspor.
-19. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, pemilih branch
-    remote, SSH key, lalu plugin deklaratif setelah ada pengguna aktif.
-20. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+20. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
+    plugin deklaratif setelah ada pengguna aktif.
+21. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -348,7 +376,7 @@ memakainya.
 3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
    `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
    Play Store.
-4. **Versioning** — `version: 1.18.0+28` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.19.0+29` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

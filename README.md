@@ -79,18 +79,27 @@ HTTP client, dan operasi Git remote yang Anda jalankan sendiri).
   file yang cocok diganti sekaligus, baik teks biasa maupun **regex**
   (termasuk grup `$1`, `$2`). Bisa case-sensitive, file ditulis aman lewat
   file sementara, dan tab yang sedang terbuka dimuat ulang otomatis.
-- **HTTP client (.http)** — tulis request di file `.http` lalu jalankan
-  langsung dari aplikasi: beberapa request dipisah `###`, variabel
-  `@baseUrl = ...` dipakai sebagai `{{baseUrl}}`, header dan body didukung.
-  Respons menampilkan status, waktu, ukuran, body (JSON otomatis dirapikan),
-  dan header; ada riwayat sesi, salin body, serta batas 1 MB agar ringan.
+- **Workbench HTTP (.http) bergaya Postman** — buka file `.http` (atau
+  contoh `api.http`) lalu kelola request langsung dari composer: pilih/simpan
+  **method & URL**, tab **Params / Headers / Body / Auth**, tambah, duplikat,
+  ganti nama, atau hapus request, dan simpan kembali ke file `.http` tanpa
+  menghapus komentar maupun variabel `{{nama}}`. Environment dev/staging/prod
+  bisa diganti dari layar request, variabel file tampil sebagai chip, dan Auth
+  mendukung **Bearer token** serta **Basic auth** (variabel di username/password
+  diselesaikan saat dikirim). Respons punya tab **Pretty / Raw / Headers /
+  Request**, salin body, serta batas 1 MB agar ringan. Riwayat request
+  tersimpan permanen (maksimal 50 entri, body dipotong 64 KB) dengan nilai
+  rahasia environment dan header Authorization disamarkan.
 - **Git lokal + remote HTTPS** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
   **Clone, fetch, pull (fast-forward), dan push** lewat smart HTTP HTTPS dengan
   token opsional; token disimpan di penyimpanan privat aplikasi (per host),
-  tidak pernah ditulis ke `.git/config` atau file proyek. Berjalan offline
-  untuk operasi lokal tanpa binary Git; commit tetap kompatibel dengan Git
+  tidak pernah ditulis ke `.git/config` atau file proyek. Branch remote yang
+  sudah di-fetch muncul di lembar Branch dan bisa diambil menjadi branch lokal
+  sekali ketuk. Berjalan offline untuk operasi lokal tanpa binary Git; aturan
+  `.gitignore`/`.git/info/exclude`, symlink, mode executable, dan objek pack
+  lokal (`git gc`) ikut didukung, sehingga commit tetap kompatibel dengan Git
   biasa. Nama/email author bisa diatur dari layar Git.
 - **Environment HTTP** — simpan base URL, token, dan variabel lain untuk
   **Development / Staging / Production**. Pilih environment dari layar HTTP
@@ -224,8 +233,9 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
 - **Ekspor ZIP** — membuat ZIP workspace di isolate latar (progres file +
   ukuran, bisa dibatalkan) lalu membuka dialog berbagi. File setengah jadi
   dihapus otomatis kalau ekspor gagal atau dibatalkan.
-- **HTTP client** — buka **⋮ → HTTP client** untuk memilih file `.http`, atau
-  buka file `.http` di editor lalu pilih **⋮ → HTTP request**. Contoh isi:
+- **HTTP client / workbench** — buka **⋮ → HTTP client** untuk memilih file
+  `.http`, atau buka file `.http` di editor lalu pilih **⋮ → HTTP request**.
+  Contoh isi:
 
   ```http
   @baseUrl = https://jsonplaceholder.typicode.com
@@ -241,9 +251,25 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   { "title": "Halo", "userId": 1 }
   ```
 
-  Tekan **Kirim request**; hasilnya menampilkan status, durasi, ukuran, body,
-  dan header. Body JSON dirapikan otomatis dan bisa disalin. Riwayat sesi
-  menyimpan respons yang sudah dikirim selama layar masih terbuka.
+  Dari composer, pilih request lewat dropdown di atas (ikon **+** menambah
+  request, menu **⋮** untuk duplikat, ganti nama, atau hapus). Edit method,
+  URL, **Params**, **Headers**, **Body** (termasuk **Rapikan JSON**), dan
+  **Auth** (Tanpa auth, Bearer token, atau Basic auth). URL dan parameter
+  tersinkron dua arah, dan perubahan disimpan balik ke file `.http` dengan
+  tombol **Simpan**; variabel `{{nama}}`, komentar, serta deklarasi `@var`
+  tetap utuh di file, sedangkan nilai environment/rahasia tidak ikut tertulis.
+  Sebelum keluar dengan perubahan belum tersimpan, aplikasi menawarkan
+  **Simpan / Buang perubahan / Batal**.
+
+  Pilih environment dari dropdown/chip di layar; variabel file yang sudah
+  ditimpa environment tampil sebagai chip. Tekan **Kirim request**; panel
+  respons menampilkan status, durasi, ukuran, dan tab **Pretty / Raw /
+  Headers / Request** (body JSON dirapikan otomatis, body bisa disalin, dan
+  request yang dikirim menampilkan URL, environment, header, serta body).
+  Setiap request tersimpan ke **riwayat persisten** di penyimpanan privat
+  aplikasi (maksimal 50 entri; body respons dibatasi 64 KB; nilai rahasia
+  environment dan header Authorization disamarkan); riwayat bisa dibuka,
+  dihapus satu per satu, atau dibersihkan semua. Body respons dibatasi 1 MB.
   **File .http baru** (ikon dokumen di kanan atas) membuat file request
   sendiri dengan nama dan isi awal pilihan: GET sederhana, POST JSON, atau
   kerangka kosong. Tombol **Buat contoh api.http** tetap tersedia kalau
@@ -271,7 +297,16 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   - Ketuk nama branch di judul (atau ikon cabang) untuk **pindah branch**,
     **buat branch**, dan **hapus branch**. Branch yang belum digabung butuh
     konfirmasi hapus paksa. Checkout aman: perubahan pada file terlacak
-    diblokir, file untracked boleh ikut selama tidak bentrok.
+    diblokir, file untracked boleh ikut selama tidak bentrok, file yang
+    diabaikan tidak tertimpa, dan perpindahan file ↔ folder ditangani dengan
+    benar. **Branch remote** yang sudah di-fetch tampil di lembar yang sama;
+    ketuk untuk membuat branch lokal lalu berpindah ke sana (tab editor
+    ditutup supaya tidak menimpa file baru).
+  - Git lokal menghormati `.gitignore` dan `.git/info/exclude`, termasuk
+    negasi `!`, pola folder, serta `*`/`?`/`**`/`[...]`; file yang sudah
+    dilacak tetap aman walau cocok dengan pola ignore. Symlink dan mode
+    executable dipertahankan, checksum/index rusak ditolak tanpa merusak file
+    kerja, dan objek dari pack lokal (`git gc`) bisa dibaca.
   - Menu **⋮** berisi **Stage semua**, **Unstage semua**, **Amend commit
     terakhir**, **Batalkan commit terakhir** (perubahan tetap di file dan
     kembali belum di-stage), dan **Identitas Git** (nama/email author).
@@ -292,7 +327,9 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
     disimpan di `.git/config`.
   - **Fetch** mengambil objek dan branch remote lalu memperbarui
     `refs/remotes/origin/*` serta symref `origin/HEAD` tanpa mengubah file
-    proyek. **Pull** menjalankan fetch lalu memajukan branch aktif hanya kalau
+    proyek. Branch remote yang belum ada secara lokal muncul di lembar
+    **Branch**; ketuk untuk mengambilnya sebagai branch lokal dan berpindah.
+    **Pull** menjalankan fetch lalu memajukan branch aktif hanya kalau
     bisa **fast-forward**; perubahan pada file terlacak atau file untracked
     yang bentrok memblokir pull, dan tab editor ditutup setelah berhasil.
     Kalau branch lokal dan remote sudah berbeda (ada commit di kedua sisi),
@@ -534,12 +571,11 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
 - Belum ada terminal atau reorder tab. Git sudah mendukung staging, branch,
-  amend, undo, restore, serta **clone/fetch/pull/push remote HTTPS**; pull
-  masih **fast-forward saja** (belum ada merge, penanganan konflik, atau
-  pemilih branch remote), belum ada UI tag, dan remote SSH belum didukung.
-  Commit ditulis sebagai objek lepas sehingga repositori lokal yang sudah
-  di-*pack* (`git gc`) belum bisa dibaca (pack dari server remote tetap
-  didukung saat fetch/clone).
+  amend, undo, restore, pemilih branch remote, serta **clone/fetch/pull/push
+  remote HTTPS**; pull masih **fast-forward saja** (belum ada merge atau
+  penanganan konflik), belum ada UI tag, dan remote SSH belum didukung.
+  Commit baru ditulis sebagai objek lepas (objek pack lokal dari `git gc`
+  tetap bisa dibaca), dan submodule dilewati saat checkout.
 - Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
   menyalin folder pilihan (bukan menautkannya), jadi perubahan pada folder
   asli tidak otomatis masuk ke proyek. Untuk memindahkan proyek, gunakan
@@ -554,12 +590,17 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - **Impor folder** memakai SAF dan menyalin isi folder ke penyimpanan aplikasi
   (bukan menautkannya). Folder sangat besar bisa memakan waktu dan ruang.
   Fitur ini tidak meminta izin "semua file" agar tetap aman di Play Store.
-- **Git lokal** mengabaikan `.git`, `.dart_tool`, `.idea`, `.vscode`,
-  `.gradle`, `node_modules`, dan `build` dari status/commit; pola `.gitignore`
-  lain belum dibaca. Repositori lokal dengan object pack dari `git gc` belum
-  didukung; proyek Ncode baru selalu memakai objek lepas. Checkout branch,
-  pull fast-forward, dan restore proyek menutup tab yang terbuka agar isi
-  editor tidak menimpa versi baru. Submodule (gitlink) dilewati saat checkout.
+- **Git lokal** selalu mengabaikan `.git`, `.dart_tool`, `.idea`, `.vscode`,
+  `.gradle`, `node_modules`, dan `build` dari status/commit, ditambah pola
+  `.gitignore` dan `.git/info/exclude` di akar proyek. Checkout branch, ambil
+  branch remote, pull fast-forward, dan restore proyek menutup tab yang
+  terbuka agar isi editor tidak menimpa versi baru. Submodule (gitlink) dan
+  `.gitattributes` (mis. filter LFS) belum didukung.
+- **HTTP client** menyimpan environment dan riwayat request di preferensi
+  privat aplikasi (belum memakai keystore/terenkripsi). Nilai rahasia
+  environment dan header Authorization disamarkan di riwayat, tetapi body
+  request/respons lain yang memuat rahasia literal di luar environment tetap
+  tersimpan apa adanya—bersihkan riwayat bila menguji token pribadi.
 - **Remote Git** hanya HTTP(S) dengan token Basic (disarankan HTTPS; HTTP hanya
   untuk server lokal/tepercaya); belum ada SSH key, tag, shallow clone, atau
   penanganan konflik merge. Pull hanya fast-forward; bila branch berbeda dari
@@ -580,7 +621,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
 - Terminal ringan (via `pty`) dan Git remote lanjutan (merge/konflik, tag,
-  SSH key, pemilih branch remote).
+  SSH key).
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin deklaratif untuk tema/snippet/template.
 

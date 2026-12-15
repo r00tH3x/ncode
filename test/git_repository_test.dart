@@ -2,7 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ncode/core/git_pack.dart';
 import 'package:ncode/core/git_repository.dart';
+
+bool _looksLikeLooseObjectDir(String path) {
+  final name = path.replaceAll('\\', '/').split('/').last;
+  return name.length == 2 && RegExp(r'^[0-9a-f]{2}$').hasMatch(name);
+}
 
 void main() {
   late Directory temp;
@@ -364,5 +370,244 @@ void main() {
     final reopened = GitRepository(temp.path);
     expect(await reopened.indexTree(), index);
     expect(index.keys, containsAll(<String>['src/main.dart', 'README.md']));
+  });
+  test('checkout transisi file menjadi folder dan sebaliknya', () async {
+    await write('a', 'file awal\n');
+    final first = await repo.commitAll('a file');
+    await File('${temp.path}/a').delete();
+    await Directory('${temp.path}/a').create();
+    await write('a/b', 'isi folder\n');
+    final second = await repo.commitAll('a folder');
+
+    await repo.restoreProjectFromCommit(first.hash, message: 'kembali file');
+    expect(await File('${temp.path}/a').readAsString(), 'file awal\n');
+    expect(await File('${temp.path}/a/b').exists(), isFalse);
+
+    await repo.restoreProjectFromCommit(second.hash, message: 'kembali folder');
+    expect(await File('${temp.path}/a/b').readAsString(), 'isi folder\n');
+    expect(await FileSystemEntity.isFile('${temp.path}/a'), isFalse);
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('checkout menolak folder berisi file lokal yang belum dilacak',
+      () async {
+    await write('a/b', 'isi folder\n');
+    await write('.gitignore', 'a/lokal.txt\n');
+    await repo.commitAll('folder');
+    await repo.createBranch('folder');
+
+    await File('${temp.path}/a/b').delete();
+    await Directory('${temp.path}/a').delete();
+    await write('a', 'file di main\n');
+    await repo.commitAll('file');
+    await repo.switchBranch('folder');
+    expect(await repo.currentBranch(), 'folder');
+
+    // File yang diabaikan di dalam folder tracked tidak boleh hilang saat
+    // checkout mengganti folder itu dengan file.
+    await write('a/lokal.txt', 'jangan hilang\n');
+    expect((await repo.status()).isClean, isTrue);
+    await expectLater(
+      repo.switchBranch('main'),
+      throwsA(isA<GitWorkingTreeDirty>()),
+    );
+    expect(await File('${temp.path}/a/lokal.txt').readAsString(),
+        'jangan hilang\n');
+    expect(await repo.currentBranch(), 'folder');
+  });
+
+  test('.gitignore dipakai saat staging dan file yang sudah dilacak tetap aman',
+      () async {
+    await write('.gitignore', '.env\n*.log\nrahasia/\n!penting.log\n');
+    await write('.env', 'SECRET=1\n');
+    await write('debug.log', 'x\n');
+    await write('penting.log', 'simpan\n');
+    await write('rahasia/token.txt', 'x\n');
+    await write('lib/app.dart', 'void main() {}\n');
+    final commit = await repo.commitAll('awal');
+    expect(commit.hash, isNotEmpty);
+
+    final tree = await repo.headTree();
+    expect(tree.keys, containsAll(<String>['.gitignore', 'penting.log']));
+    expect(tree.containsKey('.env'), isFalse);
+    expect(tree.containsKey('debug.log'), isFalse);
+    expect(tree.containsKey('rahasia/token.txt'), isFalse);
+    expect(tree.containsKey('lib/app.dart'), isTrue);
+
+    // File yang sudah dilacak tetap muncul meskipun kemudian diabaikan.
+    await write('penting.log', 'diubah\n');
+    await write('.gitignore', '.env\n*.log\nrahasia/\npenting.log\n');
+    final status = await repo.status();
+    expect(status.entries.map((entry) => entry.path),
+        containsAll(<String>['penting.log', '.gitignore']));
+    expect(
+      status.entries
+          .firstWhere((entry) => entry.path == 'penting.log')
+          .unstaged,
+      GitChangeKind.modified,
+    );
+  });
+
+  test('file yang diabaikan tidak menimpa checkout branch', () async {
+    await write('a.txt', 'main\n');
+    await repo.commitAll('awal');
+    await repo.createBranch('fitur');
+    await write('.rahasia', 'tracked di fitur\n');
+    await repo.stageFile('.rahasia');
+    await repo.commitStaged('rahasia fitur');
+    await repo.switchBranch('main');
+    await write('.gitignore', '.rahasia\n');
+    await write('.rahasia', 'lokal di main\n');
+
+    await expectLater(
+      repo.switchBranch('fitur'),
+      throwsA(isA<GitWorkingTreeDirty>()),
+    );
+    expect(
+        await File('${temp.path}/.rahasia').readAsString(), 'lokal di main\n');
+  });
+
+  test('symlink dan mode executable dipertahankan saat commit dan restore',
+      () async {
+    await write('run.sh', '#!/bin/sh\necho halo\n');
+    await Process.run('chmod', <String>['755', '${temp.path}/run.sh']);
+    await Link('${temp.path}/tautan').create('run.sh');
+    await repo.commitAll('script dan symlink');
+
+    expect((await repo.status()).isClean, isTrue);
+    final objects = await repo.flattenTree(
+      (await repo.readCommit((await repo.headCommit())!)).tree,
+    );
+    expect(objects.containsKey('run.sh'), isTrue);
+    expect(objects.containsKey('tautan'), isTrue);
+
+    await File('${temp.path}/run.sh').delete();
+    await Link('${temp.path}/tautan').delete();
+    await write('run.sh', '#!/bin/sh\necho diubah\n');
+    await Process.run('chmod', <String>['644', '${temp.path}/run.sh']);
+    await repo.discardWorkingFile('run.sh');
+    await repo.discardWorkingFile('tautan');
+
+    final stat = await File('${temp.path}/run.sh').stat();
+    expect((stat.mode & 0x49) != 0, isTrue);
+    final type = await FileSystemEntity.type(
+      '${temp.path}/tautan',
+      followLinks: false,
+    );
+    expect(type, FileSystemEntityType.link);
+    expect(await Link('${temp.path}/tautan').target(), 'run.sh');
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('objek dari pack lokal bisa dibaca setelah objek lepas dihapus',
+      () async {
+    await write('hello.txt', 'halo pack\n');
+    final commit = await repo.commitAll('pack');
+    final commitObject = await repo.readRawObject(commit.hash);
+    final treeObject = await repo.readRawObject(commit.tree);
+    final blobHash = (await repo.headTree())['hello.txt']!;
+    final blobObject = await repo.readRawObject(blobHash);
+    final pack = encodePackfile(
+      <GitRawObject>[commitObject, treeObject, blobObject],
+    );
+    final packDir = Directory('${temp.path}/.git/objects/pack');
+    await packDir.create(recursive: true);
+    await File('${packDir.path}/pack-test.pack').writeAsBytes(pack);
+
+    // Hapus semua objek lepas supaya hanya pack yang tersisa.
+    final objectsDir = Directory('${temp.path}/.git/objects');
+    await for (final entity in objectsDir.list(followLinks: false)) {
+      if (entity is Directory && _looksLikeLooseObjectDir(entity.path)) {
+        await entity.delete(recursive: true);
+      }
+    }
+    final reopened = GitRepository(temp.path);
+    final log = await reopened.log();
+    expect(log.single.message, 'pack');
+    expect(await reopened.status(), isA<GitStatus>());
+    expect((await reopened.status()).isClean, isTrue);
+    final content = await reopened.fileAtHead('hello.txt');
+    expect(utf8.decode(content!), 'halo pack\n');
+  });
+
+  test('branch remote bisa diambil sebagai branch lokal', () async {
+    await write('a.txt', 'main\n');
+    await repo.commitAll('main');
+    await repo.createBranch('fitur', checkout: true);
+    await write('a.txt', 'fitur\n');
+    final featureCommit = await repo.commitAll('fitur');
+    await repo.switchBranch('main');
+    await repo.deleteBranch('fitur', force: true);
+    await repo.writeRef('refs/remotes/origin/fitur', featureCommit.hash);
+
+    final remote = await repo.remoteBranches();
+    expect(remote['fitur'], featureCommit.hash);
+
+    await repo.checkoutRemoteBranch('fitur');
+    expect(await repo.currentBranch(), 'fitur');
+    expect(await File('${temp.path}/a.txt').readAsString(), 'fitur\n');
+    final local = await repo.branches();
+    expect(local.any((b) => b.name == 'fitur' && b.isCurrent), isTrue);
+
+    await expectLater(
+      repo.checkoutRemoteBranch('tidak-ada'),
+      throwsA(
+        isA<GitObjectException>().having(
+          (error) => error.toString(),
+          'pesan',
+          contains('tidak-ada'),
+        ),
+      ),
+    );
+  });
+
+  test('index dengan checksum rusak ditolak tanpa menyentuh file kerja',
+      () async {
+    await write('a.txt', 'satu\n');
+    await repo.commitAll('Awal');
+    final indexFile = File('${temp.path}/.git/index');
+    final bytes = await indexFile.readAsBytes();
+    bytes[bytes.length - 1] ^= 0xFF;
+    await indexFile.writeAsBytes(bytes);
+
+    final reopened = GitRepository(temp.path);
+    await expectLater(
+      reopened.status(),
+      throwsA(isA<GitObjectException>()),
+    );
+    expect(await File('${temp.path}/a.txt').readAsString(), 'satu\n');
+  });
+
+  test('pack lokal rusak dilaporkan sebagai GitObjectException', () async {
+    await write('a.txt', 'satu\n');
+    final commit = await repo.commitAll('Awal');
+    final commitObject = File(
+      '${temp.path}/.git/objects/${commit.hash.substring(0, 2)}/'
+      '${commit.hash.substring(2)}',
+    );
+    await commitObject.delete();
+    final packDir = Directory('${temp.path}/.git/objects/pack');
+    await packDir.create(recursive: true);
+    await File('${packDir.path}/pack-rusak.pack').writeAsBytes(<int>[1, 2, 3]);
+
+    final reopened = GitRepository(temp.path);
+    await expectLater(
+      reopened.log(),
+      throwsA(isA<GitObjectException>()),
+    );
+  });
+
+  test('exception Git mengisi placeholder argumen', () {
+    const error = GitObjectException(
+      'Objek {hash} tidak ditemukan',
+      <String, Object?>{'hash': 'abc'},
+    );
+    expect(error.toString(), 'Objek abc tidak ditemukan');
+    const dirty = GitWorkingTreeDirty(
+      'File "{path}" belum dilacak dan akan tertimpa checkout',
+      <String, Object?>{'path': 'a.txt'},
+    );
+    expect(dirty.toString(),
+        'File "a.txt" belum dilacak dan akan tertimpa checkout');
   });
 }

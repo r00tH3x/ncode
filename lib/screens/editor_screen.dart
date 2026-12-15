@@ -522,8 +522,15 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _openHttpClient() async {
-    final doc = context.read<EditorSession>().active;
+    final session = context.read<EditorSession>();
+    final doc = session.active;
     if (doc == null) {
+      return;
+    }
+    // Simpan dulu supaya file di disk sama dengan isi editor sebelum composer
+    // HTTP membaca dan menulis ulang file yang sama.
+    await session.save(doc);
+    if (!mounted) {
       return;
     }
     await Navigator.of(context).push(
@@ -535,6 +542,11 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       ),
     );
+    if (!mounted) {
+      return;
+    }
+    // Muat ulang kalau composer menyimpan perubahan request ke file .http.
+    await session.reloadFromDisk(doc.path);
   }
 
   Future<void> _exportZip() async {

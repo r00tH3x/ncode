@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/git_remote.dart';
+import '../core/git_repository.dart';
 import '../core/i18n.dart';
 import '../core/workspace_registry.dart';
 import '../services/editor_session.dart';
@@ -152,14 +153,6 @@ class WorkspacesScreen extends StatelessWidget {
     if (result == null || !context.mounted) {
       return;
     }
-    await GitCredentialsService.saveForUrl(
-      result.url,
-      username: result.username,
-      token: result.token,
-    );
-    if (!context.mounted) {
-      return;
-    }
     final service = context.read<WorkspaceService>();
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -178,6 +171,11 @@ class WorkspacesScreen extends StatelessWidget {
       if (!context.mounted) {
         return;
       }
+      await GitCredentialsService.saveForUrl(
+        result.url,
+        username: result.username,
+        token: result.token,
+      );
       final message = context.tr(
         'Proyek "{name}" di-clone dari remote',
         {'name': workspace.name},
@@ -514,6 +512,15 @@ class _ProjectNameDialogState extends State<_ProjectNameDialog> {
 
 String _remoteErrorText(BuildContext context, Object error) {
   if (error is GitRemoteException) {
+    return context.tr(error.message, error.args);
+  }
+  if (error is GitObjectException) {
+    return context.tr(error.message, error.args);
+  }
+  if (error is GitWorkingTreeDirty) {
+    return context.tr(error.message, error.args);
+  }
+  if (error is GitBranchNotMerged) {
     return context.tr(error.message, error.args);
   }
   return '$error';

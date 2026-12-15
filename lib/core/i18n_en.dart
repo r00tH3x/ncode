@@ -714,4 +714,121 @@ const Map<String, String> kEnglishText = <String, String>{
   'URL remote harus diawali https:// atau http://':
       'The remote URL must start with https:// or http://',
   'URL remote tidak boleh kosong': 'The remote URL cannot be empty',
+
+  // HTTP workbench dan Git exception tambahan
+  'Ambil branch': 'Checkout branch',
+  'Berpindah ke branch remote…': 'Switching to remote branch…',
+  'Branch "{branch}" akan dibuat sebagai branch lokal lalu proyek dipindah ke sana. Tab editor yang terbuka akan ditutup.':
+      'Branch "{branch}" will be created as a local branch and the project will switch to it. Open editor tabs will be closed.',
+  'Branch remote': 'Remote branches',
+  'Ketuk untuk mengambil dan berpindah ke branch':
+      'Tap to fetch and switch to the branch',
+  'Pindah ke branch remote?': 'Switch to remote branch?',
+  'Auth': 'Auth',
+  'Basic auth': 'Basic auth',
+  'Bearer token': 'Bearer token',
+  'Belum ada header.': 'No headers yet.',
+  'Belum ada parameter query.': 'No query parameters yet.',
+  'Belum ada riwayat request.': 'No request history yet.',
+  'Dikirim sebagai Authorization: Basic (base64). Variabel {{nama}} di username/password diselesaikan saat dikirim.':
+      'Sent as Authorization: Basic (base64). {{nama}} variables in username/password are resolved when sending.',
+  'Dikirim sebagai Authorization: Bearer …': 'Sent as Authorization: Bearer …',
+  'Duplikat request': 'Duplicate request',
+  'Environment: {name}': 'Environment: {name}',
+  'Gagal': 'Failed',
+  'Gagal menyimpan file: {error}': 'Could not save the file: {error}',
+  'Ganti nama request': 'Rename request',
+  'Hapus request': 'Delete request',
+  'Hapus request "{name}"?': 'Delete request "{name}"?',
+  'Hapus semua riwayat request?': 'Delete all request history?',
+  'Header': 'Header',
+  'Header Authorization manual tetap dipakai dari tab Headers.':
+      'The manual Authorization header from the Headers tab is still used.',
+  'Kelola request': 'Manage requests',
+  'Key': 'Key',
+  'Method': 'Method',
+  'Nama request': 'Request name',
+  'Nilai rahasia disamarkan di riwayat request.':
+      'Secret values are masked in request history.',
+  'Params': 'Params',
+  'Password': 'Password',
+  'Perubahan request belum disimpan ke file .http.':
+      'Request changes have not been saved to the .http file.',
+  'Pretty': 'Pretty',
+  'Rapikan JSON': 'Prettify JSON',
+  'Raw': 'Raw',
+  'Request akan dihapus dari file .http.':
+      'The request will be removed from the .http file.',
+  'Request baru': 'New request',
+  'Request disimpan': 'Request saved',
+  'Request yang dikirim akan tersimpan di sini.':
+      'Requests you send will be stored here.',
+  'Riwayat request ({count})': 'Request history ({count})',
+  'Semua riwayat request dan respons yang tersimpan akan dihapus.':
+      'All saved request and response history will be deleted.',
+  'Simpan file': 'Save file',
+  'Simpan perubahan?': 'Save changes?',
+  'Tambah header': 'Add header',
+  'Tambah parameter': 'Add parameter',
+  'Tanpa auth': 'No auth',
+  'Tidak memakai Authorization.': 'No Authorization header is used.',
+  'Token': 'Token',
+  'URL': 'URL',
+  'Username': 'Username',
+  'Value': 'Value',
+  'File index Git rusak': 'The Git index file is corrupt',
+  'File index Git rusak (checksum)':
+      'The Git index file is corrupt (checksum mismatch)',
+  'Index Git versi 4 belum didukung; jalankan git reset di repo lain':
+      'Git index version 4 is not supported yet; run git reset in another repository tool',
+  'Index Git versi {version} belum didukung; jalankan git reset di repo lain':
+      'Git index version {version} is not supported yet; run git reset in another repository tool',
+  'Index Git memakai extended flag yang belum didukung; jalankan git reset di repo lain':
+      'The Git index uses unsupported extended flags; run git reset in another repository tool',
+  'Index Git sedang konflik merge; selesaikan konflik di komputer dulu':
+      'The Git index has merge conflicts; resolve them on a computer first',
+  'Path adalah folder, bukan file: {path}':
+      'Path is a folder, not a file: {path}',
+  'Pesan commit tidak boleh kosong': 'Commit message cannot be empty',
+  'Belum ada commit untuk di-amend': 'There is no commit to amend yet',
+  'Belum ada commit untuk dibatalkan': 'There is no commit to undo yet',
+  'Objek {hash} bukan commit': 'Object {hash} is not a commit',
+  'Objek {hash} bukan tree': 'Object {hash} is not a tree',
+  'Commit {hash} tidak punya tree': 'Commit {hash} has no tree',
+  'Pack Git rusak ({name}): {detail}': 'Corrupt Git pack ({name}): {detail}',
+  'Branch remote "{name}" tidak ditemukan':
+      'Remote branch "{name}" was not found',
+  'Branch "{name}" sudah ada': 'Branch "{name}" already exists',
+  'Buat commit pertama dulu sebelum membuat branch':
+      'Create a first commit before creating a branch',
+  'Branch "{name}" tidak ditemukan': 'Branch "{name}" was not found',
+  'Branch aktif tidak bisa dihapus': 'The active branch cannot be deleted',
+  'Branch "{name}" punya commit yang belum digabung':
+      'Branch "{name}" has commits that are not merged yet',
+  'Nama dan email Git tidak valid': 'Git name and email are not valid',
+  'Nama remote tidak valid: {name}': 'Invalid remote name: {name}',
+  'Hash tidak valid: {hash}': 'Invalid hash: {hash}',
+  'Nama ref tidak valid: {ref}': 'Invalid ref name: {ref}',
+  'Nama branch tidak boleh kosong': 'Branch name cannot be empty',
+  'Nama branch tidak boleh diawali - atau .':
+      'Branch name cannot start with - or .',
+  'Nama branch tidak boleh berakhir /, ., atau .lock':
+      'Branch name cannot end with /, ., or .lock',
+  'Nama branch mengandung karakter yang tidak diizinkan':
+      'Branch name contains characters that are not allowed',
+  'HEAD sedang terlepas': 'HEAD is detached',
+  'Objek {hash} tidak ditemukan': 'Object {hash} was not found',
+  'Objek {hash} rusak': 'Object {hash} is corrupt',
+  'Header objek {hash} rusak': 'Object header {hash} is corrupt',
+  'Path tidak valid: {path}': 'Invalid path: {path}',
+  'Commit atau buang perubahan pada file yang dilacak dulu':
+      'Commit or discard changes to tracked files first',
+  'File "{path}" belum dilacak dan akan tertimpa checkout':
+      'File "{path}" is not tracked yet and would be overwritten by checkout',
+  'Folder "{path}" berisi file yang belum dilacak dan akan tertimpa checkout':
+      'Folder "{path}" contains untracked files and would be overwritten by checkout',
+  'File "{path}" belum dilacak dan menghalangi checkout':
+      'File "{path}" is not tracked yet and blocks checkout',
+  'Folder "{path}" berisi file lain dan menghalangi checkout':
+      'Folder "{path}" contains other files and blocks checkout',
 };

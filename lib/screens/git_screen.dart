@@ -31,6 +31,7 @@ class _GitScreenState extends State<GitScreen> {
   GitStatus? _status;
   List<GitCommitInfo> _log = const <GitCommitInfo>[];
   List<GitBranchInfo> _branches = const <GitBranchInfo>[];
+  Map<String, String> _remoteBranches = const <String, String>{};
   ({String name, String email})? _user;
   bool _loading = true;
   bool _working = false;
@@ -76,6 +77,7 @@ class _GitScreenState extends State<GitScreen> {
       GitStatus? status;
       List<GitCommitInfo> log = const <GitCommitInfo>[];
       List<GitBranchInfo> branches = const <GitBranchInfo>[];
+      Map<String, String> remoteBranches = const <String, String>{};
       ({String name, String email})? user;
       String? remoteUrl;
       var credentials = const GitRemoteCredentials();
@@ -83,6 +85,7 @@ class _GitScreenState extends State<GitScreen> {
         status = await Isolate.run(() => repo.status());
         log = await Isolate.run(() => repo.log(limit: 80));
         branches = await Isolate.run(() => repo.branches());
+        remoteBranches = await Isolate.run(() => repo.remoteBranches());
         user = await Isolate.run(() => repo.user());
         remoteUrl = await repo.remoteUrl();
         if (remoteUrl != null) {
@@ -97,6 +100,7 @@ class _GitScreenState extends State<GitScreen> {
         _status = status;
         _log = log;
         _branches = branches;
+        _remoteBranches = remoteBranches;
         _user = user;
         _remoteUrl = remoteUrl;
         _credentials = credentials;
@@ -169,14 +173,13 @@ class _GitScreenState extends State<GitScreen> {
       return context.tr(error.message, error.args);
     }
     if (error is GitWorkingTreeDirty) {
-      return context.tr(
-        'Working tree masih kotor. Commit atau buang perubahan dulu.',
-      );
+      return context.tr(error.message, error.args);
     }
     if (error is GitBranchNotMerged) {
-      return context.tr(
-        'Branch itu punya commit yang belum digabung ke branch aktif.',
-      );
+      return context.tr(error.message, error.args);
+    }
+    if (error is GitObjectException) {
+      return context.tr(error.message, error.args);
     }
     if (error is GitNothingToCommit) {
       return context.tr('Tidak ada perubahan untuk di-commit');
@@ -698,14 +701,6 @@ class _GitScreenState extends State<GitScreen> {
     if (result == null || !mounted) {
       return;
     }
-    await GitCredentialsService.saveForUrl(
-      result.url,
-      username: result.username,
-      token: result.token,
-    );
-    if (!mounted) {
-      return;
-    }
     final service = context.read<WorkspaceService>();
     final session = context.read<EditorSession>();
     try {
@@ -727,6 +722,11 @@ class _GitScreenState extends State<GitScreen> {
       if (!mounted) {
         return;
       }
+      await GitCredentialsService.saveForUrl(
+        result.url,
+        username: result.username,
+        token: result.token,
+      );
       await _reload();
       if (!mounted) {
         return;
@@ -813,6 +813,7 @@ class _GitScreenState extends State<GitScreen> {
                         ),
                 ),
               const Divider(height: 1),
+              ..._buildRemoteBranchTiles(sheetContext),
               ListTile(
                 leading: const Icon(Icons.cloud_outlined),
                 title: Text(context.tr('Remote Git')),
@@ -882,6 +883,82 @@ class _GitScreenState extends State<GitScreen> {
     );
   }
 
+  List<Widget> _buildRemoteBranchTiles(BuildContext sheetContext) {
+    final localNames = _branches.map((branch) => branch.name).toSet();
+    final entries = _remoteBranches.entries
+        .where((entry) => !localNames.contains(entry.key))
+        .toList();
+    if (entries.isEmpty) {
+      return const <Widget>[];
+    }
+    return <Widget>[
+      ListTile(
+        dense: true,
+        leading: const Icon(Icons.cloud_queue),
+        title: Text(sheetContext.tr('Branch remote')),
+        subtitle: Text(
+          sheetContext.tr('Ketuk untuk mengambil dan berpindah ke branch'),
+        ),
+      ),
+      for (final entry in entries)
+        ListTile(
+          leading: const Icon(Icons.cloud_download_outlined),
+          title: Text(entry.key),
+          subtitle: Text(entry.value.substring(0, 7)),
+          onTap: _working
+              ? null
+              : () {
+                  Navigator.of(sheetContext).pop();
+                  _checkoutRemoteBranch(entry.key);
+                },
+        ),
+      const Divider(height: 1),
+    ];
+  }
+
+  Future<void> _checkoutRemoteBranch(String name) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Pindah ke branch remote?')),
+        content: Text(
+          dialogContext.tr(
+            'Branch "{branch}" akan dibuat sebagai branch lokal lalu proyek '
+            'dipindah ke sana. Tab editor yang terbuka akan ditutup.',
+            {'branch': name},
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Ambil branch')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final session = context.read<EditorSession>();
+    final switched = await _run<bool>(
+      (repo) async {
+        await repo.checkoutRemoteBranch(name);
+        return true;
+      },
+      progress: true,
+      progressLabel: context.tr('Berpindah ke branch remote…'),
+    );
+    if (switched != true) {
+      return;
+    }
+    await session.closeAll();
+    await _reload(silent: true);
+  }
+
   Future<void> _createBranch() async {
     final controller = TextEditingController(text: 'fitur-baru');
     var checkout = true;
@@ -935,7 +1012,7 @@ class _GitScreenState extends State<GitScreen> {
     final error = GitRepository.branchNameError(name);
     if (error != null) {
       _showError(context.tr('Nama branch tidak valid: {error}', {
-        'error': error,
+        'error': context.tr(error),
       }));
       return;
     }
