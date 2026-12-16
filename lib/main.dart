@@ -15,8 +15,13 @@ import 'services/workspace_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Di Android lama, muat libsqlite3 lewat platform channel sebelum isolasi
-  // SQLite Studio memakainya.
-  await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
+  // SQLite Studio memakainya. Kegagalan di sini tidak boleh menggagalkan
+  // startup; SQLite Studio akan menampilkan error saat dibuka.
+  try {
+    await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
+  } catch (error) {
+    debugPrint('Gagal menyiapkan libsqlite3 lama: $error');
+  }
 
   final settings = SettingsService();
   await settings.load();
