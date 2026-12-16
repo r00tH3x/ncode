@@ -83,10 +83,22 @@ class _GitScreenState extends State<GitScreen> {
       var credentials = const GitRemoteCredentials();
       if (initialized) {
         status = await Isolate.run(() => repo.status());
-        log = await Isolate.run(() => repo.log(limit: 80));
-        branches = await Isolate.run(() => repo.branches());
-        remoteBranches = await Isolate.run(() => repo.remoteBranches());
-        user = await Isolate.run(() => repo.user());
+        log = await _isolateOr(
+          () => repo.log(limit: 80),
+          const <GitCommitInfo>[],
+        );
+        branches = await _isolateOr(
+          () => repo.branches(),
+          const <GitBranchInfo>[],
+        );
+        remoteBranches = await _isolateOr(
+          () => repo.remoteBranches(),
+          const <String, String>{},
+        );
+        user = await _isolateOr<({String name, String email})?>(
+          () => repo.user(),
+          null,
+        );
         remoteUrl = await repo.remoteUrl();
         if (remoteUrl != null) {
           credentials = await GitCredentialsService.loadForUrl(remoteUrl);
@@ -118,15 +130,42 @@ class _GitScreenState extends State<GitScreen> {
     }
   }
 
-  Future<void> _init() async {
-    final repo = _repo;
+  /// Menjalankan operasi ringan di isolate, atau memakai nilai cadangan kalau
+  /// bagian opsional (mis. daftar branch remote) gagal dibaca. Bagian inti
+  /// seperti status tetap wajib berhasil supaya error tidak tersembunyi.
+  Future<T> _isolateOr<T>(Future<T> Function() action, T fallback) async {
     try {
-      await Isolate.run(repo.init);
+      return await Isolate.run(action);
+    } catch (error) {
+      debugPrint('Git: bagian opsional gagal dibaca: $error');
+      return fallback;
+    }
+  }
+
+  Future<void> _init() async {
+    if (_working) {
+      return;
+    }
+    final repo = _repo;
+    setState(() => _working = true);
+    try {
+      // init hanya menulis beberapa file kecil. Jalankan langsung supaya
+      // tidak bergantung pada pengiriman closure/receiver ke isolate lain.
+      await repo.init();
+      if (!mounted) {
+        return;
+      }
       await _reload();
     } catch (error) {
-      _showError(context.tr('Gagal menginisialisasi Git: {error}', {
-        'error': error,
-      }));
+      if (mounted) {
+        _showError(context.tr('Gagal menginisialisasi Git: {error}', {
+          'error': error,
+        }));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _working = false);
+      }
     }
   }
 

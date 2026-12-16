@@ -38,6 +38,7 @@ import 'http_client_screen.dart';
 import 'preview_screen.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
+import 'sqlite_studio_screen.dart';
 import 'workspaces_screen.dart';
 import 'snippet_manager_screen.dart';
 import 'template_picker_screen.dart';
@@ -203,6 +204,16 @@ class _EditorScreenState extends State<EditorScreen> {
                 await _exportZip();
               } else if (value == 'http_request') {
                 await _openHttpClient();
+              } else if (value == 'sqlite_studio') {
+                final workspace = context.read<WorkspaceService>();
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SqliteStudioScreen(
+                      projectRoot: workspace.rootPath,
+                      projectName: workspace.activeWorkspaceName,
+                    ),
+                  ),
+                );
               } else if (value == 'git_local') {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -240,6 +251,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   value: 'http_request',
                   child: Text(menuContext.tr('HTTP request')),
                 ),
+              PopupMenuItem<String>(
+                value: 'sqlite_studio',
+                child: Text(menuContext.tr('SQLite Studio')),
+              ),
               PopupMenuItem<String>(
                 value: 'git_local',
                 child: Text(menuContext.tr('Git lokal')),

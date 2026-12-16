@@ -955,4 +955,109 @@ const Map<String, String> kEnglishText = <String, String>{
   'Alamat URL': 'URL address',
   'URL tidak valid': 'Invalid URL',
   'Mulai ulang': 'Restart',
+
+  // SQLite Studio
+  'SQLite Studio': 'SQLite Studio',
+  'Tabel': 'Tables',
+  'Query': 'Query',
+  'Struktur': 'Schema',
+  'View': 'View',
+  'Primary key': 'Primary key',
+  'Wajib diisi': 'Required',
+  'Maks': 'Max',
+  'baris': 'rows',
+  'Contoh': 'Example',
+  'Jalankan': 'Run',
+  'Salin': 'Copy',
+  'Salin CSV': 'Copy CSV',
+  'Salin SQL': 'Copy SQL',
+  'Salin baris': 'Copy row',
+  'Perbarui': 'Update',
+  'Tambah baris': 'Add row',
+  'Edit baris': 'Edit row',
+  'Buat': 'Create',
+  'Buat database': 'Create database',
+  'Buat database baru': 'Create new database',
+  'Database baru': 'New database',
+  'Impor database': 'Import database',
+  'Hapus database': 'Delete database',
+  'Hapus database?': 'Delete database?',
+  'Hapus baris?': 'Delete row?',
+  'Nilai disalin': 'Value copied',
+  'Baris disalin': 'Row copied',
+  'Baris dihapus': 'Row deleted',
+  'Baris ditambahkan': 'Row added',
+  'Baris diperbarui': 'Row updated',
+  'Database dibuat': 'Database created',
+  'Database dihapus': 'Database deleted',
+  'Database "{name}" diimpor': 'Database "{name}" imported',
+  'File dengan nama itu sudah ada': 'A file with that name already exists',
+  'Nama file tidak valid': 'Invalid file name',
+  'Hasil disalin sebagai CSV': 'Result copied as CSV',
+  'SQL skema disalin': 'Schema SQL copied',
+  'Jumlah baris tidak diketahui': 'Row count unknown',
+  'Tidak ada baris': 'No rows',
+  'Tidak ada kolom': 'No columns',
+  'Tidak ada kolom yang bisa diedit': 'No editable columns',
+  'Tidak ada SQL untuk objek ini': 'No SQL for this object',
+  'Tabel ini belum punya baris': 'This table has no rows yet',
+  'Tabel ini tidak punya rowid atau primary key, jadi hanya bisa dibaca.':
+      'This table has no rowid or primary key, so it is read-only.',
+  'Tampilan (view) hanya bisa dibaca. Ubah lewat Query SQL.':
+      'A view is read-only. Modify data through a SQL query.',
+  'Belum ada database SQLite': 'No SQLite databases yet',
+  'Belum ada tabel di database ini': 'No tables in this database yet',
+  'Belum ada objek skema di database ini':
+      'No schema objects in this database yet',
+  'Buka Query SQL': 'Open SQL Query',
+  'Buka tab Query untuk membuat tabel dengan perintah SQL.':
+      'Open the Query tab to create tables with SQL statements.',
+  'Ketuk tabel atau view untuk melihat datanya.':
+      'Tap a table or view to see its data.',
+  'Ketuk baris untuk mengubah atau menghapus. Geser tabel ke samping untuk melihat kolom lain.':
+      'Tap a row to edit or delete it. Swipe the table sideways to see other columns.',
+  'Letakkan file .db / .sqlite di folder proyek, impor dari penyimpanan HP, atau buat database baru. Semua data tetap di perangkat ini.':
+      'Place a .db / .sqlite file in the project folder, import one from phone storage, or create a new database. All data stays on this device.',
+  'File disimpan di folder proyek. Gunakan akhiran .db, .sqlite, atau .sqlite3.':
+      'The file is stored in the project folder. Use the .db, .sqlite, or .sqlite3 suffix.',
+  'File database akan dihapus permanen dari proyek. Tindakan ini tidak bisa dibatalkan.':
+      'The database file will be permanently deleted from the project. This cannot be undone.',
+  'Baris ini akan dihapus permanen dari database.':
+      'This row will be permanently deleted from the database.',
+  'SQL pembuat tabel, index, dan trigger. Ketuk untuk membuka.':
+      'SQL that creates tables, indexes, and triggers. Tap to expand.',
+  'Tulis SQL di sini, misalnya SELECT * FROM users LIMIT 20;':
+      'Write SQL here, for example SELECT * FROM users LIMIT 20;',
+  'Hasil query akan muncul di sini. Tekan Jalankan untuk mengeksekusi SQL.':
+      'Query results appear here. Press Run to execute the SQL.',
+  'Query berhasil, tidak ada baris yang dikembalikan':
+      'Query succeeded, no rows returned',
+  'Gagal memuat data: {error}': 'Failed to load data: {error}',
+  'Gagal memuat database: {error}': 'Failed to load databases: {error}',
+  'Gagal membuka database: {error}': 'Failed to open database: {error}',
+  'Query gagal: {error}': 'Query failed: {error}',
+  'Baris {number}': 'Row {number}',
+  '{count} baris': '{count} rows',
+  '{count} baris (dibatasi {max})': '{count} rows (limited to {max})',
+  '{count} baris terpengaruh': '{count} rows affected',
+  '{count} kolom': '{count} columns',
+  '{count} tabel/view': '{count} tables/views',
+  '{count} ms': '{count} ms',
+  '{count} perintah': '{count} statements',
+  '{count} database ditemukan. Ketuk untuk membuka tabel dan menjalankan SQL.':
+      '{count} databases found. Tap one to browse tables and run SQL.',
+  '{start}–{end} dari {total}': '{start}–{end} of {total}',
+  'Error SQLite: {error}': 'SQLite error: {error}',
+  'Database dengan nama itu sudah ada.':
+      'A database with that name already exists.',
+  'File database tidak ditemukan.': 'Database file not found.',
+  'File yang dipilih bukan database SQLite yang valid.':
+      'The selected file is not a valid SQLite database.',
+  'Database tidak ditemukan.': 'Database not found.',
+  'Tabel "{name}" tidak ditemukan.': 'Table "{name}" not found.',
+  'Tampilan (view) hanya bisa dibaca, tidak bisa diubah.':
+      'A view is read-only and cannot be modified.',
+  'Rowid tabel tidak dikenali.': 'Unrecognized table rowid.',
+  'Identitas baris tidak lengkap.': 'Incomplete row identity.',
+  'Tidak ada perintah SQL untuk dijalankan.': 'No SQL statement to run.',
 };

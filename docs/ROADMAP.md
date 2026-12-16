@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.20.1)
+## 1. Status sekarang (v1.21)
 
 Sudah jalan di source:
 
@@ -31,7 +31,7 @@ Sudah jalan di source:
 - tema editor dan preferensi,
 - **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
 - **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
-  *mode ringan* untuk file 1–5 MB,
+  *mode ringan* otomatis untuk file kode berat (bukan hanya 1–5 MB),
 - **impor folder via SAF** — isi folder dan subfolder ikut tersalin, tanpa
   izin "semua file",
 - **terakhir dibuka** (20 file terakhir, dengan waktu relatif) dan
@@ -277,7 +277,37 @@ pernah menimpa commit lokal tanpa persetujuan.
       beranda + Pengaturan
 - [x] Test murni untuk codec profil, static/SPA, traversal, CORS, auth,
       proxy, log, dan error konfigurasi
+- [x] **SQLite Studio** — pindai `.db`/`.sqlite`/`.sqlite3`, buat/impor/hapus
+      database, jelajah tabel & view dengan paginasi, query banyak perintah,
+      edit/tambah/hapus baris, grid hasil + salin CSV, dan inspeksi skema
+- [x] Inisialisasi Git langsung tanpa isolate + bagian opsional yang gagal
+      tidak membatalkan seluruh layar
+- [x] Deteksi file kode berat (baris banyak/baris raksasa) untuk mode editor
+      ringan dan penampil halaman
 - [ ] PHP/MySQL/SSH server dan WebSocket proxy (milestone berikutnya)
+
+### v1.21 — SQLite Studio & perbaikan editor/Git (selesai)
+- [x] Pindai database SQLite di folder proyek dengan validasi header 16 byte
+- [x] Buat database baru, impor dari penyimpanan HP (nama unik), hapus database
+      beserta file `-wal`/`-shm`/`-journal`
+- [x] Tab **Tabel** dengan jumlah baris/kolom, paginasi 100 baris, dan status
+      hanya-baca untuk view / tabel tanpa rowid & primary key
+- [x] Tab **Query** multi-perintah, batas 100/300/1000 baris, grid hasil yang
+      bisa digeser, ringkasan waktu/baris, dan salin CSV
+- [x] Tab **Struktur** untuk SQL tabel, index, trigger, dan view
+- [x] Tambah/edit/hapus baris dengan dialog kolom (dukungan NULL, primary key,
+      dan BLOB hanya-baca di editor baris)
+- [x] Semua operasi database berjalan di isolate supaya UI tidak membeku
+- [x] `sqlite3` 2.4.7 + `sqlite3_flutter_libs` 0.5.31, compileSdk plugin
+      dipatch di CI
+- [x] Tombol **Inisialisasi** Git menjalankan `repo.init()` langsung, guard
+      `_working`, dan reload bagian opsional yang toleran error
+- [x] Deteksi file kode berat: file kode > 48 KB, > 1000 baris, atau baris
+      > 4000 karakter otomatis memakai mode ringan; baris sangat panjang
+      dibuka di penampil halaman; pemulihan tab melewati file ekstrem
+- [x] Test murni baru untuk SQLite (split SQL, skema, query, CRUD, CSV, impor,
+      pemindaian) dan heuristik file berat
+- [ ] Ekspor/impor CSV & SQL sebagai file, form buat tabel, endpoint REST lokal
 
 ### v1.20.1 — Signing tetap & polish (selesai)
 - [x] Development signing key PKCS12 tetap (`android_src/ncode-dev.p12`) dan
@@ -413,11 +443,13 @@ memakainya.
 19. **v1.20 "Dynamic Dev Server"** — server statis/SPA, reverse proxy,
     CORS, Basic auth, HTTPS lokal, log request, profil per proyek, dan
     foreground service Android dengan notifikasi Hentikan.
-20. **v1.20.1 "Signing tetap & polish" (rilis ini)** — APK antar build
-    memakai signature yang sama, kolom URL di browser Dev Server, dan tombol
-    mulai ulang server.
-21. **v1.21 "SQLite Studio"** — buka `.db`, jelajah tabel, query, edit baris,
-    impor/ekspor CSV/SQL, dan endpoint REST lokal opsional.
+20. **v1.20.1 "Signing tetap & polish"** — APK antar build memakai
+    signature yang sama, kolom URL di browser Dev Server, dan tombol mulai
+    ulang server.
+21. **v1.21 "SQLite Studio" (rilis ini)** — buka `.db`, jelajah tabel & view,
+    query multi-perintah, edit baris, inspeksi skema, impor/buat/hapus
+    database, dan salin hasil CSV. Sekaligus memperbaiki inisialisasi Git dan
+    mode ringan untuk file kode berat.
 22. **v1.22 "SSH/SFTP client"** — koneksi remote, jelajah file, edit, upload,
     dan terminal ringan.
 23. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
@@ -437,7 +469,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.20.1+31` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.21.0+32` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

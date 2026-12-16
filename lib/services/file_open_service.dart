@@ -17,9 +17,12 @@ import 'workspace_service.dart';
 /// Membuka file dari pohon proyek, quick open, atau hasil pencarian dengan
 /// perlindungan ukuran:
 ///
-/// - `< 1 MB`  -> editor normal (highlight, autocomplete, outline),
-/// - `1-5 MB`  -> editor mode ringan (tanpa highlight & autocomplete),
-/// - `>= 5 MB` -> penampil file besar (hanya baca, per halaman).
+/// - file kecil  -> editor normal (highlight, autocomplete, outline),
+/// - file berat  -> editor mode ringan (tanpa highlight & autocomplete),
+/// - `>= 5 MB`   -> penampil file besar (hanya baca, per halaman).
+///
+/// "Berat" tidak hanya soal ukuran: file kode beberapa ribu baris atau file
+/// dengan satu baris sangat panjang juga dianggap berat supaya tidak membeku.
 class FileOpenService {
   const FileOpenService._();
 
@@ -82,8 +85,9 @@ class FileOpenService {
 
     // File minify (satu baris sangat panjang) tetap berat di editor walau
     // ukurannya belum mencapai batas penampil. Arahkan ke penampil halaman.
-    if (size >= FileSizeLimits.lightEditorBytes &&
-        hasLineLongerThan(text, 50000)) {
+    final hasHugeLine = hasLineLongerThan(text, 50000) ||
+        (size >= 128 * 1024 && hasLineLongerThan(text, 5000));
+    if (hasHugeLine) {
       _snack(
         context,
         context.tr(
@@ -99,11 +103,16 @@ class FileOpenService {
       return;
     }
 
-    final plainMode = size >= FileSizeLimits.lightEditorBytes;
+    final language = languageForPath(path);
+    final plainMode = shouldUseLightEditor(
+      size: size,
+      text: text,
+      languageId: language.id,
+    );
     final doc = context.read<EditorSession>().open(
           path: path,
           text: text,
-          language: languageForPath(path),
+          language: language,
           plainMode: plainMode,
         );
     unawaited(context.read<RecentFilesService>().record(path));

@@ -218,3 +218,59 @@ List<(int, int)> highlightRanges(String line, String term) {
   }
   return ranges;
 }
+
+/// Apakah file sebaiknya dibuka dalam mode ringan (tanpa syntax highlight)?
+///
+/// Ukuran file saja tidak cukup: file Python/JavaScript beberapa ribu baris
+/// masih di bawah 1 MB, tetapi parsing highlight bisa memakan beberapa detik
+/// di HP dan membuat aplikasi terasa membeku. Helper ini memakai anggaran
+/// baris dan panjang baris supaya file berat langsung terbuka mulus.
+bool shouldUseLightEditor({
+  required int size,
+  required String text,
+  required String languageId,
+}) {
+  if (size >= FileSizeLimits.lightEditorBytes) {
+    return true;
+  }
+  if (languageId == 'plaintext') {
+    return false;
+  }
+  if (languageId == 'markdown') {
+    // Markdown jauh lebih ringan, tetapi file raksasa tetap dibatasi.
+    if (size > 256 * 1024) {
+      return true;
+    }
+    return exceedsLineBudget(text, maxLines: 5000, maxLineLength: 20000);
+  }
+  if (size > 48 * 1024) {
+    return true;
+  }
+  return exceedsLineBudget(text, maxLines: 1000, maxLineLength: 4000);
+}
+
+/// True kalau [text] punya lebih dari [maxLines] baris atau satu baris lebih
+/// panjang dari [maxLineLength]. Satu lintasan tanpa membuat daftar baris.
+bool exceedsLineBudget(
+  String text, {
+  required int maxLines,
+  required int maxLineLength,
+}) {
+  var lines = 1;
+  var run = 0;
+  for (var i = 0; i < text.length; i++) {
+    if (text.codeUnitAt(i) == 0x0A) {
+      lines++;
+      if (lines > maxLines) {
+        return true;
+      }
+      run = 0;
+    } else {
+      run++;
+      if (run > maxLineLength) {
+        return true;
+      }
+    }
+  }
+  return false;
+}

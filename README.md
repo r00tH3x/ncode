@@ -3,8 +3,8 @@
 Editor kode untuk Android — terinspirasi Acode/VS Code, dengan **autocomplete
 offline**, **Emmet**, **find & replace**, **quick open**, **pencarian seluruh
 proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
-**riwayat file**, **live preview**, **pohon proyek di dalam editor**, dan
-**antarmuka dua bahasa** (Indonesia / English).
+**riwayat file**, **live preview**, **pohon proyek di dalam editor**,
+**SQLite Studio**, dan **antarmuka dua bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
@@ -102,6 +102,13 @@ HTTP client, dan operasi Git remote yang Anda jalankan sendiri).
   tetap hidup saat aplikasi di background; tombol **Hentikan** tersedia di
   notifikasi. URL localhost/LAN bisa disalin atau langsung dibuka di browser
   dalam aplikasi. Default bind `127.0.0.1`; akses LAN harus dikonfirmasi.
+- **SQLite Studio** — buka file `.db`/`.sqlite`/`.sqlite3` di dalam proyek,
+  impor database dari penyimpanan HP, atau buat database baru. Jelajah tabel
+  dan view dengan paginasi, jalankan banyak perintah SQL sekaligus di tab
+  **Query**, lihat hasil sebagai grid yang bisa digeser, salin hasil sebagai
+  CSV, edit/tambah/hapus baris (view dan tabel tanpa rowid/primary key tetap
+  hanya-baca), dan periksa SQL skema di tab **Struktur**. Semua query berjalan
+  di isolate terpisah supaya UI tidak membeku.
 - **Git lokal + remote HTTPS** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
@@ -428,7 +435,11 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   editor tidak macet. Jadi file 1–5 MB **masih bisa diedit** (mode ringan);
   file ≥ 5 MB diedit **satu halaman sekaligus** supaya aplikasi tidak
   kehabisan memori, dan teksnya bisa dicari serta **diganti massal** lewat
-  tombol Ganti… di hasil pencarian.
+  tombol Ganti… di hasil pencarian. Mulai v1.21, file kode yang lebih kecil
+  tetapi tetap berat (lebih dari 48 KB, lebih dari 1000 baris, atau punya
+  baris > 4000 karakter) juga otomatis memakai mode ringan supaya membuka
+  file hasil clone repo tidak terasa membeku; file dengan satu baris
+  > 50.000 karakter langsung dibuka di penampil halaman.
 
 ---
 
@@ -583,6 +594,32 @@ dalam repo.
 > butuh satu kali uninstall. Setelah v1.20.1, update berikutnya bisa dipasang
 > langsung di atas versi lama selama memakai keystore yang sama.
 
+### SQLite Studio
+
+Buka **⋮ → SQLite Studio** dari beranda atau editor. Layar ini memindai file
+database di folder proyek (cek header SQLite, jadi file `.db` palsu tidak
+ditampilkan), dan menyediakan **Impor database**, **Buat database baru**, dan
+**Muat ulang**.
+
+1. Ketuk database untuk membuka tiga tab: **Tabel**, **Query**, dan
+   **Struktur**.
+2. **Tabel** menampilkan jumlah baris/kolom. Ketuk satu tabel untuk melihat
+   datanya; gunakan panah halaman untuk berpindah 100 baris. Ketuk baris untuk
+   **Edit**, **Hapus**, atau **Salin baris**. Tombol **Tambah baris** tersedia
+   untuk tabel biasa; view dan tabel `WITHOUT ROWID` tanpa primary key bersifat
+   hanya-baca.
+3. **Query** menerima beberapa perintah sekaligus (dipisah `;`). Pilih batas
+   hasil 100/300/1000 baris, tekan **Jalankan**, lalu salin hasil sebagai CSV.
+   Waktu eksekusi dan jumlah baris terpengaruh ditampilkan di bawah grid.
+4. **Struktur** menampilkan SQL pembuat tabel, index, trigger, dan view.
+
+Database baru dibuat dengan ekstensi `.db` di akar proyek; impor menyalin file
+ke proyek dengan nama unik supaya file lama tidak tertimpa. Menghapus database
+dari menu juga membersihkan file `-wal`, `-shm`, dan `-journal`.
+
+> SQLite Studio tidak membutuhkan server atau internet. File database tetap di
+> perangkat dan ikut terbawa saat proyek diekspor sebagai ZIP.
+
 ---
 
 ## Struktur project
@@ -606,6 +643,8 @@ lib/
 │   ├── text_diff.dart           # diff baris (Myers) + pelipatan konteks
 │   ├── console_log.dart         # model + filter pesan console
 │   ├── preview_viewport.dart    # preset lebar preview (HP/tablet)
+│   ├── sqlite_studio.dart       # inti SQLite: pindai, skema, query, CRUD
+│   ├── large_file.dart          # batas ukuran + heuristik file berat
 │   └── file_utils.dart          # helper nama file, ukuran, indentasi
 ├── models/
 │   ├── editor_document.dart     # satu tab editor
@@ -621,6 +660,7 @@ lib/
 │   ├── local_history_service.dart   # snapshot file untuk pemulihan
 │   ├── dev_server_service.dart  # start/stop, profil, URL, log server
 │   ├── dev_server_foreground.dart   # jembatan foreground service Android
+│   ├── sqlite_studio_service.dart   # operasi SQLite di isolate
 │   └── preview_server.dart      # HTTP lokal + auto-reload
 ├── widgets/
 │   ├── file_explorer.dart       # pohon proyek + CRUD (dipakai home & editor)
@@ -628,6 +668,7 @@ lib/
 │   ├── quick_open_sheet.dart    # pencarian cepat nama file
 │   ├── history_sheet.dart       # daftar snapshot + aksi pulihkan
 │   ├── history_diff_sheet.dart  # tampilan diff snapshot vs editor
+│   ├── sqlite_data_grid.dart    # grid hasil query / data tabel
 │   └── completion_bar.dart      # bar saran di atas keyboard
 └── screens/
     ├── home_screen.dart         # beranda: pohon proyek + menu alat
@@ -637,6 +678,9 @@ lib/
     ├── project_search_screen.dart  # cari di seluruh proyek
     ├── template_picker_screen.dart # pilih template proyek
     ├── snippet_manager_screen.dart # kelola snippet
+    ├── sqlite_studio_screen.dart   # daftar database proyek
+    ├── sqlite_database_screen.dart # tab Tabel/Query/Struktur
+    ├── sqlite_table_screen.dart    # penjelajah + edit baris
     └── settings_screen.dart     # pengaturan
 
 android_src/
@@ -709,7 +753,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Autocomplete berbasis kamus/snippet, **bukan** Language Server (LSP) — jadi
   belum ada go-to-definition atau type checking.
 - File biner tidak bisa dibuka. File ≥ 5 MB tidak bisa diedit: dibuka di
-  penampil halaman hanya-baca; file 1–5 MB memakai mode ringan tanpa highlight,
+  penampil halaman hanya-baca; file kode berat dan file 1–5 MB memakai mode ringan
+  tanpa highlight,
   dan file dengan baris > 50.000 karakter juga masuk penampil.
 - Mengedit file besar secara penuh (seperti Acode) belum didukung — penampil
   halaman adalah kompromi agar aplikasi tidak kehabisan memori.
@@ -754,8 +799,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 ## Ide pengembangan lanjutan
 
-- **SQLite Studio** — buka file `.db`, lihat tabel, jalankan query, edit baris,
-  impor/ekspor CSV/SQL, dan opsional endpoint REST lokal.
+- **SQLite Studio lanjutan** — ekspor/impor CSV & SQL sebagai file, buat tabel
+  dari form, dan opsional endpoint REST lokal.
 - **SSH/SFTP client** dan terminal ringan (via `pty`) untuk server remote.
 - Runtime **PHP opsional** khusus ARM64 setelah fondasi server stabil.
 - Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
@@ -779,6 +824,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Dev server tidak bisa dibuka dari HP lain | pilih **Jaringan lokal (0.0.0.0)**, pastikan HP dan perangkat lain di Wi-Fi yang sama, dan cek firewall/router |
 | Proxy dev server menghasilkan 502 | pastikan URL target benar, backend hidup, dan target bisa diakses dari HP (untuk backend di komputer, jangan bind ke `127.0.0.1` komputer) |
 | Notifikasi Dev server tidak muncul | izinkan notifikasi untuk Ncode di pengaturan Android (Android 13+) |
+| File kode besar terasa lambat dibuka | mulai v1.21 file kode berat otomatis memakai mode ringan (tanpa highlight) dan file dengan baris sangat panjang dibuka di penampil halaman |
+| Git tidak bisa diinisialisasi / error saat menekan Inisialisasi | mulai v1.21 inisialisasi berjalan langsung tanpa isolate dan bagian opsional yang gagal tidak lagi membatalkan seluruh layar; coba lagi setelah memastikan folder proyek bisa ditulis |
 | Update APK ditolak "App not installed" | signature APK lama berbeda. Ekspor ZIP proyek, uninstall sekali, install APK baru, lalu impor. Mulai v1.20.1 signing key stabil sehingga update berikutnya tidak perlu uninstall |
 | Impor folder ditolak / "Folder tidak bisa dibaca" | izinkan akses folder saat diminta; kalau penyedia memblokir, pakai **Impor ZIP** atau **Impor file** |
 | File 63 MB tidak bisa diedit | memang hanya-baca: Ncode membuka penampil halaman agar tidak OOM. Pecah file atau gunakan Acode untuk edit file sebesar itu |

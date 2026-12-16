@@ -246,11 +246,21 @@ class EditorSession extends ChangeNotifier {
           await file.readAsBytes(),
           allowMalformed: true,
         );
+        // Tab dengan satu baris raksasa bisa membuat editor berat saat
+        // pemulihan; pengguna tetap bisa membukanya lewat penampil halaman.
+        if (hasLineLongerThan(text, 50000)) {
+          continue;
+        }
+        final language = languageForPath(path);
         open(
           path: path,
           text: text,
-          language: languageForPath(path),
-          plainMode: size >= FileSizeLimits.lightEditorBytes,
+          language: language,
+          plainMode: shouldUseLightEditor(
+            size: size,
+            text: text,
+            languageId: language.id,
+          ),
         );
       } catch (error) {
         debugPrint('Gagal memulihkan $path: $error');

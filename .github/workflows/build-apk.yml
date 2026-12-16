@@ -119,6 +119,14 @@ jobs:
       - name: Ambil dependency
         run: flutter pub get
 
+      - name: Patch compileSdk plugin SQLite
+        run: |
+          for f in "$HOME"/.pub-cache/hosted/pub.dev/sqlite3_flutter_libs-*/android/build.gradle; do
+            [ -f "$f" ] || continue
+            sed -i -E 's/compileSdkVersion [0-9]+/compileSdkVersion 35/; s/compileSdk = [0-9]+/compileSdk = 35/' "$f"
+            grep -nE 'compileSdk' "$f"
+          done
+
       - name: Analyze (informatif)
         run: flutter analyze || true
 

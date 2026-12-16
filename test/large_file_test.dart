@@ -263,4 +263,114 @@ void main() {
       expect(result.limitReached, isTrue);
     });
   });
+
+  group('shouldUseLightEditor', () {
+    test('file kecil dengan kode ringan tetap memakai highlight', () {
+      expect(
+        shouldUseLightEditor(
+          size: 8 * 1024,
+          text: 'def halo():\n    return 1\n',
+          languageId: 'python',
+        ),
+        isFalse,
+      );
+    });
+
+    test('file kode beberapa ribu baris otomatis mode ringan', () {
+      final text = List.filled(2000, 'print("halo")').join('\n');
+      expect(
+        shouldUseLightEditor(
+          size: text.length,
+          text: text,
+          languageId: 'python',
+        ),
+        isTrue,
+      );
+    });
+
+    test('file kode 100 KB di bawah batas 1 MB tetap mode ringan', () {
+      final text = 'x' * (100 * 1024);
+      expect(
+        shouldUseLightEditor(
+          size: text.length,
+          text: text,
+          languageId: 'javascript',
+        ),
+        isTrue,
+      );
+    });
+
+    test('baris sangat panjang memicu mode ringan', () {
+      final text = 'a${'x' * 6000}\n';
+      expect(
+        shouldUseLightEditor(
+          size: text.length,
+          text: text,
+          languageId: 'dart',
+        ),
+        isTrue,
+      );
+    });
+
+    test('markdown dan teks biasa lebih toleran', () {
+      final markdown = List.filled(2000, '# judul').join('\n');
+      expect(
+        shouldUseLightEditor(
+          size: markdown.length,
+          text: markdown,
+          languageId: 'markdown',
+        ),
+        isFalse,
+      );
+      expect(
+        shouldUseLightEditor(
+          size: 2 * 1024 * 1024,
+          text: 'x' * 1000,
+          languageId: 'plaintext',
+        ),
+        isTrue,
+      );
+    });
+
+    test('markdown raksasa atau dengan baris ekstrem jadi mode ringan', () {
+      expect(
+        shouldUseLightEditor(
+          size: 512 * 1024,
+          text: '# judul',
+          languageId: 'markdown',
+        ),
+        isTrue,
+      );
+      final longLine = 'x' * 25000;
+      expect(
+        shouldUseLightEditor(
+          size: longLine.length,
+          text: longLine,
+          languageId: 'markdown',
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('exceedsLineBudget', () {
+    test('menghitung baris dan panjang baris', () {
+      expect(
+        exceedsLineBudget('a\nb\nc', maxLines: 3, maxLineLength: 10),
+        isFalse,
+      );
+      expect(
+        exceedsLineBudget('a\nb\nc', maxLines: 2, maxLineLength: 10),
+        isTrue,
+      );
+      expect(
+        exceedsLineBudget('abcdef', maxLines: 10, maxLineLength: 5),
+        isTrue,
+      );
+      expect(
+        exceedsLineBudget('ab\ncd', maxLines: 10, maxLineLength: 5),
+        isFalse,
+      );
+    });
+  });
 }
