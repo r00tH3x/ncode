@@ -36,6 +36,14 @@ cp "$ROOT/android_src/MainActivity.kt" "$PKG_DIR/MainActivity.kt"
 cp "$ROOT/android_src/SafImportBridge.kt" "$PKG_DIR/SafImportBridge.kt"
 cp "$ROOT/android_src/DevServerService.kt" "$PKG_DIR/DevServerService.kt"
 
+echo "==> Memasang signing key tetap (development)"
+cp "$ROOT/android_src/ncode-dev.p12" "$ROOT/android/app/ncode-release.p12"
+python3 "$ROOT/tool/patch_signing.py" "$ROOT/android/app/build.gradle"
+export NC_STORE_PASSWORD=ncode-dev-2026
+export NC_KEY_ALIAS=ncode
+export NC_KEY_PASSWORD=ncode-dev-2026
+export NC_STORE_TYPE=PKCS12
+
 MANIFEST="$ROOT/android/app/src/main/AndroidManifest.xml"
 
 if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then

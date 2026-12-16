@@ -945,6 +945,13 @@ class _DevServerScreenState extends State<DevServerScreen> {
                   icon: const Icon(Icons.link),
                   label: Text(context.tr('Salin semua URL')),
                 ),
+                OutlinedButton.icon(
+                  onPressed: (_saving || service.isStarting)
+                      ? null
+                      : () => unawaited(_start(service)),
+                  icon: const Icon(Icons.restart_alt),
+                  label: Text(context.tr('Mulai ulang')),
+                ),
               ],
             ),
           ],
@@ -1610,67 +1617,134 @@ class _ServerBrowserScreen extends StatefulWidget {
 
 class _ServerBrowserScreenState extends State<_ServerBrowserScreen> {
   WebViewController? _controller;
+  late final TextEditingController _urlController;
+  late final FocusNode _urlFocus;
   bool _loading = true;
   String? _error;
+  String _currentUrl = '';
 
   @override
   void initState() {
     super.initState();
+    _urlController = TextEditingController(text: widget.url);
+    _urlFocus = FocusNode();
+    _currentUrl = widget.url;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _load();
+      unawaited(_load(widget.url));
     });
   }
 
-  Future<void> _load() async {
-    if (!mounted) {
+  @override
+  void dispose() {
+    _urlController.dispose();
+    _urlFocus.dispose();
+    super.dispose();
+  }
+
+  Uri? _normalizeUrl(String raw) {
+    var value = raw.trim();
+    if (value.isEmpty) {
+      return null;
+    }
+    final base = Uri.tryParse(
+      _currentUrl.isNotEmpty ? _currentUrl : widget.url,
+    );
+    if (value.startsWith('/') ||
+        value.startsWith('?') ||
+        value.startsWith('#')) {
+      return base?.resolve(value);
+    }
+    if (!value.contains('://')) {
+      value = '${base?.scheme ?? 'http'}://$value';
+    }
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        !uri.hasScheme ||
+        uri.host.isEmpty ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return null;
+    }
+    return uri;
+  }
+
+  WebViewController _createController(Uri uri) {
+    return WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFF0F1117))
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onHttpAuthRequest: (request) {
+            if (widget.username.isEmpty && widget.password.isEmpty) {
+              request.onCancel();
+              return;
+            }
+            request.onProceed(
+              WebViewCredential(
+                user: widget.username,
+                password: widget.password,
+              ),
+            );
+          },
+          onUrlChange: (change) {
+            final url = change.url;
+            if (url == null || !mounted) {
+              return;
+            }
+            setState(() {
+              _currentUrl = url;
+              if (!_urlFocus.hasFocus) {
+                _urlController.text = url;
+              }
+            });
+          },
+          onPageFinished: (_) {
+            if (mounted) {
+              setState(() {
+                _loading = false;
+              });
+            }
+          },
+          onWebResourceError: (error) {
+            if (!mounted || error.isForMainFrame == false) {
+              return;
+            }
+            setState(() {
+              _loading = false;
+              _error = error.description;
+            });
+          },
+        ),
+      )
+      ..loadRequest(uri);
+  }
+
+  Future<void> _load([String? target]) async {
+    final uri = _normalizeUrl(target ?? _urlController.text);
+    if (uri == null) {
+      setState(() {
+        _loading = false;
+        _error = context.tr('URL tidak valid');
+      });
       return;
     }
     setState(() {
       _loading = true;
       _error = null;
+      _currentUrl = uri.toString();
     });
+    _urlController.text = uri.toString();
     try {
-      final controller = WebViewController()
-        ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(const Color(0xFF0F1117))
-        ..setNavigationDelegate(
-          NavigationDelegate(
-            onHttpAuthRequest: (request) {
-              if (widget.username.isEmpty && widget.password.isEmpty) {
-                request.onCancel();
-                return;
-              }
-              request.onProceed(
-                WebViewCredential(
-                  user: widget.username,
-                  password: widget.password,
-                ),
-              );
-            },
-            onPageFinished: (_) {
-              if (mounted) {
-                setState(() {
-                  _loading = false;
-                });
-              }
-            },
-            onWebResourceError: (error) {
-              if (!mounted || error.isForMainFrame == false) {
-                return;
-              }
-              setState(() {
-                _loading = false;
-                _error = error.description;
-              });
-            },
-          ),
-        )
-        ..loadRequest(Uri.parse(widget.url));
+      final existing = _controller;
+      if (existing != null) {
+        await existing.loadRequest(uri);
+        return;
+      }
+      final created = _createController(uri);
       if (!mounted) {
         return;
       }
       setState(() {
-        _controller = controller;
+        _controller = created;
       });
     } catch (error) {
       if (!mounted) {
@@ -1683,6 +1757,19 @@ class _ServerBrowserScreenState extends State<_ServerBrowserScreen> {
     }
   }
 
+  Future<void> _reload() async {
+    final controller = _controller;
+    if (controller == null) {
+      await _load(_currentUrl);
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    await controller.reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1693,7 +1780,7 @@ class _ServerBrowserScreenState extends State<_ServerBrowserScreen> {
           children: <Widget>[
             Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(
-              widget.url,
+              _currentUrl,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1706,61 +1793,91 @@ class _ServerBrowserScreenState extends State<_ServerBrowserScreen> {
         actions: <Widget>[
           IconButton(
             tooltip: context.tr('Muat ulang'),
-            onPressed: () {
-              if (_controller != null) {
-                setState(() {
-                  _loading = true;
-                  _error = null;
-                });
-                _controller!.reload();
-              } else {
-                unawaited(_load());
-              }
-            },
+            onPressed: () => unawaited(_reload()),
             icon: const Icon(Icons.refresh),
           ),
         ],
       ),
-      body: Stack(
+      body: Column(
         children: <Widget>[
-          if (_controller != null) WebViewWidget(controller: _controller!),
-          if (_loading) const Center(child: CircularProgressIndicator()),
-          if (_error != null)
-            Container(
-              color: scheme.surface,
-              padding: const EdgeInsets.all(24),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(Icons.error_outline, size: 44, color: scheme.error),
-                    const SizedBox(height: 12),
-                    Text(
-                      context.tr('Halaman gagal dimuat'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 6, 4),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _urlController,
+                    focusNode: _urlFocus,
+                    keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.go,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: context.tr('Alamat URL'),
+                      prefixIcon: const Icon(Icons.link, size: 18),
+                      border: const OutlineInputBorder(),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () => unawaited(_load()),
-                      icon: const Icon(Icons.refresh),
-                      label: Text(context.tr('Coba lagi')),
-                    ),
-                  ],
+                    onSubmitted: (_) => unawaited(_load()),
+                  ),
                 ),
-              ),
+                IconButton(
+                  tooltip: context.tr('Buka'),
+                  onPressed: () => unawaited(_load()),
+                  icon: const Icon(Icons.arrow_forward),
+                ),
+              ],
             ),
+          ),
+          Expanded(
+            child: Stack(
+              children: <Widget>[
+                if (_controller != null)
+                  WebViewWidget(controller: _controller!),
+                if (_loading) const Center(child: CircularProgressIndicator()),
+                if (_error != null)
+                  Container(
+                    color: scheme.surface,
+                    padding: const EdgeInsets.all(24),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            Icons.error_outline,
+                            size: 44,
+                            color: scheme.error,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            context.tr('Halaman gagal dimuat'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _error!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: () => unawaited(_load()),
+                            icon: const Icon(Icons.refresh),
+                            label: Text(context.tr('Coba lagi')),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );

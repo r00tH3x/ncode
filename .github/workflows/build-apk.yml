@@ -47,12 +47,39 @@ jobs:
           cp -R "$TMP_DIR/scaffold/android" ./android
           rm -rf "$TMP_DIR"
 
-      - name: Patch compileSdk
+      - name: Siapkan signing key
+        env:
+          NC_KEYSTORE_BASE64: ${{ secrets.NC_KEYSTORE_BASE64 }}
+          NC_KEYSTORE_PASSWORD: ${{ secrets.NC_KEYSTORE_PASSWORD }}
+          NC_KEY_ALIAS: ${{ secrets.NC_KEY_ALIAS }}
+          NC_KEY_PASSWORD: ${{ secrets.NC_KEY_PASSWORD }}
+          NC_STORE_TYPE: ${{ secrets.NC_STORE_TYPE }}
+        run: |
+          if [ -n "$NC_KEYSTORE_BASE64" ]; then
+            printf '%s' "$NC_KEYSTORE_BASE64" | base64 -d > android/app/ncode-release.p12
+            echo "NC_STORE_PASSWORD=${NC_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "NC_KEY_ALIAS=${NC_KEY_ALIAS:-ncode}" >> "$GITHUB_ENV"
+            echo "NC_KEY_PASSWORD=${NC_KEY_PASSWORD:-$NC_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "NC_STORE_TYPE=${NC_STORE_TYPE:-PKCS12}" >> "$GITHUB_ENV"
+            echo "==> Memakai signing key dari GitHub Secrets"
+          else
+            cp android_src/ncode-dev.p12 android/app/ncode-release.p12
+            {
+              echo "NC_STORE_PASSWORD=ncode-dev-2026"
+              echo "NC_KEY_ALIAS=ncode"
+              echo "NC_KEY_PASSWORD=ncode-dev-2026"
+              echo "NC_STORE_TYPE=PKCS12"
+            } >> "$GITHUB_ENV"
+            echo "==> Memakai development signing key (bukan untuk Play Store)"
+          fi
+
+      - name: Patch compileSdk & signing config
         run: |
           BUILD_GRADLE=android/app/build.gradle
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' "$BUILD_GRADLE"
           sed -i 's/compileSdkVersion 34/compileSdkVersion 35/' "$BUILD_GRADLE"
-          grep -nE 'compileSdk' "$BUILD_GRADLE"
+          python3 tool/patch_signing.py "$BUILD_GRADLE"
+          grep -nE 'compileSdk|signingConfig|storeFile|storeType' "$BUILD_GRADLE"
 
       - name: Pasang ikon & splash Ncode
         run: |

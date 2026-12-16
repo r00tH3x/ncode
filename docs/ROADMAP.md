@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.20.0)
+## 1. Status sekarang (v1.20.1)
 
 Sudah jalan di source:
 
@@ -96,10 +96,17 @@ Sudah jalan di source:
   executable, checkout file↔folder, proteksi collision, dan pembacaan pack
   lokal (`git gc`) sudah didukung, sementara pack ber-delta
   (`OFS_DELTA`/`REF_DELTA` + thin pack) dibaca saat fetch/clone.
+- **signing key development tetap** — CI dan build lokal memakai
+  `android_src/ncode-dev.p12` sehingga update APK antar build punya signature
+  sama. Workflow juga siap memakai keystore produksi dari GitHub Secrets bila
+  `NC_KEYSTORE_BASE64` diisi.
+- **polish Dev Server** — browser dalam aplikasi punya kolom URL untuk
+  navigasi path apa pun, dan server yang sedang berjalan bisa dimulai ulang
+  dari kartu status tanpa harus berhenti dulu.
 
-Belum ada: signing key rilis, kebijakan privasi, in-app purchase, telemetri,
-CI signing, pemilih folder eksternal, merge/konflik Git, UI tag, SQLite
-Studio, SSH/SFTP, dan runtime PHP.
+Belum ada: keystore Play Store, kebijakan privasi, in-app purchase, telemetri,
+pemilih folder eksternal, merge/konflik Git, UI tag, SQLite Studio, SSH/SFTP,
+dan runtime PHP.
 
 ---
 
@@ -272,6 +279,19 @@ pernah menimpa commit lokal tanpa persetujuan.
       proxy, log, dan error konfigurasi
 - [ ] PHP/MySQL/SSH server dan WebSocket proxy (milestone berikutnya)
 
+### v1.20.1 — Signing tetap & polish (selesai)
+- [x] Development signing key PKCS12 tetap (`android_src/ncode-dev.p12`) dan
+      `tool/patch_signing.py` untuk mengarahkan build release ke keystore itu
+- [x] Workflow CI memakai keystore produksi dari `NC_KEYSTORE_BASE64` +
+      `NC_KEYSTORE_PASSWORD`/`NC_KEY_ALIAS`/`NC_KEY_PASSWORD` bila tersedia,
+      dan fallback ke development key bila tidak
+- [x] Build lokal `tool/bootstrap.sh` ikut memakai signing key tetap
+- [x] Kolom URL di browser Dev Server untuk navigasi ke path/URL mana pun
+- [x] Tombol **Mulai ulang** pada server yang sedang berjalan
+- [x] Dokumentasi signing, transisi satu kali dari build lama, dan
+      troubleshooting `App not installed`
+- [ ] Keystore produksi Play Store (isi GitHub Secrets sebelum publikasi)
+
 ### v2.1 — Sistem plugin (4–8 minggu)
 Target awal: plugin **deklaratif** (tema, snippet, template, perintah
 sederhana), bukan kode arbitrer.
@@ -390,19 +410,19 @@ memakainya.
 18. **v1.19 "Workbench HTTP & Git andal"** — composer HTTP ala
     Postman dengan auth/environment/riwayat persisten, branch remote picker,
     dukungan `.gitignore`, mode file, proteksi checkout, dan pack lokal.
-19. **v1.20 "Dynamic Dev Server" (rilis ini)** — server statis/SPA, reverse
-    proxy, CORS, Basic auth, HTTPS lokal, log request, profil per proyek, dan
+19. **v1.20 "Dynamic Dev Server"** — server statis/SPA, reverse proxy,
+    CORS, Basic auth, HTTPS lokal, log request, profil per proyek, dan
     foreground service Android dengan notifikasi Hentikan.
-20. **v1.21 "SQLite Studio"** — buka `.db`, jelajah tabel, query, edit baris,
+20. **v1.20.1 "Signing tetap & polish" (rilis ini)** — APK antar build
+    memakai signature yang sama, kolom URL di browser Dev Server, dan tombol
+    mulai ulang server.
+21. **v1.21 "SQLite Studio"** — buka `.db`, jelajah tabel, query, edit baris,
     impor/ekspor CSV/SQL, dan endpoint REST lokal opsional.
-21. **v1.22 "SSH/SFTP client"** — koneksi remote, jelajah file, edit, upload,
+22. **v1.22 "SSH/SFTP client"** — koneksi remote, jelajah file, edit, upload,
     dan terminal ringan.
-22. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
+23. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
     plugin deklaratif setelah ada pengguna aktif.
-23. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
-20. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
-    plugin deklaratif setelah ada pengguna aktif.
-21. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+24. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -412,10 +432,12 @@ memakainya.
 2. **Application ID final** — sekarang `com.nusacode.ncode`; kalau mau ganti
    (mis. setelah memilih nama HexCode/Nusakode), lakukan sebelum rilis
    pertama — applicationId tidak bisa diubah setelah publish.
-3. **Signing** — buat keystore, simpan di GitHub Secrets, tambahkan
-   `signingConfigs` di `android/app/build.gradle`. Jangan pakai debug key untuk
-   Play Store.
-4. **Versioning** — `version: 1.20.0+30` di `pubspec.yaml`; naikkan `+build`
+3. **Signing** — development key di repo hanya untuk build pengujian. Buat
+   keystore produksi, simpan base64-nya di GitHub Secrets
+   (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
+   `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
+   `android_src/ncode-dev.p12` untuk Play Store.
+4. **Versioning** — `version: 1.20.1+31` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

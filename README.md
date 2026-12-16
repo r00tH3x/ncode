@@ -316,8 +316,11 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   6. Tekan **Mulai server**. Kartu status menampilkan URL localhost dan semua
      alamat IPv4 LAN yang terdeteksi. Ketuk ikon salin per URL, **Salin semua
      URL**, atau **Buka di browser** untuk membuka server di WebView dalam
-     aplikasi.
-  7. Buka tab **Log** untuk melihat request terbaru (maksimal 200): method,
+     aplikasi. Browser in-app punya kolom URL, jadi path seperti
+     `/dashboard` atau `/api/posts/1` bisa dibuka langsung.
+  7. Setelah mengubah konfigurasi, tekan **Mulai ulang** di kartu status untuk
+     menerapkan perubahan tanpa berhenti lalu mulai manual.
+  8. Buka tab **Log** untuk melihat request terbaru (maksimal 200): method,
      path, status, durasi, ukuran, remote, user-agent, dan target proxy. Ketuk
      baris untuk detail, lalu **Salin log** atau **Salin URL**. Tombol
      **Bersihkan** menghapus log di sesi itu.
@@ -503,8 +506,10 @@ Skrip itu akan:
    `FOREGROUND_SERVICE_DATA_SYNC`, dan `POST_NOTIFICATIONS`, plus
    `usesCleartextTraffic` untuk preview/dev server lokal,
 3. memasang jembatan native SAF dan `DevServerService` (foreground service),
-4. menaikkan `minSdk` ke 21,
-5. menjalankan `flutter pub get`, `flutter analyze`, dan build APK.
+4. memasang **signing key development tetap** (`android_src/ncode-dev.p12`)
+   supaya update APK antar build punya signature yang sama,
+5. menaikkan `minSdk` ke 21,
+6. menjalankan `flutter pub get`, `flutter analyze`, dan build APK.
 
 Hasil: `build/app/outputs/flutter-apk/ncode-release.apk`.
 
@@ -536,15 +541,47 @@ Lalu edit `android/app/src/main/AndroidManifest.xml`:
 
 Salin juga `android_src/MainActivity.kt`, `SafImportBridge.kt`, dan
 `DevServerService.kt` dari folder `android_src/` ke
-`android/app/src/main/kotlin/com/nusacode/ncode/`, lalu:
+`android/app/src/main/kotlin/com/nusacode/ncode/`. Lalu pasang signing key
+development tetap:
 
 ```bash
+cp android_src/ncode-dev.p12 android/app/ncode-release.p12
+python3 tool/patch_signing.py android/app/build.gradle
+export NC_STORE_PASSWORD=ncode-dev-2026
+export NC_KEY_ALIAS=ncode
+export NC_KEY_PASSWORD=ncode-dev-2026
+export NC_STORE_TYPE=PKCS12
 flutter pub get
 flutter build apk --release
 ```
 
 > `usesCleartextTraffic` dipakai untuk `http://127.0.0.1` (preview/dev server
 > lokal), bukan untuk membuka situs HTTP luar.
+
+### Signing APK
+
+CI memakai `android_src/ncode-dev.p12` (PKCS12, alias `ncode`) sebagai
+**development signing key** agar APK dari build berbeda bisa saling update
+tanpa uninstall. Skrip `tool/patch_signing.py` mengarahkan build release ke
+keystore itu. Ini **bukan kunci Play Store** dan password-nya memang ada di
+repo karena hanya untuk build pengembangan.
+
+Untuk rilis produksi, buat keystore privat lalu simpan sebagai GitHub
+Secrets:
+
+- `NC_KEYSTORE_BASE64` — isi file keystore yang sudah di-base64,
+- `NC_KEYSTORE_PASSWORD`,
+- `NC_KEY_ALIAS`,
+- `NC_KEY_PASSWORD` (opsional; memakai password keystore kalau kosong),
+- `NC_STORE_TYPE` (opsional; `PKCS12` atau `JKS`, default `PKCS12`).
+
+Kalau secret `NC_KEYSTORE_BASE64` diisi, workflow otomatis memakai keystore
+tersebut dan mengabaikan development key. Jangan commit keystore produksi ke
+dalam repo.
+
+> Transisi dari APK lama yang ditandatangani debug key acak ke v1.20.1 masih
+> butuh satu kali uninstall. Setelah v1.20.1, update berikutnya bisa dipasang
+> langsung di atas versi lama selama memakai keystore yang sama.
 
 ---
 
@@ -605,7 +642,12 @@ lib/
 android_src/
 ├── MainActivity.kt              # kanal SAF + dev server + izin notifikasi
 ├── SafImportBridge.kt           # impor folder lewat SAF
-└── DevServerService.kt          # foreground service + notifikasi Hentikan
+├── DevServerService.kt          # foreground service + notifikasi Hentikan
+└── ncode-dev.p12                # development signing key (bukan Play Store)
+
+tool/
+├── bootstrap.sh                 # scaffold + build APK lokal
+└── patch_signing.py             # arahkan build release ke keystore stabil
 
 docs/
 └── ROADMAP.md                   # rencana fitur & monetisasi Play Store
@@ -702,8 +744,11 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   repositori privat.
 - Riwayat file disimpan di penyimpanan aplikasi (bukan di workspace), maksimal
   20 snapshot per file, dan tidak ikut saat ekspor ZIP.
-- APK release memakai debug signing key (cukup untuk pemakaian pribadi).
-  Untuk distribusi, buat keystore sendiri dan atur `signingConfigs`.
+- APK release memakai **development signing key tetap** di
+  `android_src/ncode-dev.p12` supaya update antar build tidak bentrok
+  signature. Key ini bukan untuk Play Store; untuk distribusi publik, isi
+  GitHub Secrets `NC_KEYSTORE_BASE64` dan kawan-kawan seperti di bagian
+  **Signing APK**.
 
 ---
 
@@ -734,6 +779,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Dev server tidak bisa dibuka dari HP lain | pilih **Jaringan lokal (0.0.0.0)**, pastikan HP dan perangkat lain di Wi-Fi yang sama, dan cek firewall/router |
 | Proxy dev server menghasilkan 502 | pastikan URL target benar, backend hidup, dan target bisa diakses dari HP (untuk backend di komputer, jangan bind ke `127.0.0.1` komputer) |
 | Notifikasi Dev server tidak muncul | izinkan notifikasi untuk Ncode di pengaturan Android (Android 13+) |
+| Update APK ditolak "App not installed" | signature APK lama berbeda. Ekspor ZIP proyek, uninstall sekali, install APK baru, lalu impor. Mulai v1.20.1 signing key stabil sehingga update berikutnya tidak perlu uninstall |
 | Impor folder ditolak / "Folder tidak bisa dibaca" | izinkan akses folder saat diminta; kalau penyedia memblokir, pakai **Impor ZIP** atau **Impor file** |
 | File 63 MB tidak bisa diedit | memang hanya-baca: Ncode membuka penampil halaman agar tidak OOM. Pecah file atau gunakan Acode untuk edit file sebesar itu |
 | Snippet tidak muncul | pastikan bahasa snippet `any` atau sesuai file, dan kata kunci diketik sebagai awalan |

@@ -952,4 +952,7 @@ const Map<String, String> kEnglishText = <String, String>{
       '{label} path must be inside the project',
   'Browser dalam aplikasi bisa menolak sertifikat self-signed; gunakan browser eksternal untuk sertifikat seperti itu.':
       'The in-app browser may reject self-signed certificates; use an external browser for those certificates.',
+  'Alamat URL': 'URL address',
+  'URL tidak valid': 'Invalid URL',
+  'Mulai ulang': 'Restart',
 };
