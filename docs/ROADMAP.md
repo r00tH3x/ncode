@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.21)
+## 1. Status sekarang (v1.21.1)
 
 Sudah jalan di source:
 
@@ -309,6 +309,11 @@ pernah menimpa commit lokal tanpa persetujuan.
       pemindaian) dan heuristik file berat
 - [ ] Ekspor/impor CSV & SQL sebagai file, form buat tabel, endpoint REST lokal
 
+### v1.21.1 — Patch loader SQLite Android lama (selesai)
+- [x] Muat `libsqlite3.so` lewat `sqlite3_flutter_libs` sebelum SQLite Studio
+      dipakai, dengan fallback aman supaya kegagalan loader tidak
+      menggagalkan startup
+
 ### v1.20.1 — Signing tetap & polish (selesai)
 - [x] Development signing key PKCS12 tetap (`android_src/ncode-dev.p12`) dan
       `tool/patch_signing.py` untuk mengarahkan build release ke keystore itu
@@ -446,10 +451,11 @@ memakainya.
 20. **v1.20.1 "Signing tetap & polish"** — APK antar build memakai
     signature yang sama, kolom URL di browser Dev Server, dan tombol mulai
     ulang server.
-21. **v1.21 "SQLite Studio" (rilis ini)** — buka `.db`, jelajah tabel & view,
+21. **v1.21 "SQLite Studio"** — buka `.db`, jelajah tabel & view,
     query multi-perintah, edit baris, inspeksi skema, impor/buat/hapus
     database, dan salin hasil CSV. Sekaligus memperbaiki inisialisasi Git dan
-    mode ringan untuk file kode berat.
+    mode ringan untuk file kode berat. **v1.21.1** menambahkan loader SQLite
+    yang aman untuk Android lama (rilis ini).
 22. **v1.22 "SSH/SFTP client"** — koneksi remote, jelajah file, edit, upload,
     dan terminal ringan.
 23. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
@@ -469,7 +475,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.21.0+32` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.21.1+33` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

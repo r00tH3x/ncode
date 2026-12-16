@@ -618,7 +618,9 @@ ke proyek dengan nama unik supaya file lama tidak tertimpa. Menghapus database
 dari menu juga membersihkan file `-wal`, `-shm`, dan `-journal`.
 
 > SQLite Studio tidak membutuhkan server atau internet. File database tetap di
-> perangkat dan ikut terbawa saat proyek diekspor sebagai ZIP.
+> perangkat dan ikut terbawa saat proyek diekspor sebagai ZIP. Mulai v1.21.1,
+> library SQLite dimuat lebih dulu saat aplikasi dibuka supaya tetap jalan di
+> Android lama yang loader native library-nya bermasalah.
 
 ---
 
@@ -824,6 +826,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Dev server tidak bisa dibuka dari HP lain | pilih **Jaringan lokal (0.0.0.0)**, pastikan HP dan perangkat lain di Wi-Fi yang sama, dan cek firewall/router |
 | Proxy dev server menghasilkan 502 | pastikan URL target benar, backend hidup, dan target bisa diakses dari HP (untuk backend di komputer, jangan bind ke `127.0.0.1` komputer) |
 | Notifikasi Dev server tidak muncul | izinkan notifikasi untuk Ncode di pengaturan Android (Android 13+) |
+| SQLite Studio gagal membuka database di Android lama | mulai v1.21.1 libsqlite3 dimuat lewat platform channel saat startup; perbarui ke APK terbaru |
 | File kode besar terasa lambat dibuka | mulai v1.21 file kode berat otomatis memakai mode ringan (tanpa highlight) dan file dengan baris sangat panjang dibuka di penampil halaman |
 | Git tidak bisa diinisialisasi / error saat menekan Inisialisasi | mulai v1.21 inisialisasi berjalan langsung tanpa isolate dan bagian opsional yang gagal tidak lagi membatalkan seluruh layar; coba lagi setelah memastikan folder proyek bisa ditulis |
 | Update APK ditolak "App not installed" | signature APK lama berbeda. Ekspor ZIP proyek, uninstall sekali, install APK baru, lalu impor. Mulai v1.20.1 signing key stabil sehingga update berikutnya tidak perlu uninstall |
