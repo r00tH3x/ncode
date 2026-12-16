@@ -8,6 +8,7 @@ import 'services/http_environment_service.dart';
 import 'services/http_history_service.dart';
 import 'services/local_history_service.dart';
 import 'services/recent_files_service.dart';
+import 'services/remote_edit_service.dart';
 import 'services/settings_service.dart';
 import 'services/snippet_service.dart';
 import 'services/ssh_service.dart';
@@ -51,7 +52,14 @@ Future<void> main() async {
   final ssh = SshService();
   await ssh.load();
 
-  final session = EditorSession(workspace: workspace, history: history);
+  final remoteEdit = RemoteEditService(profiles: ssh);
+  await remoteEdit.initialize();
+
+  final session = EditorSession(
+    workspace: workspace,
+    history: history,
+    remoteEdit: remoteEdit,
+  );
   // Pulihkan tab terakhir supaya pengguna tidak kehilangan konteks setelah
   // aplikasi ditutup sistem.
   await session.restoreTabs();
@@ -68,6 +76,7 @@ Future<void> main() async {
       httpHistory: httpHistory,
       devServer: devServer,
       ssh: ssh,
+      remoteEdit: remoteEdit,
     ),
   );
 }

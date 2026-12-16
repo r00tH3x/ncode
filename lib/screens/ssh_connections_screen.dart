@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../core/i18n.dart';
 import '../core/ssh_profile.dart';
+import '../services/remote_edit_service.dart';
 import '../services/ssh_service.dart';
 import '../services/workspace_service.dart';
 import 'ssh_session_screen.dart';
@@ -81,6 +82,7 @@ class _SshConnectionsScreenState extends State<SshConnectionsScreen> {
       ),
     );
     if (confirmed == true) {
+      context.read<RemoteEditService>().closeConnection(profile.id);
       await service.removeProfile(profile.id);
     }
   }

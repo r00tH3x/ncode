@@ -3,6 +3,7 @@ import 'package:flutter_code_editor/flutter_code_editor.dart';
 import 'package:highlight/highlight_core.dart';
 
 import '../autocomplete/models.dart';
+import '../core/remote_file.dart';
 
 /// Satu file yang sedang dibuka di editor.
 class EditorDocument extends ChangeNotifier {
@@ -14,6 +15,7 @@ class EditorDocument extends ChangeNotifier {
     required String text,
     this.mode,
     this.plainMode = false,
+    this.remote,
   }) : controller = CodeController(
           text: text,
           language: plainMode ? null : mode,
@@ -24,6 +26,10 @@ class EditorDocument extends ChangeNotifier {
   final String languageId;
   final LanguageSpec spec;
   final Mode? mode;
+
+  /// Kalau diisi, dokumen ini adalah cermin file di server SSH dan setiap
+  /// penyimpanan akan diunggah kembali lewat SFTP.
+  final RemoteFileRef? remote;
 
   /// Mode ringan untuk file besar: tanpa syntax highlight dan fitur editor
   /// yang mahal (autocomplete/outline).

@@ -8,10 +8,12 @@ import 'package:flutter/services.dart';
 import '../core/file_utils.dart';
 import '../core/large_file.dart';
 import '../core/language_registry.dart';
+import '../core/remote_file.dart';
 import '../core/workspace_registry.dart';
 import '../models/editor_document.dart';
 import 'local_history_service.dart';
 import 'preview_server.dart';
+import 'remote_edit_service.dart';
 import 'session_store.dart';
 import 'workspace_service.dart';
 
@@ -20,6 +22,7 @@ class EditorSession extends ChangeNotifier {
   EditorSession({
     required this.workspace,
     this.history,
+    this.remoteEdit,
     SessionStore? store,
   })  : store = store ?? SessionStore(),
         _workspaceId = workspace.activeId {
@@ -30,6 +33,9 @@ class EditorSession extends ChangeNotifier {
 
   /// Kalau diisi, setiap simpanan juga dicatat sebagai snapshot pemulihan.
   final LocalHistoryService? history;
+
+  /// Kalau diisi, dokumen remote diunggah balik ke server saat disimpan.
+  final RemoteEditService? remoteEdit;
 
   /// Penyimpanan daftar tab untuk dipulihkan saat aplikasi dibuka lagi.
   final SessionStore store;
@@ -64,6 +70,7 @@ class EditorSession extends ChangeNotifier {
     required String text,
     required LanguageDefinition language,
     bool plainMode = false,
+    RemoteFileRef? remoteFile,
   }) {
     final existing = _documents.indexWhere((doc) => doc.path == path);
     if (existing >= 0) {
@@ -80,6 +87,7 @@ class EditorSession extends ChangeNotifier {
       text: text,
       mode: language.mode,
       plainMode: plainMode,
+      remote: remoteFile,
     );
     _lastSavedText[path] = text;
     doc.controller.addListener(() => _onDocumentChanged(doc));
@@ -129,9 +137,17 @@ class EditorSession extends ChangeNotifier {
       if (wasDirty) {
         notifyListeners();
       }
-      PreviewServer.instance.notifyFileChanged();
-      if (!doc.plainMode) {
-        await history?.record(doc.path, text);
+      final remote = doc.remote;
+      if (remote == null) {
+        PreviewServer.instance.notifyFileChanged();
+        if (!doc.plainMode) {
+          await history?.record(doc.path, text);
+        }
+      } else {
+        final uploaded = await remoteEdit?.saveFile(remote, text);
+        if (uploaded == false) {
+          debugPrint('Gagal mengunggah ${remote.remotePath} ke server');
+        }
       }
     } catch (error) {
       debugPrint('Gagal menyimpan ${doc.path}: $error');
@@ -229,8 +245,12 @@ class EditorSession extends ChangeNotifier {
       if (_documents.any((doc) => doc.path == path)) {
         continue;
       }
-      // Tab dari proyek lain tidak boleh ikut terbuka.
-      if (rootPath.isNotEmpty && !_isSameOrInside(path, rootPath)) {
+      final remoteFile = remoteEdit?.refForLocalPath(path);
+      // Tab dari proyek lain tidak boleh ikut terbuka, kecuali cermin file
+      // remote yang memang disimpan di luar folder proyek.
+      if (remoteFile == null &&
+          rootPath.isNotEmpty &&
+          !_isSameOrInside(path, rootPath)) {
         continue;
       }
       try {
@@ -261,6 +281,7 @@ class EditorSession extends ChangeNotifier {
             text: text,
             languageId: language.id,
           ),
+          remoteFile: remoteFile,
         );
       } catch (error) {
         debugPrint('Gagal memulihkan $path: $error');

@@ -116,7 +116,9 @@ sendiri).
   `known_hosts` dengan peringatan bila berubah, terminal interaktif berwarna
   ANSI lengkap dengan tombol `Ctrl+C`/`Tab`/`Esc`/panah, dan browser SFTP:
   jelajah folder, unduh ke proyek, unggah, buat folder, ganti nama, hapus,
-  serta info file. Transfer dibatasi 64 MB per file.
+  serta info file. File teks sampai 2 MB bisa **dibuka langsung di editor**;
+  setiap penyimpanan otomatis diunggah balik ke server lewat SFTP. Koneksi
+  tetap hidup saat berpindah layar. Transfer manual dibatasi 64 MB per file.
 - **Git lokal + remote HTTPS** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
@@ -652,6 +654,12 @@ Buka **⋮ → SSH / SFTP** dari beranda atau editor, lalu **Tambah koneksi**:
    baru**, atau **Lompat ke folder**. Ketuk file untuk **Unduh ke proyek**
    (nama file bisa diubah), ganti nama, hapus, atau lihat info. File yang
    diunduh bisa langsung dibuka dari snackbar.
+6. Ketuk file teks lalu **Buka di editor** untuk mengeditnya tanpa unduh
+   manual. Ncode menyimpan salinan di cache aplikasi; auto-save mengunggah
+   perubahan ke server. Ikon awan di toolbar menunjukkan status koneksi:
+   ketuk untuk **Simpan sekarang**, **Muat ulang dari server**, atau membuka
+   kembali sesi SSH bila koneksi terputus. Batas edit langsung 2 MB dan file
+   biner tetap ditolak.
 
 > Kata sandi, kunci privat, dan fingerprint host disimpan di preferensi privat
 > aplikasi (bukan di file proyek), tetapi belum memakai Android Keystore.
@@ -685,6 +693,7 @@ lib/
 │   ├── ansi_terminal.dart       # parser ANSI + buffer terminal SSH
 │   ├── ssh_profile.dart         # profil SSH, known-hosts, validasi
 │   ├── sftp_path.dart           # normalisasi path remote SFTP
+│   ├── remote_file.dart         # referensi file remote + path cache
 │   ├── large_file.dart          # batas ukuran + heuristik file berat
 │   └── file_utils.dart          # helper nama file, ukuran, indentasi
 ├── models/
@@ -703,6 +712,7 @@ lib/
 │   ├── dev_server_foreground.dart   # jembatan foreground service Android
 │   ├── sqlite_studio_service.dart   # operasi SQLite di isolate
 │   ├── ssh_service.dart         # profil SSH + fingerprint host
+│   ├── remote_edit_service.dart # koneksi hidup + unggah file remote
 │   └── preview_server.dart      # HTTP lokal + auto-reload
 ├── widgets/
 │   ├── file_explorer.dart       # pohon proyek + CRUD (dipakai home & editor)
@@ -712,6 +722,7 @@ lib/
 │   ├── history_diff_sheet.dart  # tampilan diff snapshot vs editor
 │   ├── sqlite_data_grid.dart    # grid hasil query / data tabel
 │   ├── sftp_browser.dart        # jelajah + transfer file SFTP
+│   ├── remote_status_button.dart # status file remote di toolbar editor
 │   └── completion_bar.dart      # bar saran di atas keyboard
 └── screens/
     ├── home_screen.dart         # beranda: pohon proyek + menu alat
@@ -873,6 +884,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | SSH gagal terhubung | cek host, port, pengguna, dan metode autentikasi; pesan error menampilkan detail dari server. Pastikan server mengizinkan password/`publickey` dan HP bisa menjangkau port SSH |
 | Peringatan "Kunci host berubah" | cocokkan fingerprint baru lewat `ssh-keygen -lf` di server. Kalau server memang dipasang ulang, pilih **Tetap percayai**; kalau tidak, tolak dan periksa jaringan |
 | SFTP tidak bisa dibuka padahal terminal jalan | server mungkin menonaktifkan subsistem SFTP (`Subsystem sftp` di `sshd_config`). Terminal tetap bisa dipakai |
+| Ikon awan merah di file remote / gagal simpan | koneksi SSH terputus. Ketuk ikon awan → **Buka sesi SSH**, tunggu tersambung, lalu **Simpan sekarang**. Perubahan tetap tersimpan di cache lokal, jadi tidak hilang |
+| File remote tidak mau dibuka di editor | hanya file teks sampai 2 MB. File lebih besar atau biner silakan **Unduh ke proyek** lalu buka dari pohon proyek |
 | Git tidak bisa diinisialisasi / error saat menekan Inisialisasi | mulai v1.21 inisialisasi berjalan langsung tanpa isolate dan bagian opsional yang gagal tidak lagi membatalkan seluruh layar; coba lagi setelah memastikan folder proyek bisa ditulis |
 | Update APK ditolak "App not installed" | signature APK lama berbeda. Ekspor ZIP proyek, uninstall sekali, install APK baru, lalu impor. Mulai v1.20.1 signing key stabil sehingga update berikutnya tidak perlu uninstall |
 | Impor folder ditolak / "Folder tidak bisa dibaca" | izinkan akses folder saat diminta; kalau penyedia memblokir, pakai **Impor ZIP** atau **Impor file** |

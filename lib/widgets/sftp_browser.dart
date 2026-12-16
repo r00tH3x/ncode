@@ -3,23 +3,29 @@ import 'dart:io';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../core/file_utils.dart';
 import '../core/i18n.dart';
+import '../core/remote_file.dart';
 import '../core/sftp_path.dart';
+import '../core/ssh_profile.dart';
 import '../services/file_open_service.dart';
+import '../services/remote_edit_service.dart';
 
 /// Browser file remote lewat SFTP: jelajah folder, unduh ke proyek, unggah,
 /// ganti nama, dan hapus.
 class SftpBrowser extends StatefulWidget {
   const SftpBrowser({
     super.key,
-    required this.client,
+    required this.sftp,
+    required this.profile,
     required this.projectRoot,
     required this.projectName,
   });
 
-  final SSHClient client;
+  final SftpClient sftp;
+  final SshProfile profile;
   final String projectRoot;
   final String projectName;
 
@@ -49,9 +55,8 @@ class _SftpBrowserState extends State<SftpBrowser> {
       _error = null;
     });
     try {
-      final sftp = await widget.client.sftp();
-      final home = await sftp.absolute('.');
-      _sftp = sftp;
+      final home = await widget.sftp.absolute('.');
+      _sftp = widget.sftp;
       await _load(home);
     } catch (error) {
       if (!mounted) {
@@ -186,6 +191,39 @@ class _SftpBrowserState extends State<SftpBrowser> {
     return !name
         .split('/')
         .any((segment) => segment == '..' || segment.isEmpty);
+  }
+
+  Future<void> _openInEditor(SftpName entry) async {
+    final size = entry.attr.size ?? 0;
+    if (size > RemoteEditService.maxEditBytes) {
+      _showMessage(
+        context.tr(
+          'File terlalu besar untuk diedit langsung (maksimal 2 MB).',
+        ),
+      );
+      return;
+    }
+    final remote = context.read<RemoteEditService>();
+    final ref = RemoteFileRef(
+      profileId: widget.profile.id,
+      remotePath: joinSftpPath(_path, entry.filename),
+      host: widget.profile.host,
+      username: widget.profile.username,
+      port: widget.profile.port,
+      profileName: widget.profile.name,
+    );
+    await _runBusy(() async {
+      final bytes = await remote.readFile(ref);
+      if (!mounted) {
+        return;
+      }
+      await FileOpenService.openRemoteFile(
+        context,
+        ref: ref,
+        bytes: bytes,
+        pushEditor: true,
+      );
+    });
   }
 
   Future<void> _download(SftpName entry) async {
@@ -621,7 +659,9 @@ class _SftpBrowserState extends State<SftpBrowser> {
                   trailing: PopupMenuButton<String>(
                     tooltip: context.tr('Aksi file'),
                     onSelected: (value) {
-                      if (value == 'download') {
+                      if (value == 'open_remote') {
+                        _openInEditor(entry);
+                      } else if (value == 'download') {
                         _download(entry);
                       } else if (value == 'rename') {
                         _rename(entry);
@@ -632,6 +672,11 @@ class _SftpBrowserState extends State<SftpBrowser> {
                       }
                     },
                     itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+                      if (!isDir)
+                        PopupMenuItem<String>(
+                          value: 'open_remote',
+                          child: Text(menuContext.tr('Buka di editor')),
+                        ),
                       if (!isDir)
                         PopupMenuItem<String>(
                           value: 'download',
@@ -676,6 +721,14 @@ class _SftpBrowserState extends State<SftpBrowser> {
               subtitle: Text(formatFileSize(entry.attr.size ?? 0)),
             ),
             const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text(sheetContext.tr('Buka di editor')),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _openInEditor(entry);
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.download),
               title: Text(sheetContext.tr('Unduh ke proyek')),

@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.22.0)
+## 1. Status sekarang (v1.23.0)
 
 Sudah jalan di source:
 
@@ -100,8 +100,9 @@ Sudah jalan di source:
   query multi-perintah di isolate, edit baris, inspeksi skema, dan salin CSV,
 - **SSH/SFTP client** — profil server dengan kata sandi atau kunci privat,
   verifikasi fingerprint host, terminal ANSI interaktif (tombol Ctrl/Tab/Esc/
-  panah), serta browser SFTP untuk unduh/unggah/buat folder/ganti nama/hapus
-  (maksimal 64 MB per transfer),
+  panah), browser SFTP untuk unduh/unggah/buat folder/ganti nama/hapus
+  (maksimal 64 MB per transfer), dan **edit file remote langsung** sampai
+  2 MB dengan auto-upload ke server saat disimpan,
 - **signing key development tetap** — CI dan build lokal memakai
   `android_src/ncode-dev.p12` sehingga update APK antar build punya signature
   sama. Workflow juga siap memakai keystore produksi dari GitHub Secrets bila
@@ -291,6 +292,23 @@ pernah menimpa commit lokal tanpa persetujuan.
       ringan dan penampil halaman
 - [ ] PHP/MySQL/SSH server dan WebSocket proxy (milestone berikutnya)
 
+### v1.23 — Edit file remote langsung (selesai)
+- [x] Buka file teks SFTP di editor tanpa unduh manual; salinan cermin disimpan
+      di folder cache aplikasi, bukan di folder proyek
+- [x] Auto-upload ke server setiap file disimpan, dengan penggabungan unggahan
+      agar hanya isi terbaru yang dikirim
+- [x] Koneksi SSH/SFTP tetap hidup saat layar sesi ditutup dan dipakai ulang
+      oleh editor maupun sesi berikutnya (tanpa autentikasi ulang)
+- [x] Indikator awan di toolbar editor: status tersambung/mengunggah/error,
+      **Simpan sekarang**, **Muat ulang dari server**, dan **Buka sesi SSH**
+      untuk menyambung lagi
+- [x] Tab file remote ikut dipulihkan setelah aplikasi dibuka lagi; perubahan
+      tetap aman di cache lokal walau server sedang tidak terjangkau
+- [x] Batas aman 2 MB untuk edit langsung, deteksi file biner, dan tes murni
+      untuk pemetaan path remote
+- [ ] Deteksi konflik bila file di server diubah proses lain saat tab masih
+      terbuka (versi ini memakai isi editor sebagai sumber terakhir)
+
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
       preferensi privat aplikasi
@@ -479,10 +497,13 @@ memakainya.
     yang aman untuk Android lama (rilis ini).
 22. **v1.22 "SSH/SFTP client"** — koneksi remote dengan kata sandi/kunci
     privat, verifikasi fingerprint host, terminal ANSI interaktif, dan browser
-    SFTP untuk unduh/unggah/kelola file (rilis ini).
-23. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
+    SFTP untuk unduh/unggah/kelola file.
+23. **v1.23 "Edit file remote"** — buka file SFTP di editor, simpan otomatis
+    ke server, koneksi tetap hidup antar layar, dan pemulihan tab remote
+    (rilis ini).
+24. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
     plugin deklaratif setelah ada pengguna aktif.
-24. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+25. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -497,7 +518,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.22.0+34` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.23.0+35` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

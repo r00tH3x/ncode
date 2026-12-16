@@ -32,6 +32,7 @@ import '../widgets/history_sheet.dart';
 import '../widgets/import_progress_dialog.dart';
 import '../widgets/outline_sheet.dart';
 import '../widgets/quick_open_sheet.dart';
+import '../widgets/remote_status_button.dart';
 import '../widgets/zip_export_dialog.dart';
 import 'git_screen.dart';
 import 'http_client_screen.dart';
@@ -1031,6 +1032,7 @@ class _EditorToolbar extends StatelessWidget {
               onPressed: onEmmet,
             ),
           const Spacer(),
+          if (doc.remote != null) RemoteStatusButton(doc: doc),
           IconButton(
             tooltip: context.tr('Simpan'),
             visualDensity: VisualDensity.compact,

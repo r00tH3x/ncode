@@ -1182,4 +1182,31 @@ const Map<String, String> kEnglishText = <String, String>{
   'Hapus koneksi "{name}"?': 'Delete connection "{name}"?',
   'SSH / SFTP': 'SSH / SFTP',
   'Folder proyek tidak tersedia.': 'Project folder is unavailable.',
+
+  // Edit file remote (v1.23)
+  'Buka di editor': 'Open in editor',
+  'Buka sesi SSH': 'Open SSH session',
+  'Dimuat ulang dari server: {path}': 'Reloaded from server: {path}',
+  'File berisi baris sangat panjang — tidak bisa diedit langsung':
+      'File contains a very long line — cannot be edited directly',
+  'File remote': 'Remote file',
+  'File remote: {target}': 'Remote file: {target}',
+  'File terlalu besar untuk diedit langsung (maksimal 2 MB).':
+      'File is too large to edit directly (2 MB max).',
+  'Gagal memuat dari server: {error}': 'Failed to load from server: {error}',
+  'Gagal menyimpan ke server: {error}': 'Failed to save to server: {error}',
+  'Koneksi SSH tidak aktif. File tetap aman di salinan lokal sampai tersambung lagi.':
+      'The SSH connection is inactive. Your file stays safe in the local copy until you reconnect.',
+  'Mengunggah ke server…': 'Uploading to server…',
+  'Muat ulang dari server': 'Reload from server',
+  'Muat ulang dari server?': 'Reload from server?',
+  'Perubahan yang belum tersimpan di editor akan hilang.':
+      'Unsaved editor changes will be lost.',
+  'Simpan sekarang': 'Save now',
+  'Tersambung ke server.': 'Connected to server.',
+  'Tersimpan ke server: {path}': 'Saved to server: {path}',
+  'Koneksi SSH tidak aktif. Buka SSH / SFTP untuk menyambung lagi.':
+      'The SSH connection is inactive. Open SSH / SFTP to reconnect.',
+  'Folder cache file remote belum siap.':
+      'The remote file cache folder is not ready.',
 };

@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../core/ansi_terminal.dart';
 import '../core/i18n.dart';
 import '../core/ssh_profile.dart';
+import '../services/remote_edit_service.dart';
 import '../services/ssh_service.dart';
 import '../widgets/sftp_browser.dart';
 
@@ -57,8 +58,10 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
   final TextEditingController _input = TextEditingController();
   final FocusNode _inputFocus = FocusNode();
 
+  RemoteEditService? _remoteEdit;
   SshProfile? _profile;
   SSHClient? _client;
+  SftpClient? _sftp;
   SSHSession? _shell;
   StreamSubscription<String>? _stdoutSub;
   StreamSubscription<String>? _stderrSub;
@@ -70,6 +73,12 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
   bool _hostKeyRejected = false;
   String? _error;
   bool _shellEnded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _remoteEdit = context.read<RemoteEditService>();
+  }
 
   @override
   void initState() {
@@ -88,7 +97,8 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
     _stdoutSub?.cancel();
     _stderrSub?.cancel();
     _shell?.close();
-    _client?.close();
+    // Koneksi SSH tidak ditutup di sini: RemoteEditService menyimpannya supaya
+    // file remote yang masih terbuka di editor bisa disimpan lagi.
     _scroll.dispose();
     _input.dispose();
     _inputFocus.dispose();
@@ -142,6 +152,10 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
       return;
     }
 
+    final remoteEdit = _remoteEdit;
+    if (remoteEdit == null) {
+      return;
+    }
     setState(() {
       _connecting = true;
       _connected = false;
@@ -151,6 +165,36 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
       _shellEnded = false;
     });
     _teardown();
+
+    // Pakai koneksi yang masih hidup dari sesi/editor sebelumnya supaya tidak
+    // perlu autentikasi dan verifikasi fingerprint lagi.
+    final live = remoteEdit.connectionFor(profile.id);
+    if (live != null) {
+      try {
+        var sftp = live.sftp;
+        try {
+          await sftp.absolute('.');
+        } catch (_) {
+          sftp = await live.client.sftp();
+          remoteEdit.adopt(profile, live.client, sftp);
+        }
+        await _startShell(live.client);
+        await service.touchProfile(profile.id);
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _client = live.client;
+          _sftp = sftp;
+          _connecting = false;
+          _connected = true;
+          _profile = service.profileById(profile.id) ?? profile;
+        });
+        return;
+      } catch (_) {
+        remoteEdit.closeConnection(profile.id);
+      }
+    }
 
     var password = profile.password;
     if (profile.authMethod == SshAuthMethod.password && password.isEmpty) {
@@ -230,28 +274,10 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
       );
       _client = client;
       await client.authenticated.timeout(const Duration(seconds: 30));
-      final shell = await client.shell(
-        pty: const SSHPtyConfig(width: 100, height: 40),
-      );
-      _shell = shell;
-      _stdoutSub = const Utf8Decoder(allowMalformed: true)
-          .bind(shell.stdout)
-          .listen(_appendText);
-      _stderrSub = const Utf8Decoder(allowMalformed: true)
-          .bind(shell.stderr)
-          .listen(_appendText);
-      shell.done.then((_) {
-        if (!mounted || _shell != shell) {
-          return;
-        }
-        setState(() {
-          _shell = null;
-          _shellEnded = true;
-        });
-        _appendText(
-          '\r\n\x1b[33m[ ${context.tr('Sesi berakhir')} ]\x1b[0m\r\n',
-        );
-      }).catchError((Object _) {});
+      final sftp = await client.sftp();
+      _sftp = sftp;
+      remoteEdit.adopt(profile, client, sftp);
+      await _startShell(client);
 
       await service.touchProfile(profile.id);
       if (!mounted) {
@@ -263,7 +289,7 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
         _profile = service.profileById(profile.id) ?? profile;
       });
     } catch (error) {
-      _teardown();
+      _teardown(closeConnection: true);
       if (!mounted) {
         return;
       }
@@ -435,7 +461,32 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
     return result;
   }
 
-  void _teardown() {
+  Future<void> _startShell(SSHClient client) async {
+    final shell = await client.shell(
+      pty: const SSHPtyConfig(width: 100, height: 40),
+    );
+    _shell = shell;
+    _stdoutSub = const Utf8Decoder(allowMalformed: true)
+        .bind(shell.stdout)
+        .listen(_appendText);
+    _stderrSub = const Utf8Decoder(allowMalformed: true)
+        .bind(shell.stderr)
+        .listen(_appendText);
+    shell.done.then((_) {
+      if (!mounted || _shell != shell) {
+        return;
+      }
+      setState(() {
+        _shell = null;
+        _shellEnded = true;
+      });
+      _appendText(
+        '\r\n\x1b[33m[ ${context.tr('Sesi berakhir')} ]\x1b[0m\r\n',
+      );
+    }).catchError((Object _) {});
+  }
+
+  void _teardown({bool closeConnection = false}) {
     _stdoutSub?.cancel();
     _stderrSub?.cancel();
     _stdoutSub = null;
@@ -445,11 +496,21 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
     shell?.close();
     final client = _client;
     _client = null;
-    client?.close();
+    _sftp = null;
+    if (!closeConnection || client == null) {
+      return;
+    }
+    final remoteEdit = _remoteEdit;
+    if (remoteEdit != null &&
+        remoteEdit.connectionFor(widget.profileId)?.client == client) {
+      remoteEdit.closeConnection(widget.profileId);
+    } else {
+      client.close();
+    }
   }
 
   Future<void> _disconnect() async {
-    _teardown();
+    _teardown(closeConnection: true);
     if (!mounted) {
       return;
     }
@@ -924,11 +985,15 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
                     child: TabBarView(
                       children: <Widget>[
                         _buildTerminal(),
-                        SftpBrowser(
-                          client: _client!,
-                          projectRoot: widget.projectRoot,
-                          projectName: widget.projectName,
-                        ),
+                        if (_sftp != null && _profile != null)
+                          SftpBrowser(
+                            sftp: _sftp!,
+                            profile: _profile!,
+                            projectRoot: widget.projectRoot,
+                            projectName: widget.projectName,
+                          )
+                        else
+                          const Center(child: CircularProgressIndicator()),
                       ],
                     ),
                   ),
