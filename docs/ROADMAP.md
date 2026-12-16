@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.23.0)
+## 1. Status sekarang (v1.23.1)
 
 Sudah jalan di source:
 
@@ -309,6 +309,9 @@ pernah menimpa commit lokal tanpa persetujuan.
 - [ ] Deteksi konflik bila file di server diubah proses lain saat tab masih
       terbuka (versi ini memakai isi editor sebagai sumber terakhir)
 
+**v1.23.1** menutup channel shell yang telanjur terbuka kalau layar sesi
+ditinggalkan tepat saat koneksi masih menyambung.
+
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
       preferensi privat aplikasi
@@ -518,7 +521,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.23.0+35` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.23.1+36` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

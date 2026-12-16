@@ -465,6 +465,10 @@ class _SshSessionScreenState extends State<SshSessionScreen> {
     final shell = await client.shell(
       pty: const SSHPtyConfig(width: 100, height: 40),
     );
+    if (!mounted) {
+      shell.close();
+      return;
+    }
     _shell = shell;
     _stdoutSub = const Utf8Decoder(allowMalformed: true)
         .bind(shell.stdout)
