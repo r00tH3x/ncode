@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart';
 
 import 'app.dart';
 import 'services/dev_server_service.dart';
@@ -13,6 +14,9 @@ import 'services/workspace_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Di Android lama, muat libsqlite3 lewat platform channel sebelum isolasi
+  // SQLite Studio memakainya.
+  await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
 
   final settings = SettingsService();
   await settings.load();
