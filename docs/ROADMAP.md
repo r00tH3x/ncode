@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.21.1)
+## 1. Status sekarang (v1.22.0)
 
 Sudah jalan di source:
 
@@ -96,6 +96,12 @@ Sudah jalan di source:
   executable, checkout file↔folder, proteksi collision, dan pembacaan pack
   lokal (`git gc`) sudah didukung, sementara pack ber-delta
   (`OFS_DELTA`/`REF_DELTA` + thin pack) dibaca saat fetch/clone.
+- **SQLite Studio** — pindai/buat/impor database, jelajah tabel & view,
+  query multi-perintah di isolate, edit baris, inspeksi skema, dan salin CSV,
+- **SSH/SFTP client** — profil server dengan kata sandi atau kunci privat,
+  verifikasi fingerprint host, terminal ANSI interaktif (tombol Ctrl/Tab/Esc/
+  panah), serta browser SFTP untuk unduh/unggah/buat folder/ganti nama/hapus
+  (maksimal 64 MB per transfer),
 - **signing key development tetap** — CI dan build lokal memakai
   `android_src/ncode-dev.p12` sehingga update APK antar build punya signature
   sama. Workflow juga siap memakai keystore produksi dari GitHub Secrets bila
@@ -105,8 +111,7 @@ Sudah jalan di source:
   dari kartu status tanpa harus berhenti dulu.
 
 Belum ada: keystore Play Store, kebijakan privasi, in-app purchase, telemetri,
-pemilih folder eksternal, merge/konflik Git, UI tag, SQLite Studio, SSH/SFTP,
-dan runtime PHP.
+pemilih folder eksternal, merge/konflik Git, UI tag, dan runtime PHP.
 
 ---
 
@@ -286,6 +291,22 @@ pernah menimpa commit lokal tanpa persetujuan.
       ringan dan penampil halaman
 - [ ] PHP/MySQL/SSH server dan WebSocket proxy (milestone berikutnya)
 
+### v1.22 — SSH/SFTP client (selesai)
+- [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
+      preferensi privat aplikasi
+- [x] Verifikasi fingerprint host ala `known_hosts`, peringatan saat kunci
+      berubah, dan opsi lupakan kunci
+- [x] Terminal interaktif dengan parser ANSI (warna 16/256/RGB, carriage
+      return, erase line/display), scrollback terbatas, tombol Ctrl/Tab/Esc/
+      panah, salin output, dan bersihkan layar
+- [x] Browser SFTP: jelajah folder, lompat path, unduh ke proyek dengan
+      konfirmasi timpa, unggah dari penyimpanan, buat folder, ganti nama,
+      hapus, dan info file (batas 64 MB per transfer)
+- [x] `dartssh2` 2.11 (kompatibel dengan Flutter 3.24 / `meta` 1.15) dan tes
+      murni untuk ANSI terminal, profil SSH, known-hosts, dan path SFTP
+- [ ] Terminal penuh untuk aplikasi layar penuh (vim/htop), port forwarding,
+      dan agent/keystore Android
+
 ### v1.21 — SQLite Studio & perbaikan editor/Git (selesai)
 - [x] Pindai database SQLite di folder proyek dengan validasi header 16 byte
 - [x] Buat database baru, impor dari penyimpanan HP (nama unik), hapus database
@@ -456,8 +477,9 @@ memakainya.
     database, dan salin hasil CSV. Sekaligus memperbaiki inisialisasi Git dan
     mode ringan untuk file kode berat. **v1.21.1** menambahkan loader SQLite
     yang aman untuk Android lama (rilis ini).
-22. **v1.22 "SSH/SFTP client"** — koneksi remote, jelajah file, edit, upload,
-    dan terminal ringan.
+22. **v1.22 "SSH/SFTP client"** — koneksi remote dengan kata sandi/kunci
+    privat, verifikasi fingerprint host, terminal ANSI interaktif, dan browser
+    SFTP untuk unduh/unggah/kelola file (rilis ini).
 23. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
     plugin deklaratif setelah ada pengguna aktif.
 24. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
@@ -475,7 +497,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.21.1+33` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.22.0+34` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

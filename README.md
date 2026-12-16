@@ -4,12 +4,14 @@ Editor kode untuk Android — terinspirasi Acode/VS Code, dengan **autocomplete
 offline**, **Emmet**, **find & replace**, **quick open**, **pencarian seluruh
 proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **riwayat file**, **live preview**, **pohon proyek di dalam editor**,
-**SQLite Studio**, dan **antarmuka dua bahasa** (Indonesia / English).
+**SQLite Studio**, **SSH/SFTP client**, dan **antarmuka dua bahasa**
+(Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
 yang Anda nyalakan sendiri—termasuk akses LAN dan reverse proxy—request dari
-HTTP client, dan operasi Git remote yang Anda jalankan sendiri).
+HTTP client, operasi Git remote, dan koneksi SSH/SFTP yang Anda jalankan
+sendiri).
 
 > **Nama & paket:** nama tampilan **Ncode**, payung merek **Nusacode**,
 > applicationId `com.nusacode.ncode`. Sebelum rilis publik, cek dulu
@@ -109,6 +111,12 @@ HTTP client, dan operasi Git remote yang Anda jalankan sendiri).
   CSV, edit/tambah/hapus baris (view dan tabel tanpa rowid/primary key tetap
   hanya-baca), dan periksa SQL skema di tab **Struktur**. Semua query berjalan
   di isolate terpisah supaya UI tidak membeku.
+- **SSH / SFTP client** — simpan profil server (kata sandi atau kunci privat
+  OpenSSH/RSA dengan passphrase opsional), verifikasi fingerprint host ala
+  `known_hosts` dengan peringatan bila berubah, terminal interaktif berwarna
+  ANSI lengkap dengan tombol `Ctrl+C`/`Tab`/`Esc`/panah, dan browser SFTP:
+  jelajah folder, unduh ke proyek, unggah, buat folder, ganti nama, hapus,
+  serta info file. Transfer dibatasi 64 MB per file.
 - **Git lokal + remote HTTPS** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
@@ -622,6 +630,34 @@ dari menu juga membersihkan file `-wal`, `-shm`, dan `-journal`.
 > library SQLite dimuat lebih dulu saat aplikasi dibuka supaya tetap jalan di
 > Android lama yang loader native library-nya bermasalah.
 
+### SSH / SFTP
+
+Buka **⋮ → SSH / SFTP** dari beranda atau editor, lalu **Tambah koneksi**:
+
+1. Isi nama (opsional), host, pengguna, dan port (default 22).
+2. Pilih autentikasi **Kata sandi** atau **Kunci privat**. Untuk kunci,
+   tempel isi file PEM (OpenSSH atau RSA) atau tekan **Impor dari file**;
+   isi passphrase bila kuncinya terenkripsi. Kata sandi bisa disimpan di
+   perangkat atau ditanyakan setiap kali terhubung.
+3. Saat pertama terhubung, aplikasi menampilkan **fingerprint host**. Cocokkan
+   dengan hasil `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub` di server sebelum
+   menekan **Percayai & simpan**. Kalau fingerprint berubah di koneksi
+   berikutnya, aplikasi memperingatkan dan tidak langsung menerimanya.
+4. Tab **Terminal** mengirim perintah baris demi baris; tombol cepat mengirim
+   `Ctrl+C`, `Ctrl+D`, `Ctrl+L`, `Tab`, `Esc`, dan panah. Output berwarna
+   ditampilkan apa adanya; aplikasi layar penuh seperti `vim`/`htop` belum
+   didukung.
+5. Tab **SFTP** mulai di folder home server. Ketuk folder untuk masuk, tombol
+   panah atas untuk kembali, dan menu ⋮ untuk **Unggah file**, **Folder
+   baru**, atau **Lompat ke folder**. Ketuk file untuk **Unduh ke proyek**
+   (nama file bisa diubah), ganti nama, hapus, atau lihat info. File yang
+   diunduh bisa langsung dibuka dari snackbar.
+
+> Kata sandi, kunci privat, dan fingerprint host disimpan di preferensi privat
+> aplikasi (bukan di file proyek), tetapi belum memakai Android Keystore.
+> Jangan pakai perangkat bersama untuk kunci produksi. Koneksi memakai TCP
+> langsung ke server; tidak ada server perantara Ncode.
+
 ---
 
 ## Struktur project
@@ -646,6 +682,9 @@ lib/
 │   ├── console_log.dart         # model + filter pesan console
 │   ├── preview_viewport.dart    # preset lebar preview (HP/tablet)
 │   ├── sqlite_studio.dart       # inti SQLite: pindai, skema, query, CRUD
+│   ├── ansi_terminal.dart       # parser ANSI + buffer terminal SSH
+│   ├── ssh_profile.dart         # profil SSH, known-hosts, validasi
+│   ├── sftp_path.dart           # normalisasi path remote SFTP
 │   ├── large_file.dart          # batas ukuran + heuristik file berat
 │   └── file_utils.dart          # helper nama file, ukuran, indentasi
 ├── models/
@@ -663,6 +702,7 @@ lib/
 │   ├── dev_server_service.dart  # start/stop, profil, URL, log server
 │   ├── dev_server_foreground.dart   # jembatan foreground service Android
 │   ├── sqlite_studio_service.dart   # operasi SQLite di isolate
+│   ├── ssh_service.dart         # profil SSH + fingerprint host
 │   └── preview_server.dart      # HTTP lokal + auto-reload
 ├── widgets/
 │   ├── file_explorer.dart       # pohon proyek + CRUD (dipakai home & editor)
@@ -671,6 +711,7 @@ lib/
 │   ├── history_sheet.dart       # daftar snapshot + aksi pulihkan
 │   ├── history_diff_sheet.dart  # tampilan diff snapshot vs editor
 │   ├── sqlite_data_grid.dart    # grid hasil query / data tabel
+│   ├── sftp_browser.dart        # jelajah + transfer file SFTP
 │   └── completion_bar.dart      # bar saran di atas keyboard
 └── screens/
     ├── home_screen.dart         # beranda: pohon proyek + menu alat
@@ -683,6 +724,8 @@ lib/
     ├── sqlite_studio_screen.dart   # daftar database proyek
     ├── sqlite_database_screen.dart # tab Tabel/Query/Struktur
     ├── sqlite_table_screen.dart    # penjelajah + edit baris
+    ├── ssh_connections_screen.dart # daftar + form profil SSH
+    ├── ssh_session_screen.dart     # tab Terminal & SFTP
     └── settings_screen.dart     # pengaturan
 
 android_src/
@@ -803,7 +846,6 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 - **SQLite Studio lanjutan** — ekspor/impor CSV & SQL sebagai file, buat tabel
   dari form, dan opsional endpoint REST lokal.
-- **SSH/SFTP client** dan terminal ringan (via `pty`) untuk server remote.
 - Runtime **PHP opsional** khusus ARM64 setelah fondasi server stabil.
 - Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
   filesystem, termasuk pencarian, preview, dan ekspor.
@@ -828,6 +870,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Notifikasi Dev server tidak muncul | izinkan notifikasi untuk Ncode di pengaturan Android (Android 13+) |
 | SQLite Studio gagal membuka database di Android lama | mulai v1.21.1 libsqlite3 dimuat lewat platform channel saat startup; perbarui ke APK terbaru |
 | File kode besar terasa lambat dibuka | mulai v1.21 file kode berat otomatis memakai mode ringan (tanpa highlight) dan file dengan baris sangat panjang dibuka di penampil halaman |
+| SSH gagal terhubung | cek host, port, pengguna, dan metode autentikasi; pesan error menampilkan detail dari server. Pastikan server mengizinkan password/`publickey` dan HP bisa menjangkau port SSH |
+| Peringatan "Kunci host berubah" | cocokkan fingerprint baru lewat `ssh-keygen -lf` di server. Kalau server memang dipasang ulang, pilih **Tetap percayai**; kalau tidak, tolak dan periksa jaringan |
+| SFTP tidak bisa dibuka padahal terminal jalan | server mungkin menonaktifkan subsistem SFTP (`Subsystem sftp` di `sshd_config`). Terminal tetap bisa dipakai |
 | Git tidak bisa diinisialisasi / error saat menekan Inisialisasi | mulai v1.21 inisialisasi berjalan langsung tanpa isolate dan bagian opsional yang gagal tidak lagi membatalkan seluruh layar; coba lagi setelah memastikan folder proyek bisa ditulis |
 | Update APK ditolak "App not installed" | signature APK lama berbeda. Ekspor ZIP proyek, uninstall sekali, install APK baru, lalu impor. Mulai v1.20.1 signing key stabil sehingga update berikutnya tidak perlu uninstall |
 | Impor folder ditolak / "Folder tidak bisa dibaca" | izinkan akses folder saat diminta; kalau penyedia memblokir, pakai **Impor ZIP** atau **Impor file** |

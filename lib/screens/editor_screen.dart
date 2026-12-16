@@ -39,6 +39,7 @@ import 'preview_screen.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
 import 'sqlite_studio_screen.dart';
+import 'ssh_connections_screen.dart';
 import 'workspaces_screen.dart';
 import 'snippet_manager_screen.dart';
 import 'template_picker_screen.dart';
@@ -214,6 +215,12 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                   ),
                 );
+              } else if (value == 'ssh_client') {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SshConnectionsScreen(),
+                  ),
+                );
               } else if (value == 'git_local') {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -254,6 +261,10 @@ class _EditorScreenState extends State<EditorScreen> {
               PopupMenuItem<String>(
                 value: 'sqlite_studio',
                 child: Text(menuContext.tr('SQLite Studio')),
+              ),
+              PopupMenuItem<String>(
+                value: 'ssh_client',
+                child: Text(menuContext.tr('SSH / SFTP')),
               ),
               PopupMenuItem<String>(
                 value: 'git_local',

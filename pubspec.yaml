@@ -1,7 +1,7 @@
 name: ncode
 description: "Ncode (Nusacode) - editor kode Android: autocomplete, Emmet, find & replace, live preview, dan pohon proyek."
 publish_to: "none"
-version: 1.21.1+33
+version: 1.22.0+34
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -35,6 +35,9 @@ dependencies:
   # SQLite Studio (native libsqlite3 dikemas untuk Android)
   sqlite3: 2.4.7
   sqlite3_flutter_libs: 0.5.31
+
+  # SSH/SFTP client (pure Dart; 2.11 dipakai agar cocok dengan Flutter 3.24)
+  dartssh2: 2.11.0
 
 dev_dependencies:
   flutter_test:

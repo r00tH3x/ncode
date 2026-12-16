@@ -10,6 +10,7 @@ import 'services/local_history_service.dart';
 import 'services/recent_files_service.dart';
 import 'services/settings_service.dart';
 import 'services/snippet_service.dart';
+import 'services/ssh_service.dart';
 import 'services/workspace_service.dart';
 
 Future<void> main() async {
@@ -47,6 +48,9 @@ Future<void> main() async {
   final devServer = DevServerService();
   await devServer.load();
 
+  final ssh = SshService();
+  await ssh.load();
+
   final session = EditorSession(workspace: workspace, history: history);
   // Pulihkan tab terakhir supaya pengguna tidak kehilangan konteks setelah
   // aplikasi ditutup sistem.
@@ -63,6 +67,7 @@ Future<void> main() async {
       httpEnvironments: httpEnvironments,
       httpHistory: httpHistory,
       devServer: devServer,
+      ssh: ssh,
     ),
   );
 }

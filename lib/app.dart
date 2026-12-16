@@ -12,6 +12,7 @@ import 'services/local_history_service.dart';
 import 'services/recent_files_service.dart';
 import 'services/settings_service.dart';
 import 'services/snippet_service.dart';
+import 'services/ssh_service.dart';
 import 'services/workspace_service.dart';
 import 'theme/app_theme.dart';
 
@@ -27,6 +28,7 @@ class NcodeApp extends StatelessWidget {
     required this.httpEnvironments,
     required this.httpHistory,
     required this.devServer,
+    required this.ssh,
   });
 
   final SettingsService settings;
@@ -38,6 +40,7 @@ class NcodeApp extends StatelessWidget {
   final HttpEnvironmentService httpEnvironments;
   final HttpHistoryService httpHistory;
   final DevServerService devServer;
+  final SshService ssh;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +59,7 @@ class NcodeApp extends StatelessWidget {
           value: httpHistory,
         ),
         ChangeNotifierProvider<DevServerService>.value(value: devServer),
+        ChangeNotifierProvider<SshService>.value(value: ssh),
       ],
       child: Consumer<SettingsService>(
         builder: (context, settingsService, _) {
