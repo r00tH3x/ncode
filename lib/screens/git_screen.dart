@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -14,6 +13,7 @@ import '../core/text_diff.dart';
 import '../core/workspace_registry.dart';
 import '../services/editor_session.dart';
 import '../services/git_credentials_service.dart';
+import '../services/git_worker.dart';
 import '../services/workspace_service.dart';
 import '../widgets/import_progress_dialog.dart';
 import '../widgets/remote_form_dialog.dart';
@@ -82,21 +82,21 @@ class _GitScreenState extends State<GitScreen> {
       String? remoteUrl;
       var credentials = const GitRemoteCredentials();
       if (initialized) {
-        status = await Isolate.run(() => repo.status());
-        log = await _isolateOr(
-          () => repo.log(limit: 80),
+        status = await GitWorker.status(path);
+        log = await _optional(
+          () => GitWorker.log(path, limit: 80),
           const <GitCommitInfo>[],
         );
-        branches = await _isolateOr(
-          () => repo.branches(),
+        branches = await _optional(
+          () => GitWorker.branches(path),
           const <GitBranchInfo>[],
         );
-        remoteBranches = await _isolateOr(
-          () => repo.remoteBranches(),
+        remoteBranches = await _optional(
+          () => GitWorker.remoteBranches(path),
           const <String, String>{},
         );
-        user = await _isolateOr<({String name, String email})?>(
-          () => repo.user(),
+        user = await _optional<({String name, String email})?>(
+          () => GitWorker.user(path),
           null,
         );
         remoteUrl = await repo.remoteUrl();
@@ -130,12 +130,12 @@ class _GitScreenState extends State<GitScreen> {
     }
   }
 
-  /// Menjalankan operasi ringan di isolate, atau memakai nilai cadangan kalau
-  /// bagian opsional (mis. daftar branch remote) gagal dibaca. Bagian inti
-  /// seperti status tetap wajib berhasil supaya error tidak tersembunyi.
-  Future<T> _isolateOr<T>(Future<T> Function() action, T fallback) async {
+  /// Memakai nilai cadangan kalau bagian opsional (mis. daftar branch
+  /// remote) gagal dibaca. Bagian inti seperti status tetap wajib berhasil
+  /// supaya error tidak tersembunyi.
+  Future<T> _optional<T>(Future<T> Function() action, T fallback) async {
     try {
-      return await Isolate.run(action);
+      return await action();
     } catch (error) {
       debugPrint('Git: bagian opsional gagal dibaca: $error');
       return fallback;
@@ -170,14 +170,13 @@ class _GitScreenState extends State<GitScreen> {
   }
 
   Future<T?> _run<T>(
-    Future<T> Function(GitRepository repo) action, {
+    Future<T> Function() task, {
     bool progress = false,
     String? progressLabel,
   }) async {
     if (_working || !mounted) {
       return null;
     }
-    final repo = _repo;
     setState(() => _working = true);
     try {
       final T result;
@@ -187,11 +186,11 @@ class _GitScreenState extends State<GitScreen> {
           progressLabel ?? context.tr('Memproses Git…'),
           () async {
             await context.read<EditorSession>().saveAll();
-            return Isolate.run(() => action(repo));
+            return task();
           },
         );
       } else {
-        result = await Isolate.run(() => action(repo));
+        result = await task();
       }
       await _reload(silent: true);
       return result;
@@ -227,23 +226,27 @@ class _GitScreenState extends State<GitScreen> {
   }
 
   Future<void> _stage(GitStatusEntry entry) async {
-    await _run((repo) => repo.stageFile(entry.path));
+    final path = _rootPath!;
+    await _run(() => GitWorker.stageFile(path, entry.path));
   }
 
   Future<void> _unstage(GitStatusEntry entry) async {
-    await _run((repo) => repo.unstageFile(entry.path));
+    final path = _rootPath!;
+    await _run(() => GitWorker.unstageFile(path, entry.path));
   }
 
   Future<void> _stageAll() async {
+    final path = _rootPath!;
     await _run(
-      (repo) => repo.stageAll(),
+      () => GitWorker.stageAll(path),
       progress: true,
       progressLabel: context.tr('Men-stage semua file…'),
     );
   }
 
   Future<void> _unstageAll() async {
-    await _run((repo) => repo.unstageAll());
+    final path = _rootPath!;
+    await _run(() => GitWorker.unstageAll(path));
   }
 
   Future<void> _discard(GitStatusEntry entry) async {
@@ -283,7 +286,8 @@ class _GitScreenState extends State<GitScreen> {
     if (confirmed != true || !mounted) {
       return;
     }
-    await _run((repo) => repo.discardWorkingFile(entry.path));
+    final path = _rootPath!;
+    await _run(() => GitWorker.discardWorkingFile(path, entry.path));
   }
 
   Future<void> _commit() async {
@@ -297,8 +301,9 @@ class _GitScreenState extends State<GitScreen> {
       _showError(context.tr('Stage dulu file yang ingin di-commit'));
       return;
     }
+    final path = _rootPath!;
     final commit = await _run(
-      (repo) => repo.commitStaged(message),
+      () => GitWorker.commitStaged(path, message),
       progress: true,
       progressLabel: context.tr('Menyimpan commit…'),
     );
@@ -363,7 +368,8 @@ class _GitScreenState extends State<GitScreen> {
     if (message == null || !mounted) {
       return;
     }
-    final commit = await _run((repo) => repo.amendCommit(message));
+    final path = _rootPath!;
+    final commit = await _run(() => GitWorker.amendCommit(path, message));
     if (commit == null || !mounted) {
       return;
     }
@@ -408,7 +414,8 @@ class _GitScreenState extends State<GitScreen> {
       return;
     }
     await context.read<EditorSession>().saveAll();
-    await _run((repo) => repo.undoLastCommit());
+    final path = _rootPath!;
+    await _run(() => GitWorker.undoLastCommit(path));
   }
 
   Future<void> _editIdentity() async {
@@ -468,8 +475,9 @@ class _GitScreenState extends State<GitScreen> {
     if (values == null || !mounted) {
       return;
     }
-    final saved = await _run<bool>((repo) async {
-      await repo.setUser(values.name, values.email);
+    final path = _rootPath!;
+    final saved = await _run<bool>(() async {
+      await GitWorker.setUser(path, values.name, values.email);
       return true;
     });
     if (saved == true && mounted) {
@@ -480,14 +488,12 @@ class _GitScreenState extends State<GitScreen> {
   }
 
   Future<T?> _runRemote<T>(
-    Future<T> Function(GitRemote remote) action, {
+    Future<T> Function() task, {
     required String progressLabel,
   }) async {
     if (_working || !mounted) {
       return null;
     }
-    final repo = _repo;
-    final credentials = _credentials;
     setState(() => _working = true);
     try {
       final result = await ImportProgress.run<T>(
@@ -495,9 +501,7 @@ class _GitScreenState extends State<GitScreen> {
         progressLabel,
         () async {
           await context.read<EditorSession>().saveAll();
-          return Isolate.run(
-            () => action(GitRemote(repo, credentials: credentials)),
-          );
+          return task();
         },
       );
       if (!mounted) {
@@ -528,10 +532,10 @@ class _GitScreenState extends State<GitScreen> {
     if (result == null || !mounted) {
       return;
     }
-    final repo = _repo;
+    final path = _rootPath!;
     setState(() => _working = true);
     try {
-      await Isolate.run(() => repo.setRemoteUrl(result.url));
+      await GitWorker.setRemoteUrl(path, result.url);
       await GitCredentialsService.saveForUrl(
         result.url,
         username: result.username,
@@ -561,7 +565,7 @@ class _GitScreenState extends State<GitScreen> {
   Future<void> _fetch() async {
     try {
       final result = await _runRemote(
-        (remote) => remote.fetch(),
+        () => GitWorker.fetch(_rootPath!, _credentials),
         progressLabel: context.tr('Mengambil data dari remote…'),
       );
       if (result == null || !mounted) {
@@ -586,7 +590,7 @@ class _GitScreenState extends State<GitScreen> {
     final session = context.read<EditorSession>();
     try {
       final result = await _runRemote(
-        (remote) => remote.pull(),
+        () => GitWorker.pull(_rootPath!, _credentials),
         progressLabel: context.tr('Menarik perubahan dari remote…'),
       );
       if (result == null || !mounted) {
@@ -636,7 +640,7 @@ class _GitScreenState extends State<GitScreen> {
   Future<void> _push() async {
     try {
       final result = await _runRemote(
-        (remote) => remote.push(),
+        () => GitWorker.push(_rootPath!, _credentials),
         progressLabel: context.tr('Mengirim commit ke remote…'),
       );
       if (result == null || !mounted) {
@@ -653,7 +657,7 @@ class _GitScreenState extends State<GitScreen> {
       }
       try {
         final result = await _runRemote(
-          (remote) => remote.push(force: true),
+          () => GitWorker.push(_rootPath!, _credentials, force: true),
           progressLabel: context.tr('Push paksa ke remote…'),
         );
         if (result == null || !mounted) {
@@ -983,9 +987,10 @@ class _GitScreenState extends State<GitScreen> {
       return;
     }
     final session = context.read<EditorSession>();
+    final path = _rootPath!;
     final switched = await _run<bool>(
-      (repo) async {
-        await repo.checkoutRemoteBranch(name);
+      () async {
+        await GitWorker.checkoutRemoteBranch(path, name);
         return true;
       },
       progress: true,
@@ -1055,8 +1060,9 @@ class _GitScreenState extends State<GitScreen> {
       }));
       return;
     }
-    final created = await _run<bool>((repo) async {
-      await repo.createBranch(name.trim(), checkout: checkout);
+    final path = _rootPath!;
+    final created = await _run<bool>(() async {
+      await GitWorker.createBranch(path, name.trim(), checkout: checkout);
       return true;
     });
     if (created == true && checkout && mounted) {
@@ -1067,9 +1073,10 @@ class _GitScreenState extends State<GitScreen> {
 
   Future<void> _switchBranch(String name) async {
     final session = context.read<EditorSession>();
+    final path = _rootPath!;
     final switched = await _run<bool>(
-      (repo) async {
-        await repo.switchBranch(name);
+      () async {
+        await GitWorker.switchBranch(path, name);
         return true;
       },
       progress: true,
@@ -1088,8 +1095,8 @@ class _GitScreenState extends State<GitScreen> {
       return;
     }
     try {
-      final repo = _repo;
-      await Isolate.run(() => repo.deleteBranch(name));
+      final path = _rootPath!;
+      await GitWorker.deleteBranch(path, name);
       await _reload(silent: true);
     } on GitBranchNotMerged {
       if (!mounted) {
@@ -1099,9 +1106,9 @@ class _GitScreenState extends State<GitScreen> {
       if (!confirmed || !mounted) {
         return;
       }
-      final repo = _repo;
+      final path = _rootPath!;
       try {
-        await Isolate.run(() => repo.deleteBranch(name, force: true));
+        await GitWorker.deleteBranch(path, name, force: true);
         await _reload(silent: true);
       } catch (error) {
         if (mounted) {
@@ -1185,8 +1192,9 @@ class _GitScreenState extends State<GitScreen> {
       return;
     }
     final session = context.read<EditorSession>();
+    final path = _rootPath!;
     final restored = await _run(
-      (repo) => repo.restoreProjectFromCommit(commit.hash),
+      () => GitWorker.restoreProjectFromCommit(path, commit.hash),
       progress: true,
       progressLabel: context.tr('Memulihkan proyek…'),
     );

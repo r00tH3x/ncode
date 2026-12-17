@@ -713,6 +713,7 @@ lib/
 │   ├── sqlite_studio_service.dart   # operasi SQLite di isolate
 │   ├── ssh_service.dart         # profil SSH + fingerprint host
 │   ├── remote_edit_service.dart # koneksi hidup + unggah file remote
+│   ├── git_worker.dart          # operasi Git di isolate (argumen aman)
 │   └── preview_server.dart      # HTTP lokal + auto-reload
 ├── widgets/
 │   ├── file_explorer.dart       # pohon proyek + CRUD (dipakai home & editor)
@@ -886,6 +887,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | SFTP tidak bisa dibuka padahal terminal jalan | server mungkin menonaktifkan subsistem SFTP (`Subsystem sftp` di `sshd_config`). Terminal tetap bisa dipakai |
 | Ikon awan merah di file remote / gagal simpan | koneksi SSH terputus. Ketuk ikon awan → **Buka sesi SSH**, tunggu tersambung, lalu **Simpan sekarang**. Perubahan tetap tersimpan di cache lokal, jadi tidak hilang |
 | File remote tidak mau dibuka di editor | hanya file teks sampai 2 MB. File lebih besar atau biner silakan **Unduh ke proyek** lalu buka dari pohon proyek |
+| "Gagal membuka Git: Illegal argument in isolate message" | sudah diperbaiki di v1.23.2: operasi Git kini memakai `GitWorker` statis yang hanya mengirim argumen primitif ke isolate; perbarui APK |
 | Git tidak bisa diinisialisasi / error saat menekan Inisialisasi | mulai v1.21 inisialisasi berjalan langsung tanpa isolate dan bagian opsional yang gagal tidak lagi membatalkan seluruh layar; coba lagi setelah memastikan folder proyek bisa ditulis |
 | Update APK ditolak "App not installed" | signature APK lama berbeda. Ekspor ZIP proyek, uninstall sekali, install APK baru, lalu impor. Mulai v1.20.1 signing key stabil sehingga update berikutnya tidak perlu uninstall |
 | Impor folder ditolak / "Folder tidak bisa dibaca" | izinkan akses folder saat diminta; kalau penyedia memblokir, pakai **Impor ZIP** atau **Impor file** |

@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.23.1)
+## 1. Status sekarang (v1.23.2)
 
 Sudah jalan di source:
 
@@ -310,7 +310,10 @@ pernah menimpa commit lokal tanpa persetujuan.
       terbuka (versi ini memakai isi editor sebagai sumber terakhir)
 
 **v1.23.1** menutup channel shell yang telanjur terbuka kalau layar sesi
-ditinggalkan tepat saat koneksi masih menyambung.
+ditinggalkan tepat saat koneksi masih menyambung. **v1.23.2** memindahkan semua
+operasi Git ke `GitWorker` statis supaya closure isolate tidak lagi membawa
+`GitScreenState`/`WidgetsFlutterBinding` (error "Illegal argument in isolate
+message").
 
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
@@ -521,7 +524,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.23.1+36` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.23.2+37` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

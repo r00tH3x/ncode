@@ -1,0 +1,161 @@
+import 'dart:isolate';
+
+import '../core/git_remote.dart';
+import '../core/git_repository.dart';
+
+/// Operasi Git yang dijalankan di isolate terpisah.
+///
+/// Semua fungsi di sini statis dan hanya menangkap argumen primitif/sendable,
+/// bukan `State`/`BuildContext`. Dengan begitu closure yang dikirim ke isolate
+/// tidak ikut membawa `WidgetsFlutterBinding` atau objek Flutter lain yang
+/// tidak bisa dikirim antar-isolate.
+class GitWorker {
+  const GitWorker._();
+
+  static Future<GitStatus> status(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).status());
+  }
+
+  static Future<List<GitCommitInfo>> log(
+    String rootPath, {
+    int limit = 80,
+  }) {
+    return Isolate.run(
+      () => GitRepository(rootPath).log(limit: limit),
+    );
+  }
+
+  static Future<List<GitBranchInfo>> branches(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).branches());
+  }
+
+  static Future<Map<String, String>> remoteBranches(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).remoteBranches());
+  }
+
+  static Future<({String name, String email})> user(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).user());
+  }
+
+  static Future<void> stageFile(String rootPath, String path) {
+    return Isolate.run(() => GitRepository(rootPath).stageFile(path));
+  }
+
+  static Future<void> unstageFile(String rootPath, String path) {
+    return Isolate.run(() => GitRepository(rootPath).unstageFile(path));
+  }
+
+  static Future<void> stageAll(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).stageAll());
+  }
+
+  static Future<void> unstageAll(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).unstageAll());
+  }
+
+  static Future<void> discardWorkingFile(String rootPath, String path) {
+    return Isolate.run(
+      () => GitRepository(rootPath).discardWorkingFile(path),
+    );
+  }
+
+  static Future<GitCommitInfo> commitStaged(String rootPath, String message) {
+    return Isolate.run(
+      () => GitRepository(rootPath).commitStaged(message),
+    );
+  }
+
+  static Future<GitCommitInfo> amendCommit(String rootPath, String message) {
+    return Isolate.run(
+      () => GitRepository(rootPath).amendCommit(message),
+    );
+  }
+
+  static Future<void> undoLastCommit(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).undoLastCommit());
+  }
+
+  static Future<void> setUser(String rootPath, String name, String email) {
+    return Isolate.run(() => GitRepository(rootPath).setUser(name, email));
+  }
+
+  static Future<void> setRemoteUrl(String rootPath, String url) {
+    return Isolate.run(() => GitRepository(rootPath).setRemoteUrl(url));
+  }
+
+  static Future<void> deleteBranch(
+    String rootPath,
+    String name, {
+    bool force = false,
+  }) {
+    return Isolate.run(
+      () => GitRepository(rootPath).deleteBranch(name, force: force),
+    );
+  }
+
+  static Future<void> checkoutRemoteBranch(String rootPath, String name) {
+    return Isolate.run(
+      () => GitRepository(rootPath).checkoutRemoteBranch(name),
+    );
+  }
+
+  static Future<void> createBranch(
+    String rootPath,
+    String name, {
+    bool checkout = false,
+  }) {
+    return Isolate.run(
+      () => GitRepository(rootPath).createBranch(name, checkout: checkout),
+    );
+  }
+
+  static Future<void> switchBranch(String rootPath, String name) {
+    return Isolate.run(() => GitRepository(rootPath).switchBranch(name));
+  }
+
+  static Future<GitCommitInfo> restoreProjectFromCommit(
+    String rootPath,
+    String hash,
+  ) {
+    return Isolate.run(
+      () => GitRepository(rootPath).restoreProjectFromCommit(hash),
+    );
+  }
+
+  static Future<GitFetchResult> fetch(
+    String rootPath,
+    GitRemoteCredentials credentials,
+  ) {
+    return Isolate.run(
+      () => GitRemote(
+        GitRepository(rootPath),
+        credentials: credentials,
+      ).fetch(),
+    );
+  }
+
+  static Future<GitPullResult> pull(
+    String rootPath,
+    GitRemoteCredentials credentials,
+  ) {
+    return Isolate.run(
+      () => GitRemote(
+        GitRepository(rootPath),
+        credentials: credentials,
+      ).pull(),
+    );
+  }
+
+  static Future<GitPushResult> push(
+    String rootPath,
+    GitRemoteCredentials credentials, {
+    bool force = false,
+  }) {
+    return Isolate.run(
+      () => GitRemote(
+        GitRepository(rootPath),
+        credentials: credentials,
+      ).push(force: force),
+    );
+  }
+}
