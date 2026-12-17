@@ -1,14 +1,16 @@
-/// Model dan validasi plugin deklaratif Ncode.
+/// Model dan validasi plugin Ncode.
 ///
-/// Plugin hanya berisi JSON (tema, snippet, template) dan tidak pernah
-/// menjalankan kode arbitrer. Bagian ini murni Dart supaya bisa diuji tanpa
-/// perangkat Android.
+/// Plugin berisi JSON (tema, snippet, template) dan opsional script sandbox
+/// Ncode Script (`.ncs`). Script tidak pernah mendapat akses file, jaringan,
+/// atau proses. Bagian ini murni Dart supaya bisa diuji tanpa perangkat Android.
 library;
 
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+
+import 'plugin_script.dart';
 
 const int kPluginMaxArchiveBytes = 4 * 1024 * 1024;
 const int kPluginMaxArchiveEntries = 200;
@@ -19,6 +21,7 @@ const int kPluginMaxSnippets = 100;
 const int kPluginMaxTemplates = 20;
 const int kPluginMaxTemplateFiles = 50;
 const int kPluginMaxTemplateBytes = 512 * 1024;
+const int kPluginMaxCommands = 30;
 
 /// Awalan ID global untuk tema milik plugin.
 const String kPluginThemeIdPrefix = 'plugin:';
@@ -113,6 +116,24 @@ class PluginTemplateDefinition {
   final List<PluginTemplateFileDefinition> files;
 }
 
+class PluginCommandDefinition {
+  const PluginCommandDefinition({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.scriptPath,
+    required this.source,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String scriptPath;
+
+  /// Isi script sandbox yang sudah tervalidasi sintaksnya.
+  final String source;
+}
+
 class PluginDefinition {
   const PluginDefinition({
     required this.id,
@@ -123,6 +144,7 @@ class PluginDefinition {
     required this.themes,
     required this.snippets,
     required this.templates,
+    required this.commands,
   });
 
   final String id;
@@ -133,12 +155,19 @@ class PluginDefinition {
   final List<PluginThemeDefinition> themes;
   final List<PluginSnippetDefinition> snippets;
   final List<PluginTemplateDefinition> templates;
+  final List<PluginCommandDefinition> commands;
 
-  bool get isEmpty => themes.isEmpty && snippets.isEmpty && templates.isEmpty;
+  bool get isEmpty =>
+      themes.isEmpty &&
+      snippets.isEmpty &&
+      templates.isEmpty &&
+      commands.isEmpty;
 
   String themeGlobalId(String localId) => pluginThemeGlobalId(id, localId);
 
   String templateGlobalId(String localId) => 'plugin:$id:$localId';
+
+  String commandGlobalId(String localId) => 'plugin:$id:$localId';
 }
 
 /// Hasil dekode plugin: definisi tervalidasi beserta file teksnya.
@@ -338,9 +367,14 @@ DecodedPlugin parsePluginFiles(Map<String, String> files) {
     templates.add(template);
   }
 
-  if (themes.isEmpty && snippets.isEmpty && templates.isEmpty) {
+  final commands = _parsePluginCommands(files, contributes['commands']);
+
+  if (themes.isEmpty &&
+      snippets.isEmpty &&
+      templates.isEmpty &&
+      commands.isEmpty) {
     throw const PluginFormatException(
-      'Plugin tidak memiliki tema, snippet, atau template.',
+      'Plugin tidak memiliki tema, snippet, template, atau perintah.',
     );
   }
 
@@ -353,11 +387,113 @@ DecodedPlugin parsePluginFiles(Map<String, String> files) {
     themes: List<PluginThemeDefinition>.unmodifiable(themes),
     snippets: List<PluginSnippetDefinition>.unmodifiable(snippets),
     templates: List<PluginTemplateDefinition>.unmodifiable(templates),
+    commands: List<PluginCommandDefinition>.unmodifiable(commands),
   );
   return DecodedPlugin(
     definition: definition,
     files: Map<String, String>.unmodifiable(files),
   );
+}
+
+/// Memvalidasi daftar perintah plugin beserta script sandbox-nya.
+///
+/// Item `contributes.commands` boleh berupa objek langsung atau path file
+/// JSON deskriptor. Script dirujuk lewat field `script` dengan ekstensi
+/// `.ncs` dan wajib lolos validasi sintaks.
+List<PluginCommandDefinition> _parsePluginCommands(
+  Map<String, String> files,
+  Object? rawCommands,
+) {
+  if (rawCommands == null) {
+    return const <PluginCommandDefinition>[];
+  }
+  if (rawCommands is! List || rawCommands.length > kPluginMaxCommands) {
+    throw const PluginFormatException(
+      'Perintah plugin tidak valid.',
+      'contributes.commands',
+    );
+  }
+  final result = <PluginCommandDefinition>[];
+  final ids = <String>{};
+  for (var i = 0; i < rawCommands.length; i++) {
+    final item = rawCommands[i];
+    Map<String, Object?> descriptor;
+    var fallbackId = 'perintah-${i + 1}';
+    var fallbackName = fallbackId;
+    if (item is Map) {
+      descriptor = item.cast<String, Object?>();
+    } else if (item is String) {
+      final path = _normalizeContributionPath(item);
+      if (path == null) {
+        throw PluginFormatException('Path file plugin tidak valid.', item);
+      }
+      descriptor = _decodeObject(
+        _referencedFile(files, path),
+        'Perintah plugin tidak valid.',
+        path,
+      );
+      final base = _baseNameWithoutJson(path);
+      fallbackId = base;
+      fallbackName = base;
+    } else {
+      throw const PluginFormatException(
+        'Perintah plugin tidak valid.',
+        'contributes.commands',
+      );
+    }
+
+    final id = _optionalString(descriptor['id'], fallbackId).trim();
+    if (!_validLocalId(id)) {
+      throw PluginFormatException('ID perintah plugin tidak valid.', id);
+    }
+    if (!ids.add(id)) {
+      throw PluginFormatException('ID perintah plugin tidak valid.', id);
+    }
+    final name = _optionalString(descriptor['name'], fallbackName).trim();
+    if (name.isEmpty || name.length > 80) {
+      throw const PluginFormatException('Perintah plugin tidak valid.', 'name');
+    }
+    final description = _optionalString(descriptor['description'], '');
+    if (description.length > 200) {
+      throw const PluginFormatException(
+        'Perintah plugin tidak valid.',
+        'description',
+      );
+    }
+    final rawScript = descriptor['script'];
+    if (rawScript is! String) {
+      throw const PluginFormatException(
+        'Perintah plugin tidak valid.',
+        'script',
+      );
+    }
+    final scriptPath = _normalizeScriptPath(rawScript);
+    if (scriptPath == null) {
+      throw PluginFormatException('Path file plugin tidak valid.', rawScript);
+    }
+    final source = _referencedFile(files, scriptPath);
+    if (utf8.encode(source).length > kPluginScriptMaxCodeBytes) {
+      throw PluginFormatException('File plugin terlalu besar.', scriptPath);
+    }
+    try {
+      validatePluginScript(source);
+    } on PluginScriptException catch (error) {
+      throw PluginFormatException(
+        'Script plugin tidak valid.',
+        '$id: ${error.detail ?? error.message}',
+      );
+    }
+    result.add(
+      PluginCommandDefinition(
+        id: id,
+        name: name,
+        description: description,
+        scriptPath: scriptPath,
+        source: source,
+      ),
+    );
+  }
+  return result;
 }
 
 /// Memvalidasi file JSON tema plugin.
@@ -713,6 +849,25 @@ String? _normalizeContributionPath(String raw) {
   }
   path = parts.join('/');
   if (!path.toLowerCase().endsWith('.json')) {
+    return null;
+  }
+  return path;
+}
+
+String? _normalizeScriptPath(String raw) {
+  var path = raw.trim().replaceAll('\\', '/');
+  if (path.isEmpty || path.startsWith('/') || path.length > 200) {
+    return null;
+  }
+  final parts = <String>[];
+  for (final part in path.split('/')) {
+    if (part.isEmpty || part == '.' || part == '..') {
+      return null;
+    }
+    parts.add(part);
+  }
+  path = parts.join('/');
+  if (!path.toLowerCase().endsWith('.ncs')) {
     return null;
   }
   return path;

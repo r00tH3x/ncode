@@ -107,8 +107,8 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
             const SizedBox(height: 8),
             Text(
               context.tr(
-                'Impor ZIP berisi tema, snippet, atau template untuk '
-                'menambah isi Ncode tanpa menjalankan kode.',
+                'Impor ZIP berisi tema, snippet, template, atau perintah '
+                'script sandbox untuk menambah isi Ncode.',
               ),
               textAlign: TextAlign.center,
               style: TextStyle(color: scheme.onSurfaceVariant),
@@ -234,6 +234,13 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
     if (plugin.templates.isNotEmpty) {
       parts.add(
         context.tr('{count} template', {'count': plugin.templates.length}),
+      );
+    }
+    if (plugin.commands.isNotEmpty) {
+      parts.add(
+        context.tr('{count} perintah plugin', {
+          'count': plugin.commands.length,
+        }),
       );
     }
     return parts.join(' · ');
@@ -498,6 +505,10 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
                   'Template',
                   plugin.templates.map((template) => template.name).toList(),
                 ),
+                section(
+                  'Perintah',
+                  plugin.commands.map((command) => command.name).toList(),
+                ),
               ],
             ),
           ),
@@ -522,7 +533,15 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
   "contributes": {
     "themes": ["themes/senja.json"],
     "snippets": ["snippets/contoh.json"],
-    "templates": ["templates/starter.json"]
+    "templates": ["templates/starter.json"],
+    "commands": [
+      {
+        "id": "urutkan-baris",
+        "name": "Urutkan baris",
+        "description": "Urutkan baris dokumen A-Z",
+        "script": "scripts/urutkan.ncs"
+      }
+    ]
   }
 }
 
@@ -551,7 +570,12 @@ templates/starter.json
   "folderName": "starter",
   "icon": "code",
   "files": {"index.html": "<h1>Halo</h1>"}
-}''';
+}
+
+scripts/urutkan.ncs
+let lines = text.lines();
+lines.sort();
+return { text: lines.join("\n"), message: "Baris diurutkan." };''';
 
     showDialog<void>(
       context: context,
@@ -564,9 +588,11 @@ templates/starter.json
             children: [
               Text(
                 dialogContext.tr(
-                  'Plugin hanya berisi file JSON dan tidak menjalankan kode. '
-                  'Impor sebagai ZIP berisi plugin.json di akar atau dalam '
-                  'satu folder.',
+                  'Plugin berisi JSON dan script sandbox Ncode Script (.ncs). '
+                  'Script hanya menerima teks, pilihan, bahasa, dan nama file; '
+                  'tidak ada akses file, jaringan, atau perintah sistem. Impor '
+                  'sebagai ZIP berisi plugin.json di akar atau dalam satu '
+                  'folder.',
                 ),
               ),
               const SizedBox(height: 12),

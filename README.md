@@ -168,11 +168,12 @@ sendiri).
   file yang sudah ada.
 - **Snippet buatan sendiri** — simpan potongan kode dengan kata kunci, bahasa,
   dan penanda kursor `$0`. Snippet muncul di autocomplete bersama saran bawaan.
-- **Plugin deklaratif** — impor ZIP berisi `plugin.json` untuk menambah tema
-  editor, snippet, dan template proyek. Plugin bisa diaktifkan, dinonaktifkan,
-  ditimpa, atau dihapus dari **Pengaturan → Plugin**; tidak ada kode Dart/JS
-  yang dijalankan dan plugin tidak menyentuh file proyek sampai kamu memilih
-  template plugin.
+- **Plugin + perintah sandbox** — impor ZIP berisi `plugin.json` untuk
+  menambah tema editor, snippet, template proyek, dan perintah **Ncode
+  Script** (`.ncs`). Plugin bisa diaktifkan, dinonaktifkan, ditimpa, atau
+  dihapus dari **Pengaturan → Plugin**. Script berjalan di sandbox murni
+  Dart tanpa akses file, jaringan, atau proses; plugin tidak menyentuh file
+  proyek sampai kamu memilih template plugin atau menjalankan perintahnya.
 - **Riwayat file lokal** — snapshot otomatis setiap kali file disimpan
   (maksimal tiap 45 detik, 20 snapshot per file). Menu **Riwayat file**
   menampilkan **diff** antara snapshot dan isi editor, lengkap dengan jumlah
@@ -354,6 +355,39 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   Contoh lengkap muncul di dialog **Format plugin** dalam aplikasi. Plugin
   tema langsung masuk daftar **Tema editor**, snippet masuk autocomplete dan
   daftar snippet, dan template masuk **Proyek dari template**.
+
+- **Perintah plugin (Ncode Script)** — tambahkan `commands` di
+  `contributes`:
+
+  ```json
+  "commands": [
+    {
+      "id": "urutkan-baris",
+      "name": "Urutkan baris",
+      "description": "Urutkan baris dokumen A-Z",
+      "script": "scripts/urutkan.ncs"
+    }
+  ]
+  ```
+
+  Contoh `scripts/urutkan.ncs`:
+
+  ```js
+  let lines = text.lines();
+  lines.sort();
+  return { text: lines.join("\n"), message: "Baris diurutkan." };
+  ```
+
+  Perintah aktif muncul di **⋮ → Perintah plugin** saat editor terbuka.
+  Script menerima variabel `text`, `selection`, `selectionStart`,
+  `selectionEnd`, `language`, dan `fileName`; boleh memakai `let`/`const`,
+  `if`/`else`, `while`, `for`, `for-of`, fungsi + rekursi, array, objek,
+  operator umum, metode teks/daftar/objek (`split`, `trim`, `slice`,
+  `replaceAll`, `push`, `sort`, `map`, `filter`, `join`, dll.), serta builtin
+  `len`, `lines`, `range`, `str`, `fail`. Kembalikan string (mengganti seluruh
+  teks) atau objek `{ text, message }`; hasil edit bisa di-undo. Batas
+  sandbox: 200.000 langkah, 750 ms, kedalaman fungsi 64, teks 2 juta karakter,
+  tanpa `eval`/import/akses file/jaringan/proses.
 - **Riwayat file** (khusus editor) — pilih snapshot untuk melihat **diff**
   baris per baris terhadap isi editor, lalu **Pulihkan**. Pemulihan tetap
   bisa di-undo.
@@ -812,7 +846,8 @@ lib/
 │   └── specs.dart               # kata kunci, tag, atribut, snippet
 ├── core/
 │   ├── app_info.dart            # nama & versi tampilan (rebranding)
-│   ├── plugin.dart              # model + validasi plugin deklaratif
+│   ├── plugin.dart              # model + validasi plugin + commands
+│   ├── plugin_script.dart       # interpreter sandbox Ncode Script
 │   ├── dev_server.dart          # server HTTP statis/SPA/proxy/auth/log
 │   ├── dev_server_config.dart   # profil + konfigurasi server per proyek
 │   ├── editor_theme.dart        # daftar tema syntax highlight
@@ -839,7 +874,7 @@ lib/
 │   ├── project_io_service.dart  # impor file/folder/ZIP + ekspor + share
 │   ├── template_service.dart    # template proyek bawaan
 │   ├── snippet_service.dart     # snippet buatan pengguna
-│   ├── plugin_service.dart      # pasang/aktifkan/hapus plugin deklaratif
+│   ├── plugin_service.dart      # pasang/aktifkan/hapus plugin + perintah
 │   ├── local_history_service.dart   # snapshot file untuk pemulihan
 │   ├── dev_server_service.dart  # start/stop, profil, URL, log server
 │   ├── dev_server_foreground.dart   # jembatan foreground service Android
@@ -857,6 +892,7 @@ lib/
 │   ├── sqlite_data_grid.dart    # grid hasil query / data tabel
 │   ├── sftp_browser.dart        # jelajah + transfer file SFTP
 │   ├── remote_status_button.dart # status file remote di toolbar editor
+│   ├── plugin_commands_sheet.dart # daftar perintah plugin aktif
 │   └── completion_bar.dart      # bar saran di atas keyboard
 └── screens/
     ├── home_screen.dart         # beranda: pohon proyek + menu alat
@@ -954,12 +990,14 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   Hanya utilitas yang tersedia di Android yang bisa dipakai; Python, Node.js,
   Git, `vim`, `htop`, dan aplikasi layar penuh belum didukung. Perintah
   berjalan di sandbox aplikasi, dan `cd` dibatasi ke dalam folder proyek.
-- **Plugin** bersifat deklaratif: hanya JSON untuk tema, snippet, dan
-  template. Tidak ada eksekusi kode arbitrer (Dart/JS), perintah plugin, atau
-  akses file di luar folder plugin dan aksi template yang dipilih pengguna.
-  Plugin disimpan di folder privat aplikasi dan divalidasi ketat (ID, path,
-  ukuran, jumlah file); plugin rusak ditandai dan bisa dihapus dari layar
-  plugin.
+- **Plugin** berisi JSON (tema, snippet, template) dan opsional perintah
+  **Ncode Script** (`.ncs`) yang dijalankan interpreter sandbox murni Dart —
+  bukan QuickJS/WASM/JavaScript penuh dan bukan Dart arbitrer. Script hanya
+  menerima teks/pilihan/nama file dan dibatasi langkah, waktu, kedalaman
+  fungsi, serta ukuran; tidak ada akses file, jaringan, proses, atau pustaka
+  sistem. Plugin disimpan di folder privat aplikasi dan divalidasi ketat (ID,
+  path, sintaks script, ukuran, jumlah file); plugin rusak ditandai dan bisa
+  dihapus dari layar plugin.
 - File biner tidak bisa dibuka. File ≥ 5 MB tidak bisa diedit: dibuka di
   penampil halaman hanya-baca; file kode berat dan file 1–5 MB memakai mode ringan
   tanpa highlight,
@@ -1017,7 +1055,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
 - Git lanjutan (deteksi rename, Git LFS, shallow clone, SSH agent).
 - AI completion opsional (endpoint sendiri + API key).
-- Plugin tahap 2: sandbox kode (QuickJS/WASM) atau perintah plugin terbatas.
+- Plugin tahap 3: dukungan QuickJS/WASM atau API editor yang lebih kaya.
 
 ---
 
@@ -1055,6 +1093,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Snippet tidak muncul | pastikan bahasa snippet `any` atau sesuai file, dan kata kunci diketik sebagai awalan |
 | Plugin gagal diimpor | pastikan ZIP berisi `plugin.json` yang valid di akar atau dalam satu folder, rujukan file tema/snippet/template ada di dalam ZIP, path tidak memakai `..`, dan ukuran ZIP di bawah 4 MB. Pesan kesalahan di layar plugin menyebutkan bagian yang bermasalah |
 | Tema plugin hilang setelah plugin dinonaktifkan | tema plugin hanya tersedia saat plugin aktif; aplikasi otomatis kembali ke Monokai Sublime bila tema itu sedang dipakai |
+| Perintah plugin tidak muncul di menu | pastikan plugin aktif di **Pengaturan → Plugin**, file `.ncs` lolos validasi saat impor, dan sudah ada dokumen yang terbuka di editor |
+| Perintah plugin gagal dijalankan | periksa pesan kesalahan di bawah layar: batas langkah/waktu/ukuran atau kesalahan script. Perbaiki `.ncs` lalu impor ulang ZIP plugin |
 | Riwayat kosong | snapshot dibuat saat file disimpan; tunggu auto-save atau tekan simpan |
 | `flutter analyze` banyak warning | warning deprecation dari Flutter baru, tidak menggagalkan build |
 | Build gagal di dalam `flutter_code_editor` | pakai Flutter **3.24.x** (versi yang dipakai CI); package editor ini belum diperbarui untuk Flutter terbaru |

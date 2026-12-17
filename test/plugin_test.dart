@@ -76,6 +76,29 @@ Map<String, String> sampleFiles({String prefix = ''}) {
   return files;
 }
 
+Map<String, String> commandFiles({String prefix = ''}) {
+  return <String, String>{
+    '${prefix}plugin.json': jsonEncode(<String, Object?>{
+      'id': 'com.contoh.alat',
+      'name': 'Alat Teks',
+      'version': '1.0.0',
+      'contributes': <String, Object?>{
+        'commands': <Object?>[
+          <String, Object?>{
+            'id': 'urutkan-baris',
+            'name': 'Urutkan baris',
+            'description': 'Urutkan baris dokumen A-Z',
+            'script': 'scripts/urutkan.ncs',
+          },
+        ],
+      },
+    }),
+    '${prefix}scripts/urutkan.ncs': 'let lines = text.lines();\n'
+        'lines.sort();\n'
+        'return lines.join("\\n");',
+  };
+}
+
 void main() {
   group('parse plugin files', () {
     test('membaca tema, snippet, dan template dengan path aman', () {
@@ -382,6 +405,132 @@ void main() {
           fallbackId: 'kosong',
           fallbackName: 'Kosong',
         ),
+        throwsA(isA<PluginFormatException>()),
+      );
+    });
+  });
+
+  group('perintah plugin sandbox', () {
+    test('membaca perintah inline dan script .ncs', () {
+      final decoded = parsePluginFiles(commandFiles());
+      final plugin = decoded.definition;
+      expect(plugin.commands, hasLength(1));
+      final command = plugin.commands.single;
+      expect(command.id, 'urutkan-baris');
+      expect(command.name, 'Urutkan baris');
+      expect(command.description, 'Urutkan baris dokumen A-Z');
+      expect(command.scriptPath, 'scripts/urutkan.ncs');
+      expect(command.source, contains('lines.sort'));
+      expect(plugin.commandGlobalId('urutkan-baris'),
+          'plugin:com.contoh.alat:urutkan-baris');
+      expect(plugin.isEmpty, isFalse);
+    });
+
+    test('membaca perintah dari file deskriptor JSON', () {
+      final files = commandFiles();
+      files['plugin.json'] = jsonEncode(<String, Object?>{
+        'id': 'com.contoh.alat',
+        'name': 'Alat Teks',
+        'version': '1.0.0',
+        'contributes': <String, Object?>{
+          'commands': <String>['commands/urutkan.json'],
+        },
+      });
+      files['commands/urutkan.json'] = jsonEncode(<String, Object?>{
+        'id': 'urutkan-baris',
+        'name': 'Urutkan baris',
+        'script': 'scripts/urutkan.ncs',
+      });
+      final plugin = parsePluginFiles(files).definition;
+      expect(plugin.commands.single.id, 'urutkan-baris');
+      expect(plugin.commands.single.description, '');
+    });
+
+    test('membaca ZIP plugin berisi perintah dalam folder pembungkus', () {
+      final decoded =
+          decodePluginArchive(buildZip(commandFiles(prefix: 'alat/')));
+      expect(decoded.definition.commands, hasLength(1));
+      expect(decoded.files.containsKey('scripts/urutkan.ncs'), isTrue);
+    });
+
+    test('menolak script yang hilang atau ekstensi salah', () {
+      final missing = commandFiles()..remove('scripts/urutkan.ncs');
+      expect(
+        () => parsePluginFiles(missing),
+        throwsA(isA<PluginFormatException>()),
+      );
+      final wrongExtension = commandFiles();
+      final manifest = jsonDecode(wrongExtension['plugin.json']!) as Map;
+      final contributes = manifest['contributes'] as Map;
+      final commands = contributes['commands'] as List;
+      (commands.first as Map)['script'] = 'scripts/urutkan.json';
+      wrongExtension['plugin.json'] = jsonEncode(manifest);
+      expect(
+        () => parsePluginFiles(wrongExtension),
+        throwsA(isA<PluginFormatException>()),
+      );
+    });
+
+    test('menolak path script traversal dan keluar folder', () {
+      for (final path in <String>[
+        '../jahat.ncs',
+        '/tmp/jahat.ncs',
+        'a/../b.ncs'
+      ]) {
+        final files = commandFiles();
+        final manifest = jsonDecode(files['plugin.json']!) as Map;
+        final contributes = manifest['contributes'] as Map;
+        final commands = contributes['commands'] as List;
+        (commands.first as Map)['script'] = path;
+        files['plugin.json'] = jsonEncode(manifest);
+        expect(
+          () => parsePluginFiles(files),
+          throwsA(isA<PluginFormatException>()),
+        );
+      }
+    });
+
+    test('menolak script dengan sintaks rusak', () {
+      final files = commandFiles();
+      files['scripts/urutkan.ncs'] = 'let lines = text.lines(;';
+      expect(
+        () => parsePluginFiles(files),
+        throwsA(isA<PluginFormatException>()),
+      );
+    });
+
+    test('menolak ID perintah ganda dan nama kosong', () {
+      final duplicate = commandFiles();
+      final manifest = jsonDecode(duplicate['plugin.json']!) as Map;
+      final contributes = manifest['contributes'] as Map;
+      final commands = contributes['commands'] as List;
+      commands.add(<String, Object?>{
+        'id': 'urutkan-baris',
+        'name': 'Duplikat',
+        'script': 'scripts/urutkan.ncs',
+      });
+      duplicate['plugin.json'] = jsonEncode(manifest);
+      expect(
+        () => parsePluginFiles(duplicate),
+        throwsA(isA<PluginFormatException>()),
+      );
+
+      final noName = commandFiles();
+      final manifest2 = jsonDecode(noName['plugin.json']!) as Map;
+      final commands2 = (manifest2['contributes'] as Map)['commands'] as List;
+      (commands2.first as Map)['name'] = '  ';
+      noName['plugin.json'] = jsonEncode(manifest2);
+      expect(
+        () => parsePluginFiles(noName),
+        throwsA(isA<PluginFormatException>()),
+      );
+    });
+
+    test('menolak script yang terlalu besar', () {
+      final files = commandFiles();
+      files['scripts/urutkan.ncs'] = 'a' * 70000;
+      expect(
+        () => parsePluginFiles(files),
         throwsA(isA<PluginFormatException>()),
       );
     });

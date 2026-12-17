@@ -16,6 +16,7 @@ import '../core/file_utils.dart';
 import '../core/formatter.dart';
 import '../core/i18n.dart';
 import '../core/language_registry.dart';
+import '../core/plugin_script.dart';
 import '../models/editor_document.dart';
 import '../services/editor_session.dart';
 import '../services/file_open_service.dart';
@@ -32,6 +33,7 @@ import '../widgets/find_replace_bar.dart';
 import '../widgets/history_sheet.dart';
 import '../widgets/import_progress_dialog.dart';
 import '../widgets/outline_sheet.dart';
+import '../widgets/plugin_commands_sheet.dart';
 import '../widgets/quick_open_sheet.dart';
 import '../widgets/remote_status_button.dart';
 import '../widgets/zip_export_dialog.dart';
@@ -197,6 +199,8 @@ class _EditorScreenState extends State<EditorScreen> {
                     builder: (_) => const PluginManagerScreen(),
                   ),
                 );
+              } else if (value == 'plugin_commands') {
+                await _runPluginCommand();
               } else if (value == 'go_to_line') {
                 final active = context.read<EditorSession>().active;
                 if (active != null) {
@@ -313,6 +317,11 @@ class _EditorScreenState extends State<EditorScreen> {
                 value: 'plugins',
                 child: Text(menuContext.tr('Kelola plugin')),
               ),
+              if (menuContext.read<PluginService>().commands.isNotEmpty)
+                PopupMenuItem<String>(
+                  value: 'plugin_commands',
+                  child: Text(menuContext.tr('Perintah plugin')),
+                ),
               PopupMenuItem<String>(
                 value: 'history',
                 child: Text(menuContext.tr('Riwayat file')),
@@ -918,6 +927,102 @@ class _EditorScreenState extends State<EditorScreen> {
           symbol.offset.clamp(0, doc.controller.text.length).toInt(),
         );
       },
+    );
+  }
+
+  Future<void> _runPluginCommand() async {
+    final active = context.read<EditorSession>().active;
+    if (active == null) {
+      return;
+    }
+    final entries = context.read<PluginService>().commands;
+    if (entries.isEmpty) {
+      _notify(context.tr('Tidak ada perintah plugin aktif.'));
+      return;
+    }
+    final entry = await showPluginCommandsSheet(context, entries);
+    if (entry == null || !mounted) {
+      return;
+    }
+    final controller = active.controller;
+    final text = controller.fullText;
+    final selection = controller.selection;
+    final length = text.length;
+    final start =
+        selection.isValid ? selection.start.clamp(0, length).toInt() : 0;
+    final end =
+        selection.isValid ? selection.end.clamp(0, length).toInt() : start;
+    final PluginScriptOutcome outcome;
+    try {
+      outcome = runPluginScript(
+        entry.command.source,
+        environment: PluginScriptEnvironment(
+          text: text,
+          selectionStart: start,
+          selectionEnd: end,
+          languageId: active.languageId,
+          fileName: active.title,
+        ),
+      );
+    } on PluginScriptException catch (error) {
+      final detail = error.detail;
+      final message = detail == null || detail.isEmpty
+          ? context.tr(error.message)
+          : '${context.tr(error.message)} ($detail)';
+      _notify(
+        context.tr('Gagal menjalankan perintah plugin: {error}', {
+          'error': message,
+        }),
+      );
+      return;
+    } catch (error) {
+      _notify(
+        context.tr('Gagal menjalankan perintah plugin: {error}', {
+          'error': error,
+        }),
+      );
+      return;
+    }
+    final resultText = outcome.text;
+    final message = outcome.message;
+    if (resultText == null || resultText == text) {
+      _notify(
+        message == null || message.isEmpty
+            ? context.tr('Tidak ada perubahan dari perintah plugin.')
+            : message,
+      );
+      return;
+    }
+
+    // Guard terhadap heuristik "auto close bracket" CodeController.
+    if (resultText.length == text.length + 1 &&
+        selection.isValid &&
+        selection.isCollapsed &&
+        resultText.isNotEmpty) {
+      final riskyOffset = start.clamp(0, resultText.length - 1).toInt();
+      final riskyChar = resultText[riskyOffset];
+      if (const <String>{'{', '[', '(', '`', '"', "'"}.contains(riskyChar)) {
+        controller.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: text.length,
+        );
+      }
+    }
+    final resultLength = resultText.length;
+    final newBase = selection.isValid
+        ? selection.baseOffset.clamp(0, resultLength).toInt()
+        : resultLength;
+    final newExtent = selection.isValid
+        ? selection.extentOffset.clamp(0, resultLength).toInt()
+        : resultLength;
+    controller.value = TextEditingValue(
+      text: resultText,
+      selection: TextSelection(baseOffset: newBase, extentOffset: newExtent),
+    );
+    _notify(
+      message == null || message.isEmpty
+          ? context.tr('Perintah plugin dijalankan.')
+          : message,
     );
   }
 

@@ -21,6 +21,19 @@ class PluginSnippetEntry {
   final PluginSnippetDefinition snippet;
 }
 
+/// Perintah sandbox dari plugin aktif beserta nama plugin asalnya.
+class PluginCommandEntry {
+  const PluginCommandEntry({
+    required this.pluginId,
+    required this.pluginName,
+    required this.command,
+  });
+
+  final String pluginId;
+  final String pluginName;
+  final PluginCommandDefinition command;
+}
+
 /// Plugin yang gagal dibaca dari folder plugin.
 class PluginLoadError {
   const PluginLoadError({
@@ -34,10 +47,11 @@ class PluginLoadError {
   final String? detail;
 }
 
-/// Mengelola plugin deklaratif di folder privat aplikasi.
+/// Mengelola plugin di folder privat aplikasi.
 ///
-/// Plugin hanya berisi tema, snippet, dan template JSON. Tidak ada kode yang
-/// dijalankan dan service ini tidak menyentuh file proyek.
+/// Plugin berisi tema, snippet, template JSON, dan opsional perintah script
+/// sandbox (`plugin_script.dart`). Script tidak mendapat akses file, jaringan,
+/// atau proses; service ini juga tidak menyentuh file proyek.
 class PluginService extends ChangeNotifier {
   static const String _disabledKey = 'plugins_disabled_v1';
 
@@ -94,6 +108,23 @@ class PluginService extends ChangeNotifier {
     for (final plugin in enabledPlugins) {
       for (final theme in plugin.themes) {
         result.add(_toEditorTheme(plugin, theme));
+      }
+    }
+    return result;
+  }
+
+  /// Semua perintah sandbox dari plugin aktif.
+  List<PluginCommandEntry> get commands {
+    final result = <PluginCommandEntry>[];
+    for (final plugin in enabledPlugins) {
+      for (final command in plugin.commands) {
+        result.add(
+          PluginCommandEntry(
+            pluginId: plugin.id,
+            pluginName: plugin.name,
+            command: command,
+          ),
+        );
       }
     }
     return result;

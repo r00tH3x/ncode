@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.31.0)
+## 1. Status sekarang (v1.32.0)
 
 Sudah jalan di source:
 
@@ -35,9 +35,10 @@ Sudah jalan di source:
 - **terminal lokal** — shell Android di folder proyek dengan `cd`, pipe,
   redirect, riwayat perintah, warna ANSI, stop, dan `open <file>`; tanpa PTY
   dan tanpa binary tambahan,
-- **plugin deklaratif** — impor ZIP berisi `plugin.json` untuk menambah
-  tema, snippet, dan template proyek; bisa diaktifkan/nonaktifkan/dihapus
-  tanpa menjalankan kode arbitrer,
+- **plugin deklaratif + sandbox script** — impor ZIP berisi `plugin.json`
+  untuk menambah tema, snippet, template proyek, dan perintah **Ncode Script**
+  (`.ncs`) yang berjalan di sandbox tanpa akses file/jaringan/proses; plugin
+  bisa diaktifkan/nonaktifkan/dihapus,
 - tema editor dan preferensi,
 - **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
 - **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
@@ -461,7 +462,32 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       dan hanya menulis file proyek saat pengguna memilih template plugin
 - [x] Tes murni: parsing manifest/tema/snippet/template, ZIP, dan penolakan
       path berbahaya
-- [ ] Tahap 2: sandbox kode (QuickJS/WASM) atau perintah sederhana (belum)
+- [x] Tahap 2 (v1.32): interpreter **Ncode Script** murni Dart untuk perintah
+      plugin (`.ncs`) dengan batas langkah/waktu/kedalaman/ukuran, tanpa akses
+      file, jaringan, proses, atau pustaka Dart; lihat bagian v1.32
+- [ ] Tahap 3: mesin QuickJS/WASM atau API editor yang lebih kaya (belum)
+
+### v1.32 — Sandbox script plugin tahap 2 (selesai)
+- [x] Interpreter Ncode Script murni Dart (`lib/core/plugin_script.dart`):
+      variabel, `if`/`else`, `while`, `for`, `for-of`, fungsi + rekursi,
+      array, objek, string/array/map methods, serta builtin `len`, `lines`,
+      `range`, `str`, `fail`
+- [x] Batas keamanan: maks. 200.000 langkah, 750 ms, kedalaman fungsi 64,
+      panjang teks 2 juta karakter, ukuran daftar/objek dan keluaran; tidak ada
+      akses file, jaringan, proses, `eval`, atau import pustaka
+- [x] `contributes.commands` di `plugin.json` (objek inline atau file JSON
+      deskriptor) merujuk script `.ncs`; sintaks divalidasi saat plugin
+      dipasang/dimuat sehingga plugin rusak langsung dilaporkan
+- [x] Menu **⋮ → Perintah plugin** di editor menampilkan daftar perintah
+      plugin aktif; script menerima `text`, `selection`, `selectionStart`,
+      `selectionEnd`, `language`, `fileName` dan mengembalikan teks baru atau
+      `{ text, message }`; hasil bisa di-undo
+- [x] Detail plugin menampilkan daftar perintah; dialog **Format plugin**
+      memuat contoh `commands` dan `.ncs`; plugin tanpa kontribusi tetap
+      ditolak dan plugin nonaktif tidak menjalankan perintah
+- [x] Tes murni: parser/interpreter (operator, kontrol alur, fungsi, metode,
+      objek), penolakan akses terlarang, batas langkah/waktu/rekursi/output,
+      serta validasi manifest `commands` dan path script
 
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
@@ -520,10 +546,10 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       troubleshooting `App not installed`
 - [ ] Keystore produksi Play Store (isi GitHub Secrets sebelum publikasi)
 
-### v2.1 — Sistem plugin (tahap 1 selesai di v1.31)
-Target awal: plugin **deklaratif** (tema, snippet, template, perintah
-sederhana), bukan kode arbitrer. Tahap 1 (v1.31) sudah mengirim tema,
-snippet, dan template lewat ZIP; tahap 2 tinggal sandbox kode/perintah.
+### v2.1 — Sistem plugin (tahap 1 & 2 selesai di v1.31–v1.32)
+Plugin **deklaratif** (tema, snippet, template) sudah dikirim di v1.31,
+disusul perintah script sandbox **Ncode Script** di v1.32. Belum ada akses
+file/jaringan/proses dan belum ada QuickJS/WASM.
 
 Struktur usulan:
 
@@ -555,8 +581,11 @@ Lalu di aplikasi:
 - plugin tema masuk ke daftar tema editor (`allEditorThemes`/`editorThemeById`),
 - plugin snippet masuk autocomplete dan daftar snippet,
 - plugin template masuk ke menu "New from template",
-- plugin **tidak** menjalankan kode dan tidak menyentuh file proyek kecuali
-  saat template plugin dipilih pengguna.
+- plugin perintah menjalankan `.ncs` lewat interpreter sandbox
+  (`lib/core/plugin_script.dart`) dengan batas langkah/waktu dan tanpa akses
+  file/jaringan/proses,
+- plugin tidak menyentuh file proyek kecuali saat template plugin dipilih
+  pengguna; perubahan teks dari perintah plugin bisa di-undo.
 
 Kalau nanti mau plugin berupa kode: pakai sandbox (QuickJS/WASM) dengan API
 terbatas. Jangan jalankan Dart/JS bebas dengan akses `dart:io` — risiko
@@ -674,10 +703,11 @@ memakainya.
 25. **v1.30 "Terminal lokal"** — shell Android di folder proyek dengan
     riwayat, ANSI, stop, dan `open <file>`; PTY penuh menyusul.
 26. **v1.31 "Plugin deklaratif"** — impor ZIP plugin untuk tema, snippet, dan
-    template proyek; tanpa kode arbitrer.
-27. **v2.0 "Git lanjutan & plugin"** — deteksi rename/Git LFS/shallow clone,
-    SSH agent, lalu sandbox plugin tahap 2 setelah ada pengguna aktif.
-28. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+    template proyek.
+27. **v1.32 "Sandbox script plugin"** — perintah plugin `.ncs` lewat
+    interpreter sandbox murni Dart dengan batas ketat; tanpa QuickJS/WASM.
+28. **v2.0 "Git lanjutan"** — deteksi rename/Git LFS/shallow clone, SSH agent.
+29. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -692,7 +722,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.31.0+47` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.32.0+48` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

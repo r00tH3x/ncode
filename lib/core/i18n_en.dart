@@ -1431,13 +1431,15 @@ const Map<String, String> kEnglishText = <String, String>{
   'Plugin bermasalah': 'Plugin problems',
   'Belum ada plugin': 'No plugins yet',
   'Impor plugin': 'Import plugin',
-  'Impor ZIP berisi tema, snippet, atau template untuk menambah isi Ncode tanpa menjalankan kode.':
-      'Import a ZIP containing themes, snippets, or templates to add content '
-          'to Ncode without running code.',
+  'Impor ZIP berisi tema, snippet, template, atau perintah script sandbox untuk menambah isi Ncode.':
+      'Import a ZIP containing themes, snippets, templates, or sandboxed '
+          'script commands to add content to Ncode.',
   'Lihat format plugin': 'View plugin format',
   'Format plugin': 'Plugin format',
-  'Plugin hanya berisi file JSON dan tidak menjalankan kode. Impor sebagai ZIP berisi plugin.json di akar atau dalam satu folder.':
-      'Plugins contain only JSON files and do not run code. Import a ZIP with '
+  'Plugin berisi JSON dan script sandbox Ncode Script (.ncs). Script hanya menerima teks, pilihan, bahasa, dan nama file; tidak ada akses file, jaringan, atau perintah sistem. Impor sebagai ZIP berisi plugin.json di akar atau dalam satu folder.':
+      'Plugins contain JSON and sandboxed Ncode Script (.ncs) files. Scripts '
+          'only receive the document text, selection, language, and file name; '
+          'there is no file, network, or system command access. Import a ZIP with '
           'plugin.json at the root or inside a single folder.',
   'Pilih file ZIP plugin': 'Choose plugin ZIP file',
   'Gagal memasang plugin: {error}': 'Failed to install plugin: {error}',
@@ -1464,9 +1466,20 @@ const Map<String, String> kEnglishText = <String, String>{
   '{count} tema': '{count} themes',
   '{count} snippet': '{count} snippets',
   '{count} template': '{count} templates',
+  '{count} perintah plugin': '{count} commands',
   'Tema': 'Theme',
   'Snippet': 'Snippet',
   'Template': 'Template',
+  'Perintah': 'Commands',
+  'Perintah plugin': 'Plugin commands',
+  'Perintah plugin dijalankan.': 'Plugin command ran.',
+  'Tidak ada perintah plugin aktif.': 'No active plugin commands.',
+  'Tidak ada perubahan dari perintah plugin.':
+      'The plugin command made no changes.',
+  'Dijalankan di sandbox tanpa akses file atau jaringan.':
+      'Runs in a sandbox without file or network access.',
+  'Gagal menjalankan perintah plugin: {error}':
+      'Failed to run plugin command: {error}',
 
   // Pesan kesalahan plugin
   'ZIP plugin rusak.': 'Plugin ZIP is corrupted.',
@@ -1490,8 +1503,18 @@ const Map<String, String> kEnglishText = <String, String>{
       'Template contains an unsafe file path.',
   'File yang dirujuk plugin tidak ditemukan.':
       'A file referenced by the plugin was not found.',
-  'Plugin tidak memiliki tema, snippet, atau template.':
-      'The plugin has no themes, snippets, or templates.',
+  'Plugin tidak memiliki tema, snippet, template, atau perintah.':
+      'The plugin has no themes, snippets, templates, or commands.',
+  'Perintah plugin tidak valid.': 'Plugin command is not valid.',
+  'ID perintah plugin tidak valid.': 'Invalid plugin command ID.',
+  'Script plugin tidak valid.': 'Plugin script is not valid.',
+  'Script plugin gagal dijalankan.': 'Plugin script failed to run.',
+  'Batas eksekusi script terlampaui.': 'Script execution limit exceeded.',
+  'Pemanggilan fungsi script terlalu dalam.':
+      'Script function call depth exceeded.',
+  'Waktu eksekusi script habis.': 'Script execution timed out.',
+  'Hasil script tidak valid.': 'Script result is not valid.',
+  'Hasil script terlalu besar.': 'Script result is too large.',
   'ID plugin sudah dipakai.': 'Plugin ID is already in use.',
   'Folder plugin belum siap.': 'Plugin folder is not ready.',
   'Plugin tidak bisa dibaca.': 'Plugin cannot be read.',
