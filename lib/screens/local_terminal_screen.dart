@@ -81,6 +81,7 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
 
   Timer? _repaintTimer;
   bool _running = false;
+  bool _completing = false;
   bool _stickToBottom = true;
   bool _welcomeWritten = false;
   bool _suppressInputChange = false;
@@ -281,9 +282,18 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
   }
 
   Future<void> _completeInput() async {
-    if (_running) {
+    if (_running || _completing) {
       return;
     }
+    _completing = true;
+    try {
+      await _completeInputNow();
+    } finally {
+      _completing = false;
+    }
+  }
+
+  Future<void> _completeInputNow() async {
     final text = _input.text;
     final selection = _input.selection;
     final cursor = selection.isValid
@@ -1074,7 +1084,7 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
               child: TextField(
                 controller: _input,
                 focusNode: _inputFocus,
-                enabled: !_running,
+                readOnly: _running,
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 13,
