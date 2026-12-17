@@ -1413,7 +1413,10 @@ const Map<String, String> kEnglishText = <String, String>{
       '  open <file>   buka file di editor\n'
       '  history       tampilkan riwayat perintah\n'
       '  exit          tutup terminal\n'
-      '\nPerintah lain dijalankan lewat shell Android '
+      '\nDengan keyboard fisik: Tab melengkapi perintah/path, '
+      'panah atas/bawah membuka riwayat persisten, Ctrl+C menghentikan '
+      'perintah, Ctrl+L membersihkan layar.\n'
+      'Perintah lain dijalankan lewat shell Android '
       '(pipe dan redirect didukung).\n': 'Built-in commands:\n'
       '  cd <folder>   change folder inside the project\n'
       '  pwd           show the active folder\n'
@@ -1421,8 +1424,26 @@ const Map<String, String> kEnglishText = <String, String>{
       '  open <file>   open a file in the editor\n'
       '  history       show command history\n'
       '  exit          close the terminal\n'
-      '\nOther commands run through the Android shell '
+      '\nWith a physical keyboard: Tab completes commands/paths, '
+      'up/down opens persistent history, Ctrl+C stops a command, Ctrl+L '
+      'clears the screen.\n'
+      'Other commands run through the Android shell '
       '(pipes and redirects are supported).\n',
+  'Pintasan keyboard': 'Keyboard shortcuts',
+  'Berlaku saat keyboard fisik (Bluetooth/USB) terhubung.':
+      'Available when a physical keyboard (Bluetooth/USB) is connected.',
+  'Riwayat perintah sebelumnya/berikutnya': 'Previous/next command history',
+  'Lengkapi nama perintah atau path': 'Complete a command name or path',
+  'Hentikan perintah yang berjalan atau batalkan input':
+      'Stop the running command or cancel the input',
+  'Bersihkan layar terminal': 'Clear the terminal screen',
+  'Hapus baris input': 'Clear the input line',
+  'Pelengkapan perintah & path': 'Command & path completion',
+  'Tidak ada saran pelengkapan.': 'No completion suggestions.',
+  'Cari / cari & ganti dalam file': 'Find / find & replace in file',
+  'Urungkan / ulangi': 'Undo / redo',
+  'Tandai/hapus komentar': 'Toggle line comment',
+  'Tab berikutnya / sebelumnya': 'Next / previous tab',
 
   // Plugin deklaratif
   'Plugin': 'Plugins',

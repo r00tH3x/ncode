@@ -11,7 +11,9 @@ import '../core/local_terminal.dart';
 import '../services/editor_session.dart';
 import '../services/file_open_service.dart';
 import '../services/local_terminal_service.dart';
+import '../services/terminal_history_store.dart';
 import '../services/workspace_service.dart';
+import '../widgets/shortcuts_dialog.dart';
 
 /// Terminal shell lokal yang berjalan di dalam folder proyek.
 ///
@@ -73,7 +75,8 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
   final ScrollController _scroll = ScrollController();
   final TextEditingController _input = TextEditingController();
   final FocusNode _inputFocus = FocusNode();
-  final TerminalHistory _history = TerminalHistory();
+  final TerminalHistoryStore _historyStore = const TerminalHistoryStore();
+  TerminalHistory _history = TerminalHistory();
   final LocalTerminalService _service = LocalTerminalService();
 
   Timer? _repaintTimer;
@@ -81,6 +84,7 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
   bool _stickToBottom = true;
   bool _welcomeWritten = false;
   bool _suppressInputChange = false;
+  Future<void> _saveQueue = Future<void>.value();
   String _cwd = '';
   String? _previousCwd;
 
@@ -89,6 +93,44 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
     super.initState();
     _cwd = _initialDirectory();
     _scroll.addListener(_handleScroll);
+    unawaited(_loadHistory());
+  }
+
+  Future<void> _loadHistory() async {
+    if (_rootPath.trim().isEmpty) {
+      return;
+    }
+    try {
+      final stored = await _historyStore.load(_rootPath);
+      if (!mounted || stored.isEmpty) {
+        return;
+      }
+      final current = _history.entries;
+      _history = TerminalHistory(
+        initialEntries: <String>[...stored, ...current],
+      );
+      if (current.isNotEmpty) {
+        _persistHistory();
+      }
+    } catch (_) {
+      // Riwayat persisten bersifat tambahan; kegagalan baca tidak boleh
+      // menghentikan terminal.
+    }
+  }
+
+  void _persistHistory() {
+    if (_rootPath.trim().isEmpty) {
+      return;
+    }
+    final entries = _history.entries;
+    final root = _rootPath;
+    _saveQueue = _saveQueue.then((_) async {
+      try {
+        await _historyStore.save(root, entries);
+      } catch (_) {
+        // Gagal menulis riwayat tidak boleh menghentikan terminal.
+      }
+    });
   }
 
   @override
@@ -238,6 +280,211 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
     }
   }
 
+  Future<void> _completeInput() async {
+    if (_running) {
+      return;
+    }
+    final text = _input.text;
+    final selection = _input.selection;
+    final cursor = selection.isValid
+        ? selection.baseOffset.clamp(0, text.length).toInt()
+        : text.length;
+    final query = parseTerminalCompletion(text, cursor);
+    List<TerminalCompletionSuggestion> suggestions;
+    if (query.isCommand) {
+      suggestions = buildTerminalCommandCompletions(query.token);
+    } else {
+      if (query.token.startsWith('-')) {
+        return;
+      }
+      final directory = _completionDirectory(query.token);
+      if (directory == null) {
+        return;
+      }
+      final entries = <TerminalPathEntry>[];
+      try {
+        await for (final entity in Directory(
+          directory,
+        ).list(followLinks: false)) {
+          if (entries.length >= 1000) {
+            break;
+          }
+          final name = entity.path.replaceAll('\\', '/').split('/').last;
+          if (name.isEmpty) {
+            continue;
+          }
+          final type =
+              await FileSystemEntity.type(entity.path, followLinks: false);
+          entries.add(
+            TerminalPathEntry(
+              name,
+              isDirectory: type == FileSystemEntityType.directory,
+            ),
+          );
+        }
+      } catch (_) {
+        return;
+      }
+      suggestions = buildTerminalPathCompletions(
+        token: query.token,
+        entries: entries,
+        directoriesOnly: query.directoriesOnly,
+      );
+    }
+    if (!mounted || suggestions.isEmpty) {
+      if (mounted) {
+        _showSnack(context.tr('Tidak ada saran pelengkapan.'));
+      }
+      return;
+    }
+    if (suggestions.length == 1) {
+      _applyCompletion(query, suggestions.single);
+      return;
+    }
+    final selected = await showModalBottomSheet<TerminalCompletionSuggestion>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.keyboard_tab),
+                    const SizedBox(width: 10),
+                    Text(
+                      sheetContext.tr('Pelengkapan perintah & path'),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.55,
+                  ),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: suggestions.length,
+                    itemBuilder: (context, index) {
+                      final suggestion = suggestions[index];
+                      return ListTile(
+                        dense: true,
+                        leading: Icon(
+                          suggestion.isCommand
+                              ? Icons.terminal
+                              : suggestion.isDirectory
+                                  ? Icons.folder_outlined
+                                  : Icons.insert_drive_file_outlined,
+                          size: 20,
+                        ),
+                        title: Text(
+                          suggestion.display,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        onTap: () => Navigator.of(sheetContext).pop(suggestion),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (!mounted) {
+      return;
+    }
+    if (selected != null) {
+      _applyCompletion(query, selected);
+    } else {
+      _inputFocus.requestFocus();
+    }
+  }
+
+  String? _completionDirectory(String token) {
+    if (_rootPath.isEmpty) {
+      return null;
+    }
+    final slash = token.lastIndexOf('/');
+    final directoryArgument = slash < 0 ? '' : token.substring(0, slash + 1);
+    if (directoryArgument.isEmpty) {
+      return _cwd;
+    }
+    final resolved = resolveTerminalDirectory(
+      rootPath: _rootPath,
+      currentPath: _cwd,
+      argument: directoryArgument,
+    );
+    return resolved.ok ? resolved.path : null;
+  }
+
+  void _applyCompletion(
+    TerminalCompletionQuery query,
+    TerminalCompletionSuggestion suggestion,
+  ) {
+    final result = applyTerminalCompletion(
+      input: _input.text,
+      query: query,
+      suggestion: suggestion,
+    );
+    _suppressInputChange = true;
+    _input.value = TextEditingValue(
+      text: result.text,
+      selection: TextSelection.collapsed(offset: result.cursor),
+    );
+    _suppressInputChange = false;
+    _history.resetCursor();
+    _inputFocus.requestFocus();
+  }
+
+  void _handleInterrupt() {
+    if (_running) {
+      _stopCommand();
+      return;
+    }
+    if (_input.text.isNotEmpty) {
+      _setInput('');
+      _appendText('\x1b[31m^C\x1b[0m\n');
+    }
+  }
+
+  void _clearInputLine() {
+    if (_running) {
+      return;
+    }
+    _setInput('');
+  }
+
+  void _showShortcuts() {
+    showShortcutsDialog(
+      context,
+      items: <ShortcutHelpItem>[
+        ShortcutHelpItem(
+            '↑ / ↓', context.tr('Riwayat perintah sebelumnya/berikutnya')),
+        ShortcutHelpItem('Tab', context.tr('Lengkapi nama perintah atau path')),
+        ShortcutHelpItem(
+          'Ctrl+C',
+          context.tr('Hentikan perintah yang berjalan atau batalkan input'),
+        ),
+        ShortcutHelpItem('Ctrl+L', context.tr('Bersihkan layar terminal')),
+        ShortcutHelpItem('Ctrl+U', context.tr('Hapus baris input')),
+      ],
+    );
+  }
+
   Future<void> _submit() async {
     if (_running) {
       _showSnack(context.tr('Tunggu perintah selesai atau tekan Hentikan.'));
@@ -249,6 +496,7 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
     }
     _input.clear();
     _history.add(raw);
+    _persistHistory();
     _appendText('$_prompt$raw\n');
 
     final line = parseTerminalLine(raw);
@@ -382,7 +630,10 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
         '  open <file>   buka file di editor\n'
         '  history       tampilkan riwayat perintah\n'
         '  exit          tutup terminal\n'
-        '\nPerintah lain dijalankan lewat shell Android '
+        '\nDengan keyboard fisik: Tab melengkapi perintah/path, '
+        'panah atas/bawah membuka riwayat persisten, Ctrl+C menghentikan '
+        'perintah, Ctrl+L membersihkan layar.\n'
+        'Perintah lain dijalankan lewat shell Android '
         '(pipe dan redirect didukung).\n',
       ),
     );
@@ -596,6 +847,8 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
         _previousCwd = _cwd;
         _cwd = _rootPath;
       });
+    } else if (value == 'shortcuts') {
+      _showShortcuts();
     }
   }
 
@@ -620,17 +873,36 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
           value: 'root',
           child: Text(menuContext.tr('Kembali ke akar proyek')),
         ),
+        PopupMenuItem<String>(
+          value: 'shortcuts',
+          child: Text(menuContext.tr('Pintasan keyboard')),
+        ),
       ],
     );
   }
 
   Widget _buildBody() {
-    return Column(
-      children: [
-        Expanded(child: _buildTerminal()),
-        if (_running) const LinearProgressIndicator(minHeight: 2),
-        _buildInputBar(),
-      ],
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.arrowUp): _historyPrevious,
+        const SingleActivator(LogicalKeyboardKey.arrowDown): _historyNext,
+        const SingleActivator(LogicalKeyboardKey.tab): () {
+          _completeInput();
+        },
+        const SingleActivator(LogicalKeyboardKey.keyC, control: true):
+            _handleInterrupt,
+        const SingleActivator(LogicalKeyboardKey.keyL, control: true):
+            _clearTerminal,
+        const SingleActivator(LogicalKeyboardKey.keyU, control: true):
+            _clearInputLine,
+      },
+      child: Column(
+        children: [
+          Expanded(child: _buildTerminal()),
+          if (_running) const LinearProgressIndicator(minHeight: 2),
+          _buildInputBar(),
+        ],
+      ),
     );
   }
 
@@ -799,47 +1071,39 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: CallbackShortcuts(
-                bindings: <ShortcutActivator, VoidCallback>{
-                  const SingleActivator(LogicalKeyboardKey.arrowUp):
-                      _historyPrevious,
-                  const SingleActivator(LogicalKeyboardKey.arrowDown):
-                      _historyNext,
+              child: TextField(
+                controller: _input,
+                focusNode: _inputFocus,
+                enabled: !_running,
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  color: _terminalForeground,
+                ),
+                textInputAction: TextInputAction.send,
+                autocorrect: false,
+                enableSuggestions: false,
+                onChanged: _onInputChanged,
+                onSubmitted: (_) {
+                  if (!_running) {
+                    _submit();
+                  }
                 },
-                child: TextField(
-                  controller: _input,
-                  focusNode: _inputFocus,
-                  enabled: !_running,
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 13,
-                    color: _terminalForeground,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: _running
+                      ? context.tr('Menjalankan…')
+                      : context.tr('Ketik perintah lalu Enter…'),
+                  hintStyle: const TextStyle(color: Color(0xFF7A8494)),
+                  filled: true,
+                  fillColor: const Color(0xFF0B0E13),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF3A4250)),
                   ),
-                  textInputAction: TextInputAction.send,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  onChanged: _onInputChanged,
-                  onSubmitted: (_) {
-                    if (!_running) {
-                      _submit();
-                    }
-                  },
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: _running
-                        ? context.tr('Menjalankan…')
-                        : context.tr('Ketik perintah lalu Enter…'),
-                    hintStyle: const TextStyle(color: Color(0xFF7A8494)),
-                    filled: true,
-                    fillColor: const Color(0xFF0B0E13),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: Color(0xFF3A4250)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: Color(0xFF3A4250)),
-                    ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF3A4250)),
                   ),
                 ),
               ),

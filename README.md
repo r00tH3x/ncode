@@ -136,10 +136,12 @@ sendiri).
   atau lewat tombol terminal di toolbar **pratinjau samping** editor, untuk
   menjalankan shell Android langsung di folder proyek. Prompt mengikuti folder
   aktif (`cd`), perintah mendukung pipe/redirect dan warna ANSI, dan riwayat
-  perintah bisa dipanggil lagi. Perintah bawaan: `cd`, `pwd`, `clear`,
-  `open <file>` (langsung membuka editor), `history`, dan `exit`. Perintah
-  berjalan di sandbox aplikasi (bukan root); aplikasi layar penuh seperti
-  `vim`/`htop` belum didukung karena terminal ini belum memakai PTY.
+  perintah **persisten per proyek** bisa dipanggil lagi lintas sesi. Dengan
+  keyboard fisik, `Tab` melengkapi nama perintah bawaan dan path file/folder.
+  Perintah bawaan: `cd`, `pwd`, `clear`, `open <file>` (langsung membuka
+  editor), `history`, dan `exit`. Perintah berjalan di sandbox aplikasi (bukan
+  root); aplikasi layar penuh seperti `vim`/`htop` belum didukung karena
+  terminal ini belum memakai PTY.
 - **Git lokal + remote HTTPS/SSH** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
@@ -189,6 +191,12 @@ sendiri).
 - **Baris tombol cepat** (`Tab`, panah kiri/kanan, `{}`, `[]`, `< >`, `=`,
   `;`, kutip, dll) muncul otomatis saat keyboard terbuka — penting karena
   keyboard HP tidak punya tombol `Tab`.
+- **Pintasan keyboard fisik** — dengan keyboard Bluetooth/USB: `Ctrl+S`
+  simpan, `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` undo/redo, `Ctrl+F` / `Ctrl+H`
+  cari & ganti, `Ctrl+P` quick open, `Ctrl+Shift+F` cari di proyek, `Ctrl+D`
+  duplikat baris, `Ctrl+/` komentar, `Alt+Shift+F` rapikan dokumen, dan
+  `Ctrl+Tab` / `Ctrl+Shift+Tab` pindah tab. Menu **⋮ → Pintasan keyboard**
+  menampilkan daftar lengkapnya.
 - **Syntax highlighting** untuk 20+ bahasa (HTML, CSS, SCSS, JS, JSX, TS,
   TSX, JSON, Dart, Python, Java, Kotlin, C#, C/C++, PHP, SQL, Shell, Markdown,
   YAML, Go, Rust, Swift, Ruby). Tag dan atribut JSX/TSX disorot terpisah dari
@@ -271,7 +279,15 @@ sendiri).
   perangkat.
 - Tombol **Hentikan** menghentikan perintah yang sedang berjalan. Tombol
   riwayat membuka daftar perintah sebelumnya; ketuk salah satu untuk mengisi
-  kolom input lagi. Menu **⋮** menyediakan salin semua output, bersihkan layar,
+  kolom input lagi. Riwayat disimpan **persisten per folder proyek** (200
+  perintah terakhir di preferensi privat aplikasi), jadi tetap ada setelah
+  terminal ditutup atau aplikasi dibuka kembali.
+- **Keyboard fisik**: `↑`/`↓` menelusuri riwayat, `Tab` melengkapi nama
+  perintah bawaan atau path file/folder di folder aktif (folder ditampilkan
+  lebih dulu; nama berisi spasi otomatis dikutip; kalau ada beberapa pilihan
+  muncul daftar untuk dipilih), `Ctrl+C` menghentikan perintah/batalkan input,
+  `Ctrl+L` membersihkan layar, dan `Ctrl+U` menghapus baris input. Menu **⋮**
+  menyediakan salin semua output, bersihkan layar, riwayat, pintasan keyboard,
   dan kembali ke akar proyek.
 - Di **pratinjau samping editor** (tombol split di app bar editor), toolbar
   pratinjau punya tombol **Terminal lokal** yang membuka terminal langsung di
@@ -875,6 +891,7 @@ lib/
 │   ├── template_service.dart    # template proyek bawaan
 │   ├── snippet_service.dart     # snippet buatan pengguna
 │   ├── plugin_service.dart      # pasang/aktifkan/hapus plugin + perintah
+│   ├── terminal_history_store.dart  # riwayat terminal persisten per proyek
 │   ├── local_history_service.dart   # snapshot file untuk pemulihan
 │   ├── dev_server_service.dart  # start/stop, profil, URL, log server
 │   ├── dev_server_foreground.dart   # jembatan foreground service Android
@@ -893,6 +910,7 @@ lib/
 │   ├── sftp_browser.dart        # jelajah + transfer file SFTP
 │   ├── remote_status_button.dart # status file remote di toolbar editor
 │   ├── plugin_commands_sheet.dart # daftar perintah plugin aktif
+│   ├── shortcuts_dialog.dart    # dialog daftar pintasan keyboard
 │   └── completion_bar.dart      # bar saran di atas keyboard
 └── screens/
     ├── home_screen.dart         # beranda: pohon proyek + menu alat
@@ -967,7 +985,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 ## Keterbatasan saat ini
 
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
-- Belum ada terminal atau reorder tab. Git sudah mendukung staging, branch,
+- Reorder tab belum ada. Git sudah mendukung staging, branch,
   amend, undo, restore, pemilih branch remote, **tag lokal (ringan dan
   beranotasi) beserta sinkronisasi tag remote**, **merge tiga arah dengan
   penanda konflik dan pembatalan merge**, serta **clone/fetch/pull/push remote
@@ -990,6 +1008,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   Hanya utilitas yang tersedia di Android yang bisa dipakai; Python, Node.js,
   Git, `vim`, `htop`, dan aplikasi layar penuh belum didukung. Perintah
   berjalan di sandbox aplikasi, dan `cd` dibatasi ke dalam folder proyek.
+  Pelengkapan `Tab` hanya melengkapi perintah bawaan dan path di dalam proyek
+  (bukan executable di `PATH`), serta membutuhkan keyboard fisik. Riwayat
+  persisten disimpan di preferensi privat aplikasi (belum terenkripsi).
 - **Plugin** berisi JSON (tema, snippet, template) dan opsional perintah
   **Ncode Script** (`.ncs`) yang dijalankan interpreter sandbox murni Dart —
   bukan QuickJS/WASM/JavaScript penuh dan bukan Dart arbitrer. Script hanya
@@ -1095,6 +1116,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Tema plugin hilang setelah plugin dinonaktifkan | tema plugin hanya tersedia saat plugin aktif; aplikasi otomatis kembali ke Monokai Sublime bila tema itu sedang dipakai |
 | Perintah plugin tidak muncul di menu | pastikan plugin aktif di **Pengaturan → Plugin**, file `.ncs` lolos validasi saat impor, dan sudah ada dokumen yang terbuka di editor |
 | Perintah plugin gagal dijalankan | periksa pesan kesalahan di bawah layar: batas langkah/waktu/ukuran atau kesalahan script. Perbaiki `.ncs` lalu impor ulang ZIP plugin |
+| Pintasan keyboard tidak bereaksi | pintasan membutuhkan keyboard fisik (Bluetooth/USB); pastikan editor/terminal punya fokus, lalu cek daftar di **⋮ → Pintasan keyboard** |
+| `Tab` di terminal tidak melengkapi | pelengkapan hanya untuk perintah bawaan dan path di dalam proyek aktif; ketik minimal beberapa huruf path relatif terhadap folder aktif |
 | Riwayat kosong | snapshot dibuat saat file disimpan; tunggu auto-save atau tekan simpan |
 | `flutter analyze` banyak warning | warning deprecation dari Flutter baru, tidak menggagalkan build |
 | Build gagal di dalam `flutter_code_editor` | pakai Flutter **3.24.x** (versi yang dipakai CI); package editor ini belum diperbarui untuk Flutter terbaru |

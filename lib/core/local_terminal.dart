@@ -145,9 +145,229 @@ String terminalPrompt(String rootPath, String currentPath) {
   return '${terminalDisplayPath(rootPath, currentPath)} \$ ';
 }
 
-/// Riwayat perintah dalam satu sesi terminal.
+/// Nama perintah bawaan terminal untuk pelengkapan perintah.
+const List<String> kTerminalBuiltinCommands = <String>[
+  'cd',
+  'pwd',
+  'clear',
+  'open',
+  'history',
+  'help',
+  'exit',
+];
+
+/// Satu entri folder untuk pelengkapan path terminal.
+class TerminalPathEntry {
+  const TerminalPathEntry(this.name, {required this.isDirectory});
+
+  final String name;
+  final bool isDirectory;
+}
+
+/// Informasi token yang sedang dilengkapi di input terminal.
+class TerminalCompletionQuery {
+  const TerminalCompletionQuery({
+    required this.tokenStart,
+    required this.cursor,
+    required this.token,
+    required this.quote,
+    required this.isCommand,
+    required this.command,
+    required this.directoriesOnly,
+  });
+
+  final int tokenStart;
+  final int cursor;
+  final String token;
+  final String? quote;
+  final bool isCommand;
+  final String command;
+  final bool directoriesOnly;
+}
+
+/// Saran pelengkapan untuk token terminal.
+class TerminalCompletionSuggestion {
+  const TerminalCompletionSuggestion({
+    required this.value,
+    required this.display,
+    required this.isDirectory,
+    required this.isCommand,
+  });
+
+  final String value;
+  final String display;
+  final bool isDirectory;
+  final bool isCommand;
+}
+
+/// Hasil penerapan saran pelengkapan ke input terminal.
+class TerminalCompletionApplyResult {
+  const TerminalCompletionApplyResult(this.text, this.cursor);
+
+  final String text;
+  final int cursor;
+}
+
+/// Menganalisis token sebelum [cursor] untuk pelengkapan perintah/path.
+///
+/// Kutip tunggal/ganda sederhana didukung supaya nama folder berisi spasi
+/// bisa dilengkapi bertahap.
+TerminalCompletionQuery parseTerminalCompletion(String input, int cursor) {
+  final length = input.length;
+  final position = cursor.clamp(0, length).toInt();
+  String? activeQuote;
+  var tokenStart = 0;
+  for (var i = 0; i < position; i++) {
+    final char = input[i];
+    if (activeQuote != null) {
+      if (char == activeQuote) {
+        activeQuote = null;
+      }
+    } else if (char == '"' || char == "'") {
+      activeQuote = char;
+    } else if (_isWhitespace(char)) {
+      tokenStart = i + 1;
+    }
+  }
+  var token = input.substring(tokenStart, position);
+  String? tokenQuote;
+  if (token.startsWith('"') || token.startsWith("'")) {
+    tokenQuote = token[0];
+    token = token.substring(1);
+    if (token.endsWith(tokenQuote)) {
+      token = token.substring(0, token.length - 1);
+    }
+  }
+  final before = input.substring(0, tokenStart).trim();
+  final isCommand = before.isEmpty;
+  final command = isCommand ? '' : parseTerminalLine(before).name.toLowerCase();
+  return TerminalCompletionQuery(
+    tokenStart: tokenStart,
+    cursor: position,
+    token: token,
+    quote: tokenQuote,
+    isCommand: isCommand,
+    command: command,
+    directoriesOnly: !isCommand && command == 'cd',
+  );
+}
+
+/// Melengkapi nama perintah bawaan terminal.
+List<TerminalCompletionSuggestion> buildTerminalCommandCompletions(
+  String prefix,
+) {
+  final lower = prefix.toLowerCase();
+  final result = <TerminalCompletionSuggestion>[];
+  for (final command in kTerminalBuiltinCommands) {
+    if (command.startsWith(lower)) {
+      result.add(
+        TerminalCompletionSuggestion(
+          value: command,
+          display: command,
+          isDirectory: false,
+          isCommand: true,
+        ),
+      );
+    }
+  }
+  return result;
+}
+
+/// Melengkapi token path memakai isi folder [entries].
+///
+/// Nama berawalan titik disembunyikan kecuali prefix juga diawali titik.
+/// Folder ditampilkan lebih dulu lalu diurutkan tanpa membedakan huruf besar.
+List<TerminalCompletionSuggestion> buildTerminalPathCompletions({
+  required String token,
+  required List<TerminalPathEntry> entries,
+  required bool directoriesOnly,
+}) {
+  final slash = token.lastIndexOf('/');
+  final dirPrefix = slash < 0 ? '' : token.substring(0, slash + 1);
+  final base = slash < 0 ? token : token.substring(slash + 1);
+  final showHidden = base.startsWith('.');
+  final matches = <TerminalPathEntry>[];
+  for (final entry in entries) {
+    if (entry.name.isEmpty || entry.name == '.' || entry.name == '..') {
+      continue;
+    }
+    if (!showHidden && entry.name.startsWith('.')) {
+      continue;
+    }
+    if (directoriesOnly && !entry.isDirectory) {
+      continue;
+    }
+    if (!entry.name.startsWith(base)) {
+      continue;
+    }
+    matches.add(entry);
+  }
+  matches.sort((a, b) {
+    if (a.isDirectory != b.isDirectory) {
+      return a.isDirectory ? -1 : 1;
+    }
+    final lower = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    if (lower != 0) {
+      return lower;
+    }
+    return a.name.compareTo(b.name);
+  });
+  return <TerminalCompletionSuggestion>[
+    for (final entry in matches)
+      TerminalCompletionSuggestion(
+        value: '$dirPrefix${entry.name}${entry.isDirectory ? '/' : ''}',
+        display: '${entry.name}${entry.isDirectory ? '/' : ''}',
+        isDirectory: entry.isDirectory,
+        isCommand: false,
+      ),
+  ];
+}
+
+/// Menerapkan [suggestion] ke [input] dan mengembalikan posisi kursor baru.
+///
+/// Folder unik diberi `/` agar Tab berikutnya langsung melengkapi isinya;
+/// file unik diberi spasi di belakang. Nama dengan spasi/karakter shell
+/// dibungkus kutip.
+TerminalCompletionApplyResult applyTerminalCompletion({
+  required String input,
+  required TerminalCompletionQuery query,
+  required TerminalCompletionSuggestion suggestion,
+}) {
+  final start = query.tokenStart.clamp(0, input.length).toInt();
+  final end = query.cursor.clamp(start, input.length).toInt();
+  String replacement;
+  if (query.isCommand) {
+    replacement = '${suggestion.value} ';
+  } else {
+    final value = suggestion.value;
+    final needsQuotes = query.quote != null || _needsTerminalQuotes(value);
+    if (needsQuotes) {
+      final quote = query.quote ?? '"';
+      replacement =
+          suggestion.isDirectory ? '$quote$value' : '$quote$value$quote ';
+    } else {
+      replacement = suggestion.isDirectory ? value : '$value ';
+    }
+  }
+  final text = input.replaceRange(start, end, replacement);
+  return TerminalCompletionApplyResult(
+    text,
+    (start + replacement.length).clamp(0, text.length).toInt(),
+  );
+}
+
+/// Riwayat perintah terminal.
+///
+/// Bisa diisi [initialEntries] dari penyimpanan persisten per proyek.
 class TerminalHistory {
-  TerminalHistory({this.maxEntries = 200});
+  TerminalHistory({
+    this.maxEntries = 200,
+    Iterable<String> initialEntries = const <String>[],
+  }) {
+    for (final entry in initialEntries) {
+      add(entry);
+    }
+  }
 
   final int maxEntries;
   final List<String> _entries = <String>[];
@@ -233,6 +453,37 @@ bool _isWithin(String root, String path) {
 
 bool _isWhitespace(String char) {
   return char == ' ' || char == '\t' || char == '\n' || char == '\r';
+}
+
+bool _needsTerminalQuotes(String value) {
+  for (var i = 0; i < value.length; i++) {
+    final char = value[i];
+    if (char == ' ' ||
+        char == '\t' ||
+        char == '\n' ||
+        char == '\r' ||
+        char == '"' ||
+        char == "'" ||
+        char == '\\' ||
+        char == '\$' ||
+        char == '`' ||
+        char == '&' ||
+        char == ';' ||
+        char == '|' ||
+        char == '<' ||
+        char == '>' ||
+        char == '(' ||
+        char == ')' ||
+        char == '*' ||
+        char == '?' ||
+        char == '[' ||
+        char == ']' ||
+        char == '{' ||
+        char == '}') {
+      return true;
+    }
+  }
+  return false;
 }
 
 String _stripOuterQuotes(String value) {

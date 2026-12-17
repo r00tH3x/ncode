@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.32.0)
+## 1. Status sekarang (v1.33.0)
 
 Sudah jalan di source:
 
@@ -33,8 +33,13 @@ Sudah jalan di source:
 - **dukungan JSX/TSX** — highlight tag/atribut/ekspresi, autocomplete
   tag/atribut/komponen/hook, dan outline komponen,
 - **terminal lokal** — shell Android di folder proyek dengan `cd`, pipe,
-  redirect, riwayat perintah, warna ANSI, stop, dan `open <file>`; tanpa PTY
-  dan tanpa binary tambahan,
+  redirect, riwayat perintah persisten per proyek, pelengkapan path/perintah
+  via `Tab`, warna ANSI, stop, dan `open <file>`; tanpa PTY dan tanpa binary
+  tambahan,
+- **pintasan keyboard fisik** — editor (`Ctrl+S`, undo/redo, cari/ganti,
+  quick open, cari proyek, duplikat baris, komentar, format, pindah tab) dan
+  terminal (`Tab`, panah riwayat, `Ctrl+C/L/U`), lengkap dengan dialog daftar
+  pintasan,
 - **plugin deklaratif + sandbox script** — impor ZIP berisi `plugin.json`
   untuk menambah tema, snippet, template proyek, dan perintah **Ncode Script**
   (`.ncs`) yang berjalan di sandbox tanpa akses file/jaringan/proses; plugin
@@ -489,6 +494,28 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       objek), penolakan akses terlarang, batas langkah/waktu/rekursi/output,
       serta validasi manifest `commands` dan path script
 
+### v1.33 — Pintasan keyboard & terminal persisten (selesai)
+- [x] Pintasan keyboard fisik di editor lewat `CallbackShortcuts` + fokus
+      otomatis: `Ctrl+S` simpan, `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`
+      undo/redo, `Ctrl+F` / `Ctrl+H` cari & ganti, `Ctrl+P` quick open,
+      `Ctrl+Shift+F` cari di proyek, `Ctrl+D` duplikat baris, `Ctrl+/`
+      komentar, `Alt+Shift+F` rapikan dokumen, `Ctrl+Tab` /
+      `Ctrl+Shift+Tab` pindah tab
+- [x] Terminal lokal: `Tab` melengkapi perintah bawaan dan path relatif di
+      dalam proyek (folder lebih dulu, prefix case-sensitive, dotfile
+      disembunyikan kecuali prefix diawali titik, kutip otomatis untuk nama
+      berisi spasi/karakter shell, bottom sheet bila saran lebih dari satu);
+      `↑`/`↓` riwayat, `Ctrl+C` hentikan/batalkan input, `Ctrl+L` bersihkan
+      layar, `Ctrl+U` hapus baris input
+- [x] Riwayat perintah terminal **persisten per folder proyek** di
+      SharedPreferences (maks. 200 entri, kunci base64 URL dari path proyek);
+      dimuat saat terminal dibuka dan ditulis berurutan agar tidak balapan
+- [x] Dialog **⋮ → Pintasan keyboard** di editor dan terminal; bagian bantuan
+      terminal dan README menjelaskan pintasan serta pelengkapan
+- [x] Tes murni untuk parsing token/kutip, pelengkapan perintah & path
+      (urutan folder/file, dotfile, prefix, nested), penerapan kutip/slash,
+      dan pemuatan riwayat awal
+
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
       preferensi privat aplikasi
@@ -706,8 +733,11 @@ memakainya.
     template proyek.
 27. **v1.32 "Sandbox script plugin"** — perintah plugin `.ncs` lewat
     interpreter sandbox murni Dart dengan batas ketat; tanpa QuickJS/WASM.
-28. **v2.0 "Git lanjutan"** — deteksi rename/Git LFS/shallow clone, SSH agent.
-29. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+28. **v1.33 "Pintasan keyboard & terminal persisten"** — pintasan keyboard
+    fisik untuk editor dan terminal, riwayat terminal persisten per proyek,
+    dan pelengkapan perintah/path dengan `Tab`.
+29. **v2.0 "Git lanjutan"** — deteksi rename/Git LFS/shallow clone, SSH agent.
+30. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -722,7 +752,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.32.0+48` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.33.0+49` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

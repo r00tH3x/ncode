@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_code_editor/flutter_code_editor.dart';
 import 'package:provider/provider.dart';
 
@@ -36,6 +38,7 @@ import '../widgets/outline_sheet.dart';
 import '../widgets/plugin_commands_sheet.dart';
 import '../widgets/quick_open_sheet.dart';
 import '../widgets/remote_status_button.dart';
+import '../widgets/shortcuts_dialog.dart';
 import '../widgets/zip_export_dialog.dart';
 import 'git_screen.dart';
 import 'http_client_screen.dart';
@@ -125,281 +128,424 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
     );
 
-    return Scaffold(
-      key: _scaffoldKey,
-      appBar: AppBar(
-        leading: const BackButton(),
-        title: _EditorTitle(doc: doc),
-        actions: [
-          if (doc != null && !isBinaryFile(doc.path))
-            IconButton(
-              tooltip: splitActive
-                  ? context.tr('Tutup pratinjau samping')
-                  : context.tr('Pratinjau di samping'),
-              icon: Icon(
-                Icons.vertical_split,
-                color:
-                    splitActive ? Theme.of(context).colorScheme.primary : null,
-              ),
-              onPressed: () => _toggleSplitPreview(doc),
-            ),
-          IconButton(
-            tooltip: context.tr('Cari file (quick open)'),
-            icon: const Icon(Icons.manage_search),
-            onPressed: _openQuickOpen,
-          ),
-          if (!isWide)
-            IconButton(
-              tooltip: context.tr('Pohon proyek'),
-              icon: const Icon(Icons.account_tree_outlined),
-              onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-            ),
-          PopupMenuButton<String>(
-            onSelected: (value) async {
-              if (value == 'settings') {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SettingsScreen(),
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () =>
+            session.saveActive(),
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+            _undoActive,
+        const SingleActivator(
+          LogicalKeyboardKey.keyZ,
+          control: true,
+          shift: true,
+        ): _redoActive,
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true):
+            _redoActive,
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            _openFindShortcut,
+        const SingleActivator(LogicalKeyboardKey.keyH, control: true):
+            _openFindShortcut,
+        const SingleActivator(LogicalKeyboardKey.keyP, control: true):
+            _openQuickOpen,
+        const SingleActivator(
+          LogicalKeyboardKey.keyF,
+          control: true,
+          shift: true,
+        ): () {
+          unawaited(_openProjectSearch());
+        },
+        const SingleActivator(LogicalKeyboardKey.keyD, control: true):
+            _duplicateLineShortcut,
+        const SingleActivator(LogicalKeyboardKey.slash, control: true):
+            _toggleCommentShortcut,
+        const SingleActivator(
+          LogicalKeyboardKey.keyF,
+          alt: true,
+          shift: true,
+        ): _formatShortcut,
+        const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
+            _switchTab(1),
+        const SingleActivator(
+          LogicalKeyboardKey.tab,
+          control: true,
+          shift: true,
+        ): () => _switchTab(-1),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          key: _scaffoldKey,
+          appBar: AppBar(
+            leading: const BackButton(),
+            title: _EditorTitle(doc: doc),
+            actions: [
+              if (doc != null && !isBinaryFile(doc.path))
+                IconButton(
+                  tooltip: splitActive
+                      ? context.tr('Tutup pratinjau samping')
+                      : context.tr('Pratinjau di samping'),
+                  icon: Icon(
+                    Icons.vertical_split,
+                    color: splitActive
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
                   ),
-                );
-              } else if (value == 'workspaces') {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const WorkspacesScreen(),
-                  ),
-                );
-                if (context.mounted && context.read<EditorSession>().isEmpty) {
-                  Navigator.of(context).maybePop();
-                }
-              } else if (value == 'find_project') {
-                await _openProjectSearch();
-              } else if (value == 'format_project') {
-                await formatProjectWithConfirmation(context);
-              } else if (value == 'terminal') {
-                final workspace = context.read<WorkspaceService>();
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => LocalTerminalScreen(
-                      projectRoot: workspace.rootPath,
-                      projectName: workspace.activeWorkspaceName,
-                    ),
-                  ),
-                );
-              } else if (value == 'template') {
-                await _newFromTemplate();
-              } else if (value == 'snippets') {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SnippetManagerScreen(),
-                  ),
-                );
-              } else if (value == 'plugins') {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const PluginManagerScreen(),
-                  ),
-                );
-              } else if (value == 'plugin_commands') {
-                await _runPluginCommand();
-              } else if (value == 'go_to_line') {
-                final active = context.read<EditorSession>().active;
-                if (active != null) {
-                  await _goToLine(active);
-                }
-              } else if (value == 'font_bigger') {
-                final settings = context.read<SettingsService>();
-                await settings.setFontSize(settings.fontSize + 1);
-              } else if (value == 'font_smaller') {
-                final settings = context.read<SettingsService>();
-                await settings.setFontSize(settings.fontSize - 1);
-              } else if (value == 'history') {
-                final active = context.read<EditorSession>().active;
-                if (active != null) {
-                  await showFileHistorySheet(
-                    context,
-                    path: active.path,
-                    title: active.title,
-                    controller: active.controller,
-                  );
-                }
-              } else if (value == 'import_folder') {
-                await _importFolder();
-              } else if (value == 'import_files') {
-                await _importFiles();
-              } else if (value == 'import_zip') {
-                await _importZip();
-              } else if (value == 'export_zip') {
-                await _exportZip();
-              } else if (value == 'http_request') {
-                await _openHttpClient();
-              } else if (value == 'sqlite_studio') {
-                final workspace = context.read<WorkspaceService>();
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => SqliteStudioScreen(
-                      projectRoot: workspace.rootPath,
-                      projectName: workspace.activeWorkspaceName,
-                    ),
-                  ),
-                );
-              } else if (value == 'ssh_client') {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SshConnectionsScreen(),
-                  ),
-                );
-              } else if (value == 'git_local') {
-                await Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const GitScreen(),
-                  ),
-                );
-              } else if (value == 'duplicate_line') {
-                final active = context.read<EditorSession>().active;
-                if (active != null) {
-                  _duplicateLine(active);
-                }
-              } else if (value == 'toggle_comment') {
-                final active = context.read<EditorSession>().active;
-                if (active != null) {
-                  _toggleComment(active);
-                }
-              } else if (value == 'close_all') {
-                await session.closeAll();
-                if (context.mounted) {
-                  Navigator.of(context).maybePop();
-                }
-              }
-            },
-            itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
-              PopupMenuItem<String>(
-                value: 'workspaces',
-                child: Text(menuContext.tr('Ganti proyek')),
-              ),
-              PopupMenuItem<String>(
-                value: 'find_project',
-                child: Text(menuContext.tr('Cari di proyek')),
-              ),
-              PopupMenuItem<String>(
-                value: 'format_project',
-                child: Text(menuContext.tr('Rapikan seluruh proyek')),
-              ),
-              PopupMenuItem<String>(
-                value: 'terminal',
-                child: Text(menuContext.tr('Terminal lokal')),
-              ),
-              if (doc != null && doc.path.toLowerCase().endsWith('.http'))
-                PopupMenuItem<String>(
-                  value: 'http_request',
-                  child: Text(menuContext.tr('HTTP request')),
+                  onPressed: () => _toggleSplitPreview(doc),
                 ),
-              PopupMenuItem<String>(
-                value: 'sqlite_studio',
-                child: Text(menuContext.tr('SQLite Studio')),
+              IconButton(
+                tooltip: context.tr('Cari file (quick open)'),
+                icon: const Icon(Icons.manage_search),
+                onPressed: _openQuickOpen,
               ),
-              PopupMenuItem<String>(
-                value: 'ssh_client',
-                child: Text(menuContext.tr('SSH / SFTP')),
-              ),
-              PopupMenuItem<String>(
-                value: 'git_local',
-                child: Text(menuContext.tr('Git lokal')),
-              ),
-              PopupMenuItem<String>(
-                value: 'template',
-                child: Text(menuContext.tr('Proyek dari template')),
-              ),
-              PopupMenuItem<String>(
-                value: 'snippets',
-                child: Text(menuContext.tr('Snippet saya')),
-              ),
-              PopupMenuItem<String>(
-                value: 'plugins',
-                child: Text(menuContext.tr('Kelola plugin')),
-              ),
-              if (menuContext.read<PluginService>().commands.isNotEmpty)
-                PopupMenuItem<String>(
-                  value: 'plugin_commands',
-                  child: Text(menuContext.tr('Perintah plugin')),
+              if (!isWide)
+                IconButton(
+                  tooltip: context.tr('Pohon proyek'),
+                  icon: const Icon(Icons.account_tree_outlined),
+                  onPressed: () => _scaffoldKey.currentState?.openDrawer(),
                 ),
-              PopupMenuItem<String>(
-                value: 'history',
-                child: Text(menuContext.tr('Riwayat file')),
-              ),
-              PopupMenuItem<String>(
-                value: 'go_to_line',
-                child: Text(menuContext.tr('Lompat ke baris')),
-              ),
-              PopupMenuItem<String>(
-                value: 'duplicate_line',
-                child: Text(menuContext.tr('Duplikat baris')),
-              ),
-              PopupMenuItem<String>(
-                value: 'toggle_comment',
-                child: Text(menuContext.tr('Komentari / buka komentar baris')),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem<String>(
-                value: 'font_bigger',
-                child: Text(menuContext.tr('Perbesar font editor')),
-              ),
-              PopupMenuItem<String>(
-                value: 'font_smaller',
-                child: Text(menuContext.tr('Perkecil font editor')),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem<String>(
-                value: 'import_folder',
-                child: Text(menuContext.tr('Impor folder')),
-              ),
-              PopupMenuItem<String>(
-                value: 'import_files',
-                child: Text(menuContext.tr('Impor file')),
-              ),
-              PopupMenuItem<String>(
-                value: 'import_zip',
-                child: Text(menuContext.tr('Impor ZIP')),
-              ),
-              PopupMenuItem<String>(
-                value: 'export_zip',
-                child: Text(menuContext.tr('Ekspor ZIP')),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem<String>(
-                value: 'settings',
-                child: Text(menuContext.tr('Pengaturan')),
-              ),
-              PopupMenuItem<String>(
-                value: 'close_all',
-                child: Text(menuContext.tr('Tutup semua tab')),
+              PopupMenuButton<String>(
+                onSelected: (value) async {
+                  if (value == 'settings') {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SettingsScreen(),
+                      ),
+                    );
+                  } else if (value == 'workspaces') {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const WorkspacesScreen(),
+                      ),
+                    );
+                    if (context.mounted &&
+                        context.read<EditorSession>().isEmpty) {
+                      Navigator.of(context).maybePop();
+                    }
+                  } else if (value == 'find_project') {
+                    await _openProjectSearch();
+                  } else if (value == 'format_project') {
+                    await formatProjectWithConfirmation(context);
+                  } else if (value == 'terminal') {
+                    final workspace = context.read<WorkspaceService>();
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => LocalTerminalScreen(
+                          projectRoot: workspace.rootPath,
+                          projectName: workspace.activeWorkspaceName,
+                        ),
+                      ),
+                    );
+                  } else if (value == 'template') {
+                    await _newFromTemplate();
+                  } else if (value == 'snippets') {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SnippetManagerScreen(),
+                      ),
+                    );
+                  } else if (value == 'plugins') {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PluginManagerScreen(),
+                      ),
+                    );
+                  } else if (value == 'plugin_commands') {
+                    await _runPluginCommand();
+                  } else if (value == 'go_to_line') {
+                    final active = context.read<EditorSession>().active;
+                    if (active != null) {
+                      await _goToLine(active);
+                    }
+                  } else if (value == 'font_bigger') {
+                    final settings = context.read<SettingsService>();
+                    await settings.setFontSize(settings.fontSize + 1);
+                  } else if (value == 'font_smaller') {
+                    final settings = context.read<SettingsService>();
+                    await settings.setFontSize(settings.fontSize - 1);
+                  } else if (value == 'history') {
+                    final active = context.read<EditorSession>().active;
+                    if (active != null) {
+                      await showFileHistorySheet(
+                        context,
+                        path: active.path,
+                        title: active.title,
+                        controller: active.controller,
+                      );
+                    }
+                  } else if (value == 'import_folder') {
+                    await _importFolder();
+                  } else if (value == 'import_files') {
+                    await _importFiles();
+                  } else if (value == 'import_zip') {
+                    await _importZip();
+                  } else if (value == 'export_zip') {
+                    await _exportZip();
+                  } else if (value == 'http_request') {
+                    await _openHttpClient();
+                  } else if (value == 'sqlite_studio') {
+                    final workspace = context.read<WorkspaceService>();
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SqliteStudioScreen(
+                          projectRoot: workspace.rootPath,
+                          projectName: workspace.activeWorkspaceName,
+                        ),
+                      ),
+                    );
+                  } else if (value == 'ssh_client') {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SshConnectionsScreen(),
+                      ),
+                    );
+                  } else if (value == 'git_local') {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const GitScreen(),
+                      ),
+                    );
+                  } else if (value == 'duplicate_line') {
+                    final active = context.read<EditorSession>().active;
+                    if (active != null) {
+                      _duplicateLine(active);
+                    }
+                  } else if (value == 'toggle_comment') {
+                    final active = context.read<EditorSession>().active;
+                    if (active != null) {
+                      _toggleComment(active);
+                    }
+                  } else if (value == 'shortcuts') {
+                    _showShortcuts();
+                  } else if (value == 'close_all') {
+                    await session.closeAll();
+                    if (context.mounted) {
+                      Navigator.of(context).maybePop();
+                    }
+                  }
+                },
+                itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(
+                    value: 'workspaces',
+                    child: Text(menuContext.tr('Ganti proyek')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'find_project',
+                    child: Text(menuContext.tr('Cari di proyek')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'format_project',
+                    child: Text(menuContext.tr('Rapikan seluruh proyek')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'terminal',
+                    child: Text(menuContext.tr('Terminal lokal')),
+                  ),
+                  if (doc != null && doc.path.toLowerCase().endsWith('.http'))
+                    PopupMenuItem<String>(
+                      value: 'http_request',
+                      child: Text(menuContext.tr('HTTP request')),
+                    ),
+                  PopupMenuItem<String>(
+                    value: 'sqlite_studio',
+                    child: Text(menuContext.tr('SQLite Studio')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'ssh_client',
+                    child: Text(menuContext.tr('SSH / SFTP')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'git_local',
+                    child: Text(menuContext.tr('Git lokal')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'template',
+                    child: Text(menuContext.tr('Proyek dari template')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'snippets',
+                    child: Text(menuContext.tr('Snippet saya')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'plugins',
+                    child: Text(menuContext.tr('Kelola plugin')),
+                  ),
+                  if (menuContext.read<PluginService>().commands.isNotEmpty)
+                    PopupMenuItem<String>(
+                      value: 'plugin_commands',
+                      child: Text(menuContext.tr('Perintah plugin')),
+                    ),
+                  PopupMenuItem<String>(
+                    value: 'history',
+                    child: Text(menuContext.tr('Riwayat file')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'go_to_line',
+                    child: Text(menuContext.tr('Lompat ke baris')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'duplicate_line',
+                    child: Text(menuContext.tr('Duplikat baris')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'toggle_comment',
+                    child:
+                        Text(menuContext.tr('Komentari / buka komentar baris')),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<String>(
+                    value: 'font_bigger',
+                    child: Text(menuContext.tr('Perbesar font editor')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'font_smaller',
+                    child: Text(menuContext.tr('Perkecil font editor')),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<String>(
+                    value: 'import_folder',
+                    child: Text(menuContext.tr('Impor folder')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'import_files',
+                    child: Text(menuContext.tr('Impor file')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'import_zip',
+                    child: Text(menuContext.tr('Impor ZIP')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'export_zip',
+                    child: Text(menuContext.tr('Ekspor ZIP')),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<String>(
+                    value: 'shortcuts',
+                    child: Text(menuContext.tr('Pintasan keyboard')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'settings',
+                    child: Text(menuContext.tr('Pengaturan')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'close_all',
+                    child: Text(menuContext.tr('Tutup semua tab')),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
-      drawer: isWide
-          ? null
-          : Drawer(
-              width: 300,
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    const _PanelHeader(),
-                    const Divider(height: 1),
-                    Expanded(child: explorer),
-                  ],
+          drawer: isWide
+              ? null
+              : Drawer(
+                  width: 300,
+                  child: SafeArea(
+                    child: Column(
+                      children: [
+                        const _PanelHeader(),
+                        const Divider(height: 1),
+                        Expanded(child: explorer),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-      body: isWide
-          ? Row(
-              children: [
-                SizedBox(width: 290, child: panel),
-                const VerticalDivider(width: 1),
-                Expanded(child: editor),
-              ],
-            )
-          : editor,
+          body: isWide
+              ? Row(
+                  children: [
+                    SizedBox(width: 290, child: panel),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: editor),
+                  ],
+                )
+              : editor,
+        ),
+      ),
+    );
+  }
+
+  void _undoActive() {
+    final doc = context.read<EditorSession>().active;
+    if (doc != null) {
+      doc.controller.historyController.undo();
+    }
+  }
+
+  void _redoActive() {
+    final doc = context.read<EditorSession>().active;
+    if (doc != null) {
+      doc.controller.historyController.redo();
+    }
+  }
+
+  void _openFindShortcut() {
+    if (context.read<EditorSession>().active == null) {
+      return;
+    }
+    if (!_showFind) {
+      setState(() => _showFind = true);
+    }
+  }
+
+  void _duplicateLineShortcut() {
+    final doc = context.read<EditorSession>().active;
+    if (doc != null) {
+      _duplicateLine(doc);
+    }
+  }
+
+  void _toggleCommentShortcut() {
+    final doc = context.read<EditorSession>().active;
+    if (doc != null) {
+      _toggleComment(doc);
+    }
+  }
+
+  void _formatShortcut() {
+    final doc = context.read<EditorSession>().active;
+    if (doc == null || doc.plainMode || !supportsFormatting(doc.languageId)) {
+      return;
+    }
+    _formatActive(doc);
+  }
+
+  void _switchTab(int delta) {
+    final session = context.read<EditorSession>();
+    final total = session.documents.length;
+    if (total < 2) {
+      return;
+    }
+    final next = (session.activeIndex + delta) % total;
+    session.setActive(next < 0 ? next + total : next);
+  }
+
+  void _showShortcuts() {
+    showShortcutsDialog(
+      context,
+      items: <ShortcutHelpItem>[
+        ShortcutHelpItem('Ctrl+S', context.tr('Simpan')),
+        ShortcutHelpItem(
+          'Ctrl+Z / Ctrl+Shift+Z',
+          context.tr('Urungkan / ulangi'),
+        ),
+        ShortcutHelpItem(
+          'Ctrl+F / Ctrl+H',
+          context.tr('Cari / cari & ganti dalam file'),
+        ),
+        ShortcutHelpItem(
+          'Ctrl+P',
+          context.tr('Cari file (quick open)'),
+        ),
+        ShortcutHelpItem('Ctrl+Shift+F', context.tr('Cari di proyek')),
+        ShortcutHelpItem('Ctrl+D', context.tr('Duplikat baris')),
+        ShortcutHelpItem('Ctrl+/', context.tr('Tandai/hapus komentar')),
+        ShortcutHelpItem(
+          'Alt+Shift+F',
+          context.tr('Rapikan dokumen'),
+        ),
+        ShortcutHelpItem(
+          'Ctrl+Tab / Ctrl+Shift+Tab',
+          context.tr('Tab berikutnya / sebelumnya'),
+        ),
+      ],
     );
   }
 

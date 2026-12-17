@@ -198,4 +198,180 @@ void main() {
       expect(history.next(), isNull);
     });
   });
+
+  group('pelengkapan terminal', () {
+    test('mengenali perintah pertama dan argumen path', () {
+      final command = parseTerminalCompletion('cd', 2);
+      expect(command.isCommand, isTrue);
+      expect(command.token, 'cd');
+      expect(command.tokenStart, 0);
+
+      final arg = parseTerminalCompletion('cd li', 5);
+      expect(arg.isCommand, isFalse);
+      expect(arg.command, 'cd');
+      expect(arg.directoriesOnly, isTrue);
+      expect(arg.token, 'li');
+      expect(arg.tokenStart, 3);
+
+      final open = parseTerminalCompletion('open lib/ma', 11);
+      expect(open.command, 'open');
+      expect(open.directoriesOnly, isFalse);
+      expect(open.token, 'lib/ma');
+    });
+
+    test('mengenali kutip dan kursor di tengah baris', () {
+      final quoted = parseTerminalCompletion('cd "My Fo', 9);
+      expect(quoted.quote, '"');
+      expect(quoted.token, 'My Fo');
+      expect(quoted.tokenStart, 3);
+
+      final middle = parseTerminalCompletion('cd li && pwd', 5);
+      expect(middle.token, 'li');
+      expect(middle.tokenStart, 3);
+      expect(middle.cursor, 5);
+    });
+
+    test('melengkapi nama perintah bawaan', () {
+      final names = buildTerminalCommandCompletions('c')
+          .map((item) => item.value)
+          .toList();
+      expect(names, <String>['cd', 'clear']);
+      expect(buildTerminalCommandCompletions('zz'), isEmpty);
+    });
+
+    test('melengkapi path: folder dulu, filter prefix, sembunyikan dotfile',
+        () {
+      const entries = <TerminalPathEntry>[
+        TerminalPathEntry('lib', isDirectory: true),
+        TerminalPathEntry('logs.txt', isDirectory: false),
+        TerminalPathEntry('lint.txt', isDirectory: false),
+        TerminalPathEntry('Lint.txt', isDirectory: false),
+        TerminalPathEntry('.env', isDirectory: false),
+        TerminalPathEntry('list', isDirectory: true),
+      ];
+      final result = buildTerminalPathCompletions(
+        token: 'li',
+        entries: entries,
+        directoriesOnly: false,
+      );
+      expect(
+        result.map((item) => item.value).toList(),
+        <String>['lib/', 'list/', 'lint.txt'],
+      );
+      expect(result.first.isDirectory, isTrue);
+
+      final onlyDirs = buildTerminalPathCompletions(
+        token: 'li',
+        entries: entries,
+        directoriesOnly: true,
+      );
+      expect(
+        onlyDirs.map((item) => item.value).toList(),
+        <String>['lib/', 'list/'],
+      );
+
+      final hidden = buildTerminalPathCompletions(
+        token: '.e',
+        entries: entries,
+        directoriesOnly: false,
+      );
+      expect(hidden.map((item) => item.value).toList(), <String>['.env']);
+
+      final nested = buildTerminalPathCompletions(
+        token: 'lib/co',
+        entries: const <TerminalPathEntry>[
+          TerminalPathEntry('core', isDirectory: true),
+          TerminalPathEntry('config.json', isDirectory: false),
+        ],
+        directoriesOnly: false,
+      );
+      expect(
+        nested.map((item) => item.value).toList(),
+        <String>['lib/core/', 'lib/config.json'],
+      );
+    });
+
+    test('menerapkan saran: folder diberi slash, file diberi spasi', () {
+      final dirQuery = parseTerminalCompletion('cd li', 5);
+      final dir = applyTerminalCompletion(
+        input: 'cd li',
+        query: dirQuery,
+        suggestion: const TerminalCompletionSuggestion(
+          value: 'lib/',
+          display: 'lib/',
+          isDirectory: true,
+          isCommand: false,
+        ),
+      );
+      expect(dir.text, 'cd lib/');
+      expect(dir.cursor, 7);
+
+      final fileQuery = parseTerminalCompletion('open re', 7);
+      final file = applyTerminalCompletion(
+        input: 'open re',
+        query: fileQuery,
+        suggestion: const TerminalCompletionSuggestion(
+          value: 'readme.md',
+          display: 'readme.md',
+          isDirectory: false,
+          isCommand: false,
+        ),
+      );
+      expect(file.text, 'open readme.md ');
+      expect(file.cursor, 15);
+    });
+
+    test('menerapkan kutip untuk nama berisi spasi dan perintah', () {
+      final query = parseTerminalCompletion('cd My', 5);
+      final dir = applyTerminalCompletion(
+        input: 'cd My',
+        query: query,
+        suggestion: const TerminalCompletionSuggestion(
+          value: 'My Folder/',
+          display: 'My Folder/',
+          isDirectory: true,
+          isCommand: false,
+        ),
+      );
+      expect(dir.text, 'cd "My Folder/');
+      expect(dir.cursor, 14);
+
+      final quotedQuery = parseTerminalCompletion('cd "My Folder/', 15);
+      final file = applyTerminalCompletion(
+        input: 'cd "My Folder/',
+        query: quotedQuery,
+        suggestion: const TerminalCompletionSuggestion(
+          value: 'My Folder/file name.txt',
+          display: 'file name.txt',
+          isDirectory: false,
+          isCommand: false,
+        ),
+      );
+      expect(file.text, 'cd "My Folder/file name.txt" ');
+      expect(file.cursor, 29);
+
+      final commandQuery = parseTerminalCompletion('cl', 2);
+      final command = applyTerminalCompletion(
+        input: 'cl',
+        query: commandQuery,
+        suggestion: const TerminalCompletionSuggestion(
+          value: 'clear',
+          display: 'clear',
+          isDirectory: false,
+          isCommand: true,
+        ),
+      );
+      expect(command.text, 'clear ');
+      expect(command.cursor, 6);
+    });
+
+    test('riwayat bisa diisi dari entri persisten', () {
+      final history = TerminalHistory(
+        maxEntries: 3,
+        initialEntries: <String>['a', 'b', 'c', 'd'],
+      );
+      expect(history.entries, <String>['b', 'c', 'd']);
+      expect(history.previous(), 'd');
+    });
+  });
 }
