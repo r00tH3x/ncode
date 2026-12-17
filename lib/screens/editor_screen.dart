@@ -37,6 +37,7 @@ import '../widgets/zip_export_dialog.dart';
 import 'git_screen.dart';
 import 'http_client_screen.dart';
 import 'preview_screen.dart';
+import 'project_format_action.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
 import 'sqlite_studio_screen.dart';
@@ -167,6 +168,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 }
               } else if (value == 'find_project') {
                 await _openProjectSearch();
+              } else if (value == 'format_project') {
+                await formatProjectWithConfirmation(context);
               } else if (value == 'template') {
                 await _newFromTemplate();
               } else if (value == 'snippets') {
@@ -253,6 +256,10 @@ class _EditorScreenState extends State<EditorScreen> {
               PopupMenuItem<String>(
                 value: 'find_project',
                 child: Text(menuContext.tr('Cari di proyek')),
+              ),
+              PopupMenuItem<String>(
+                value: 'format_project',
+                child: Text(menuContext.tr('Rapikan seluruh proyek')),
               ),
               if (doc != null && doc.path.toLowerCase().endsWith('.http'))
                 PopupMenuItem<String>(

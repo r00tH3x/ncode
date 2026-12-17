@@ -6,6 +6,9 @@ void main() {
     expect(languageForPath('/tmp/proyek/index.html').id, 'html');
     expect(languageForPath('/tmp/proyek/style.css').id, 'css');
     expect(languageForPath('/tmp/proyek/app.js').id, 'js');
+    expect(languageForPath('/tmp/proyek/App.jsx').id, 'jsx');
+    expect(languageForPath('/tmp/proyek/app.ts').id, 'ts');
+    expect(languageForPath('/tmp/proyek/App.tsx').id, 'tsx');
     expect(languageForPath('/tmp/proyek/data.json').id, 'json');
     expect(languageForPath('/tmp/proyek/main.dart').id, 'dart');
     expect(languageForPath('/tmp/proyek/script.py').id, 'python');

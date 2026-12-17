@@ -1350,4 +1350,27 @@ const Map<String, String> kEnglishText = <String, String>{
   'Tidak ada merge yang sedang berjalan': 'No merge is in progress',
   '{count} file konflik perlu diselesaikan. Edit file bertanda <<<<<<< / ======= / >>>>>>>, lalu stage file tersebut.':
       '{count} conflicted files need resolution. Edit files with <<<<<<< / ======= / >>>>>>> markers, then stage them.',
+  // Formatter proyek (v1.29)
+  'Rapikan': 'Format',
+  'Rapikan seluruh proyek': 'Format entire project',
+  'Formatter lokal akan merapikan {count} file yang didukung di proyek "{project}". File biner, file besar, dan bahasa yang belum didukung dilewati. Perubahan yang belum disimpan akan disimpan dulu.':
+      'The local formatter will format {count} supported files in project "{project}". Binary files, large files, and unsupported languages are skipped. Unsaved changes will be saved first.',
+  'Tidak ada file yang bisa dirapikan di proyek ini.':
+      'There are no files that can be formatted in this project.',
+  'Merapikan seluruh proyek…': 'Formatting entire project…',
+  'Gagal merapikan proyek: {error}': 'Failed to format project: {error}',
+  'Semua file sudah rapi.': 'All files are already formatted.',
+  'Semua file sudah rapi. {skipped} file dilewati.':
+      'All files are already formatted. {skipped} files skipped.',
+  'Selesai merapikan proyek': 'Project formatting complete',
+  'File yang dirapikan': 'Formatted files',
+  'Gagal dirapikan': 'Failed to format',
+  '{changed} file dirapikan, {unchanged} sudah rapi, {skipped} dilewati.':
+      '{changed} files formatted, {unchanged} already formatted, {skipped} skipped.',
+  '{changed} file dirapikan, {failed} file gagal.':
+      '{changed} files formatted, {failed} failed.',
+  '{failed} file gagal dirapikan.': '{failed} files failed to format.',
+  // Outline JSX/TSX (v1.29)
+  'Komponen': 'Component',
+  'Komponen JSX': 'JSX component',
 };

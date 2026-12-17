@@ -102,14 +102,22 @@ class AutocompleteEngine {
     int limit = 10,
   }) {
     final prefix = prefixAt(text, cursor);
-    final minPrefix = (languageId == 'html' || languageId == 'css') ? 1 : 2;
+    final isHtml = languageId == 'html';
+    final isJsx = languageId == 'jsx' || languageId == 'tsx';
+    final scope = isHtml
+        ? _htmlScope(text, cursor)
+        : isJsx
+            ? _jsxScope(text, cursor)
+            : _Scope.general;
+    final minPrefix =
+        (isHtml || languageId == 'css' || (isJsx && scope != _Scope.general))
+            ? 1
+            : 2;
     if (prefix.length < minPrefix) {
       return const <CompletionItem>[];
     }
 
     final lower = prefix.toLowerCase();
-    final isHtml = languageId == 'html';
-    final scope = isHtml ? _htmlScope(text, cursor) : _Scope.general;
     final start = cursor - prefix.length;
 
     // Saat mengetik selector CSS (`.kelas` atau `#id`), snippet deklarasi
@@ -142,8 +150,11 @@ class AutocompleteEngine {
     }
 
     if (scope != _Scope.attribute) {
-      for (final tag in spec.tags) {
-        add(CompletionItem(label: tag, kind: CompletionKind.tag), 50);
+      // Di JSX/TSX, nama tag hanya relevan setelah `<`, bukan di kode biasa.
+      if (!isJsx || scope == _Scope.tag) {
+        for (final tag in spec.tags) {
+          add(CompletionItem(label: tag, kind: CompletionKind.tag), 50);
+        }
       }
       for (final keyword in spec.keywords) {
         add(CompletionItem(label: keyword, kind: CompletionKind.keyword), 40);
@@ -160,7 +171,7 @@ class AutocompleteEngine {
     }
 
     for (final snippet in spec.snippets) {
-      if (cssSelector) {
+      if (cssSelector || (isJsx && scope == _Scope.attribute)) {
         continue;
       }
       add(snippet, 55);
@@ -204,6 +215,123 @@ class AutocompleteEngine {
       return _Scope.attribute;
     }
     return _Scope.tag;
+  }
+
+  _Scope _jsxScope(String text, int cursor) {
+    final end = cursor.clamp(0, text.length).toInt();
+    final open = text.lastIndexOf('<', end - 1);
+    if (open < 0 || !_looksLikeJsxOpen(text, open)) {
+      return _Scope.general;
+    }
+
+    var index = open + 1;
+    if (index < end && text[index] == '/') {
+      index++;
+    }
+    final nameStart = index;
+    while (index < end && _isJsxNameChar(text[index])) {
+      index++;
+    }
+    if (index == nameStart) {
+      return index == end ? _Scope.tag : _Scope.general;
+    }
+
+    var quote = '';
+    var braceDepth = 0;
+    var sawAttributeSpace = false;
+    for (; index < end; index++) {
+      final char = text[index];
+      if (quote.isNotEmpty) {
+        if (char == r'\') {
+          index++;
+        } else if (char == quote) {
+          quote = '';
+        }
+        continue;
+      }
+      if (char == '"' || char == "'") {
+        quote = char;
+        continue;
+      }
+      if (braceDepth > 0) {
+        if (char == '{') {
+          braceDepth++;
+        } else if (char == '}') {
+          braceDepth--;
+        }
+        continue;
+      }
+      if (char == '{') {
+        braceDepth = 1;
+        continue;
+      }
+      if (char == '>') {
+        return _Scope.general;
+      }
+      if (char == ' ' || char == '\t' || char == '\n' || char == '\r') {
+        sawAttributeSpace = true;
+      }
+    }
+
+    // Kursor di dalam string atau ekspresi atribut bukan tempat tag/atribut
+    // JSX disarankan.
+    if (quote.isNotEmpty || braceDepth > 0) {
+      return _Scope.general;
+    }
+    return sawAttributeSpace ? _Scope.attribute : _Scope.tag;
+  }
+
+  bool _looksLikeJsxOpen(String text, int open) {
+    final nextIndex = open + 1;
+    if (nextIndex >= text.length) {
+      return false;
+    }
+    var next = text[nextIndex];
+    if (next == '/') {
+      if (nextIndex + 1 >= text.length) {
+        return true;
+      }
+      next = text[nextIndex + 1];
+    }
+    if (next != '>' && !_isJsxNameStart(next)) {
+      return false;
+    }
+    if (open == 0) {
+      return true;
+    }
+    final previous = text[open - 1];
+    if (previous == ' ' ||
+        previous == '\t' ||
+        previous == '\n' ||
+        previous == '\r') {
+      return true;
+    }
+    return '=([{,;:?&|!+-*%~>'.contains(previous);
+  }
+
+  bool _isJsxNameStart(String char) {
+    if (char.isEmpty) {
+      return false;
+    }
+    final code = char.codeUnitAt(0);
+    return (code >= 65 && code <= 90) ||
+        (code >= 97 && code <= 122) ||
+        char == '_' ||
+        char == r'$';
+  }
+
+  bool _isJsxNameChar(String char) {
+    if (_isJsxNameStart(char)) {
+      return true;
+    }
+    if (char.isEmpty) {
+      return false;
+    }
+    final code = char.codeUnitAt(0);
+    return (code >= 48 && code <= 57) ||
+        char == '.' ||
+        char == ':' ||
+        char == '-';
   }
 }
 

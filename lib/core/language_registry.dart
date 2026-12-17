@@ -25,6 +25,7 @@ import 'package:highlight/languages/yaml.dart';
 
 import '../autocomplete/models.dart';
 import '../autocomplete/specs.dart';
+import 'jsx_highlight.dart';
 
 /// Definisi satu bahasa: label, ekstensi, mode highlight, dan data autocomplete.
 class LanguageDefinition {
@@ -86,16 +87,30 @@ final List<LanguageDefinition> kLanguages = <LanguageDefinition>[
   LanguageDefinition(
     id: 'js',
     label: 'JavaScript',
-    extensions: const ['js', 'mjs', 'cjs', 'jsx'],
+    extensions: const ['js', 'mjs', 'cjs'],
     mode: javascript,
     spec: jsSpec,
   ),
   LanguageDefinition(
+    id: 'jsx',
+    label: 'JSX',
+    extensions: const ['jsx'],
+    mode: jsxHighlightMode,
+    spec: jsxSpec,
+  ),
+  LanguageDefinition(
     id: 'ts',
     label: 'TypeScript',
-    extensions: const ['ts', 'tsx'],
+    extensions: const ['ts'],
     mode: typescript,
     spec: tsSpec,
+  ),
+  LanguageDefinition(
+    id: 'tsx',
+    label: 'TSX',
+    extensions: const ['tsx'],
+    mode: tsxHighlightMode,
+    spec: tsxSpec,
   ),
   LanguageDefinition(
     id: 'json',

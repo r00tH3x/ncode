@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.28.0)
+## 1. Status sekarang (v1.29.0)
 
 Sudah jalan di source:
 
@@ -21,13 +21,17 @@ Sudah jalan di source:
 - **impor file / folder / ZIP** dan **ekspor ZIP** + dialog berbagi,
 - **preview Markdown** yang dirender,
 - **nomor baris** (bisa dimatikan) + baris tombol cepat saat keyboard terbuka,
-- syntax highlight 22 bahasa,
+- syntax highlight 24 bahasa (termasuk JSX & TSX),
 - pohon proyek (buat / ganti nama / hapus) di beranda dan panel editor,
 - live preview HTML/CSS/JS/JSON lokal dengan auto-reload,
 - **split preview** editor ↔ preview (samping di layar lebar, bawah di HP),
-- **formatter lokal** HTML/CSS/SCSS/JSON/JS/TS (aman untuk string & `<pre>`,
-  bisa di-undo; JSX ditolak supaya aman),
-- **outline dokumen** dengan lompat ke simbol,
+- **formatter lokal** HTML/CSS/SCSS/JSON/JS/TS/JSX/TSX (aman untuk string,
+  `<pre>`, tag, dan ekspresi JSX; bisa di-undo),
+- **rapikan seluruh proyek** dengan konfirmasi, simpan otomatis, reload tab,
+  dan ringkasan file berubah/gagal/dilewati,
+- **outline dokumen** dengan lompat ke simbol, termasuk komponen JSX/TSX,
+- **dukungan JSX/TSX** — highlight tag/atribut/ekspresi, autocomplete
+  tag/atribut/komponen/hook, dan outline komponen,
 - tema editor dan preferensi,
 - **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
 - **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
@@ -169,7 +173,6 @@ Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
 - semua tema + tema kustom
 - multi-workspace + impor folder SAF native
 - **ganti massal di seluruh proyek** (bukan cuma cari)
-- **rapikan seluruh proyek** dan dukungan format JSX/TSX
 - Integrasi Git lanjutan (Git LFS, shallow clone, SSH agent, alur PR)
 - plugin deklaratif (tema/snippet/template)
 
@@ -399,6 +402,25 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
 - [x] Tes murni: merge teks, merge repo bersih/konflik/abort/hapus-ubah/dirty/
       fast-forward, dan pull remote divergen bersih maupun berkonflik
 
+### v1.29 — JSX/TSX & rapikan seluruh proyek (selesai)
+- [x] Bahasa `jsx` dan `tsx` terpisah di registry, highlight tag/atribut/
+      fragmen/ekspresi memakai mode kustom di atas mode JS/TS
+- [x] Autocomplete konteks JSX/TSX: tag & komponen, atribut (`className`,
+      `onClick`, `htmlFor`, `key`, `ref`, `style`, dll), serta snippet komponen
+      dan hook React
+- [x] Outline JSX/TSX: deklarasi fungsi, komponen panah/`memo`/`forwardRef`,
+      dan pemakaian komponen `<Nama>`
+- [x] Formatter aman untuk JSX/TSX (tag, fragmen, teks, atribut, komentar,
+      ekspresi `{...}`, generic TS, operator perbandingan) dan hasil
+      idempoten
+- [x] **Rapikan seluruh proyek** (`lib/core/project_format.dart`): filter
+      ekstensi/biner/ukuran 512 KB, penulisan atomik via `spliceLargeFile`,
+      dan ringkasan file berubah/sudah rapi/dilewati/gagal
+- [x] UI konfirmasi + progres + simpan semua + muat ulang tab + dialog
+      ringkasan, tersedia dari menu ⋮ beranda dan editor
+- [x] Tes murni: highlight JSX/TSX, registry, autocomplete, outline,
+      formatter, dan format proyek
+
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
       preferensi privat aplikasi
@@ -525,7 +547,7 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Ekspor ZIP / share file** | Kebutuhan nyata saat pindah proyek | Rendah | ✅ |
 | **Split preview + viewport** | Tablet makin umum; terasa seperti IDE | Sedang | ✅ |
 | **Console preview** | Debug JS tanpa buka browser desktop | Sedang | ✅ |
-| **Formatter (HTML/CSS/JSON/JS/TS)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JSX menyusul) |
+| **Formatter (HTML/CSS/JSON/JS/TS/JSX/TSX)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ |
 | **HTTP/API client (.http)** | Workbench ala Postman: edit kode + uji endpoint + environment + riwayat di satu app | Sedang-tinggi | ✅ |
 | **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS/SSH, branch remote, tag lokal + sinkronisasi tag, merge tiga arah + konflik/abort, ignore/pack | Tinggi | ✅ |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
@@ -541,8 +563,8 @@ memakainya.
 1. **v1.2 "Proyek" (rilis ini)** — template, impor/ekspor, snippet, riwayat,
    pencarian proyek, preview Markdown.
 2. **v1.3 "Preview & rapikan" (rilis ini)** — split view, viewport responsif,
-   formatter HTML/CSS/JSON/JS/TS, console filter, diff riwayat. Sisa:
-   dukungan JSX/TSX dan rapikan seluruh proyek.
+   formatter HTML/CSS/JSON/JS/TS, console filter, diff riwayat. Dukungan
+   JSX/TSX dan rapikan seluruh proyek selesai di v1.29.
 3. **v1.4 "File besar & impor folder"** — penampil halaman, SAF, mode ringan.
 4. **v1.5 "Kenyamanan editor"** — pemulihan tab, terakhir dibuka, lompat baris.
 5. **v1.6 "Edit file raksasa"** — ganti teks per potongan di penampil halaman.
@@ -597,7 +619,9 @@ memakainya.
     **v1.26** menambah tag lokal (ringan/beranotasi) di lembar Branch dan
     detail commit. **v1.27** menyinkronkan tag remote saat fetch/clone dan
     menambah push tag dari UI. **v1.28** menambah merge tiga arah, penanda
-    konflik, penyelesaian manual, dan pembatalan merge.
+    konflik, penyelesaian manual, dan pembatalan merge. **v1.29** menambah
+    dukungan JSX/TSX (highlight, autocomplete, outline, formatter) dan
+    **rapikan seluruh proyek**.
 25. **v2.0 "Git lanjutan & plugin"** — deteksi rename/Git LFS/shallow clone,
     SSH agent, lalu plugin deklaratif setelah ada pengguna aktif.
 26. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
@@ -615,7 +639,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.28.0+43` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.29.0+44` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

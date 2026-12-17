@@ -168,6 +168,8 @@ List<OutlineSymbol> extractOutline({
       );
     case 'js':
     case 'ts':
+    case 'jsx':
+    case 'tsx':
       addMatches(
         RegExp(
           r'^\s*(?:export\s+(?:default\s+)?)?(?:abstract\s+)?(class|interface|enum|type)\s+([A-Za-z_$][\w$]*)',
@@ -206,6 +208,41 @@ List<OutlineSymbol> extractOutline({
         detail: 'Metode',
         blocked: _controlWords,
       );
+      if (languageId == 'jsx' || languageId == 'tsx') {
+        addMatches(
+          RegExp(
+            r'^\s*(?:export\s+(?:default\s+)?)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=>',
+            multiLine: true,
+          ),
+          1,
+          OutlineKind.function,
+          detail: 'Komponen',
+        );
+        addMatches(
+          RegExp(
+            r'^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:React\.)?(?:memo|forwardRef)\s*\(',
+            multiLine: true,
+          ),
+          1,
+          OutlineKind.function,
+          detail: 'Komponen',
+        );
+        final seenComponents = <String>{};
+        for (final match in RegExp(
+          r'<([A-Z][A-Za-z0-9_$]*(?:\.[A-Za-z0-9_$]+)*)(?=[\s/>])',
+        ).allMatches(text)) {
+          final name = match.group(1)!;
+          if (name.length == 1 || !seenComponents.add(name)) {
+            continue;
+          }
+          add(
+            '<$name>',
+            OutlineKind.element,
+            match.start,
+            detail: 'Komponen JSX',
+          );
+        }
+      }
     case 'python':
       addMatches(
         RegExp(

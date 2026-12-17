@@ -4,8 +4,8 @@ Editor kode untuk Android — terinspirasi Acode/VS Code, dengan **autocomplete
 offline**, **Emmet**, **find & replace**, **quick open**, **pencarian seluruh
 proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **riwayat file**, **live preview**, **pohon proyek di dalam editor**,
-**SQLite Studio**, **SSH/SFTP client**, dan **antarmuka dua bahasa**
-(Indonesia / English).
+**dukungan JSX/TSX**, **formatter seluruh proyek**, **SQLite Studio**,
+**SSH/SFTP client**, dan **antarmuka dua bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
@@ -18,7 +18,8 @@ sendiri).
 > ketersediaan nama/merek di Play Store dan pencarian merek.
 >
 > **English:** Ncode is an Android code editor inspired by Acode/VS Code with
-> offline autocomplete, Emmet, find & replace, project-wide search, project
+> offline autocomplete (including JSX/TSX tags, attributes, and snippets),
+> Emmet, find & replace, project-wide search and formatting, project
 > templates, custom snippets, local file history, live preview, an HTTP/API
 > client, large-file viewer, and an Indonesian/English UI. Local Git plus
 > clone/fetch/pull/push, branches, tags, and merge/conflict handling over HTTPS
@@ -63,12 +64,18 @@ sendiri).
   `console.log`, peringatan, dan error. Filter **Semua/Peringatan/Error**,
   hitung error, bersihkan, dan salin teks log (SelectableText).
 - **Rapikan dokumen** — formatter lokal untuk HTML, CSS, SCSS, JSON,
-  JavaScript, dan TypeScript. Indentasi + pemecahan baris dirapikan, isi
-  string/komentar/template/regex dan `<pre>`/`<script>` tetap aman, dan
-  hasilnya bisa di-undo. File JSX/TSX sengaja ditolak agar tidak merusak
-  kode React.
-- **Outline dokumen** — daftar heading, class, fungsi/metode, selector CSS,
-  id HTML, dan key JSON. Ketuk simbol untuk melompat ke barisnya.
+  JavaScript, TypeScript, **JSX, dan TSX**. Indentasi + pemecahan baris
+  dirapikan, isi string/komentar/template/regex, `<pre>`/`<script>`, tag dan
+  ekspresi JSX (`{...}`) tetap aman, dan hasilnya bisa di-undo.
+- **Rapikan seluruh proyek** — menu **⋮ → Rapikan seluruh proyek** di beranda
+  atau editor menampilkan konfirmasi, menyimpan perubahan yang tertunda,
+  merapikan semua file yang didukung (maks. 512 KB per file), menulis tiap file
+  lewat file sementara yang aman, lalu menampilkan ringkasan file yang
+  dirapikan, sudah rapi, dilewati, atau gagal. File biner dan bahasa yang belum
+  didukung otomatis dilewati; tab yang terbuka dimuat ulang.
+- **Outline dokumen** — daftar heading, class, fungsi/metode, komponen JSX/TSX
+  beserta pemakaian komponennya, selector CSS, id HTML, dan key JSON. Ketuk
+  simbol untuk melompat ke barisnya.
 - **Nomor baris** di tepi kiri editor (bisa dimatikan di Pengaturan).
 - **Undo / redo** lewat toolbar editor (tanpa perlu keyboard fisik).
 - **Find & replace dalam file** — cari, navigasi hasil sebelumnya/berikutnya,
@@ -165,11 +172,14 @@ sendiri).
 - **Baris tombol cepat** (`Tab`, panah kiri/kanan, `{}`, `[]`, `< >`, `=`,
   `;`, kutip, dll) muncul otomatis saat keyboard terbuka — penting karena
   keyboard HP tidak punya tombol `Tab`.
-- **Syntax highlighting** untuk 20+ bahasa (HTML, CSS, SCSS, JS, TS, JSON,
-  Dart, Python, Java, Kotlin, C#, C/C++, PHP, SQL, Shell, Markdown, YAML, Go,
-  Rust, Swift, Ruby).
+- **Syntax highlighting** untuk 20+ bahasa (HTML, CSS, SCSS, JS, JSX, TS,
+  TSX, JSON, Dart, Python, Java, Kotlin, C#, C/C++, PHP, SQL, Shell, Markdown,
+  YAML, Go, Rust, Swift, Ruby). Tag dan atribut JSX/TSX disorot terpisah dari
+  kode sekitarnya.
 - **Autocomplete offline**:
   - tag HTML & atribut (sadar konteks: di dalam tag vs atribut),
+  - tag, komponen, dan atribut JSX/TSX (`className`, `onClick`, `htmlFor`,
+    `key`, `ref`, `style`, dan lainnya) beserta snippet komponen/hook,
   - properti CSS,
   - kata kunci + snippet setiap bahasa,
   - simbol yang sudah ada di dokumen,
@@ -218,6 +228,20 @@ sendiri).
   boilerplate HTML5. Contoh lain: `div.container`, `ul>li*3`, `a#home.link`,
   `input:text`. Tombol **auto_fix** di toolbar juga bisa memperluas singkatan
   yang sudah diketik.
+
+### Rapikan dokumen & proyek
+
+- **Rapikan dokumen:** tombol format di toolbar editor merapikan HTML, CSS,
+  SCSS, JSON, JavaScript, TypeScript, JSX, dan TSX. Formatter JSX/TSX
+  mempertahankan teks, atribut, komentar, dan ekspresi `{...}`; operator
+  perbandingan dan generic TypeScript tidak dianggap tag. Hasilnya bisa
+  di-undo.
+- **Rapikan seluruh proyek:** pilih **⋮ → Rapikan seluruh proyek** dari
+  beranda atau editor. Setelah konfirmasi, perubahan editor disimpan lebih
+  dulu, semua file yang didukung dirapikan, lalu ringkasan menampilkan daftar
+  file yang berubah dan file yang gagal. File biner, file > 512 KB, dan bahasa
+  yang belum didukung (mis. Python/Dart) dilewati tanpa diubah. Tab yang
+  terbuka untuk file berubah dimuat ulang otomatis.
 
 ### Multi-proyek
 
@@ -852,7 +876,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   asli tidak otomatis masuk ke proyek. Untuk memindahkan proyek, gunakan
   impor/ekspor ZIP.
 - Autocomplete berbasis kamus/snippet, **bukan** Language Server (LSP) — jadi
-  belum ada go-to-definition atau type checking.
+  belum ada go-to-definition atau type checking. Formatter JSX/TSX bersifat
+  heuristik lokal (bukan Prettier), dan **Rapikan seluruh proyek** hanya
+  memproses file yang didukung formatter lokal berukuran sampai 512 KB.
 - File biner tidak bisa dibuka. File ≥ 5 MB tidak bisa diedit: dibuka di
   penampil halaman hanya-baca; file kode berat dan file 1–5 MB memakai mode ringan
   tanpa highlight,
@@ -907,7 +933,6 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Runtime **PHP opsional** khusus ARM64 setelah fondasi server stabil.
 - Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
   filesystem, termasuk pencarian, preview, dan ekspor.
-- Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
 - Git lanjutan (deteksi rename, Git LFS, shallow clone, SSH agent).
 - AI completion opsional (endpoint sendiri + API key).
@@ -928,6 +953,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Notifikasi Dev server tidak muncul | izinkan notifikasi untuk Ncode di pengaturan Android (Android 13+) |
 | SQLite Studio gagal membuka database di Android lama | mulai v1.21.1 libsqlite3 dimuat lewat platform channel saat startup; perbarui ke APK terbaru |
 | File kode besar terasa lambat dibuka | mulai v1.21 file kode berat otomatis memakai mode ringan (tanpa highlight) dan file dengan baris sangat panjang dibuka di penampil halaman |
+| Rapikan seluruh proyek tidak mengubah file tertentu | fitur ini hanya memproses bahasa yang didukung formatter (HTML/CSS/SCSS/JSON/JS/TS/JSX/TSX) dengan ukuran hingga 512 KB. File biner, file besar, Python/Dart, dan bahasa lain sengaja dilewati |
 | SSH gagal terhubung | cek host, port, pengguna, dan metode autentikasi; pesan error menampilkan detail dari server. Pastikan server mengizinkan password/`publickey` dan HP bisa menjangkau port SSH |
 | Peringatan "Kunci host berubah" | cocokkan fingerprint baru lewat `ssh-keygen -lf` di server. Kalau server memang dipasang ulang, pilih **Tetap percayai**; kalau tidak, tolak dan periksa jaringan |
 | SFTP tidak bisa dibuka padahal terminal jalan | server mungkin menonaktifkan subsistem SFTP (`Subsystem sftp` di `sshd_config`). Terminal tetap bisa dipakai |

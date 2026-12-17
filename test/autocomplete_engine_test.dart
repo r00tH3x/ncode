@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ncode/autocomplete/engine.dart';
+import 'package:ncode/autocomplete/models.dart';
 import 'package:ncode/autocomplete/specs.dart';
 
 void main() {
@@ -163,5 +164,79 @@ void main() {
 
     expect(start, 1);
     expect(insert.startsWith('@'), isFalse);
+  });
+
+  test('JSX menyarankan tag div beserta snippet penutup', () {
+    final items = engine.suggest(
+      text: '<di',
+      cursor: 3,
+      spec: jsxSpec,
+      languageId: 'jsx',
+    );
+    final item = items.firstWhere((entry) => entry.label == 'div');
+    expect(item.insertText, contains('</div>'));
+  });
+
+  test('JSX menyarankan atribut className di dalam tag', () {
+    final items = engine.suggest(
+      text: '<div cla',
+      cursor: 8,
+      spec: jsxSpec,
+      languageId: 'jsx',
+    );
+    expect(
+      items.any(
+        (entry) =>
+            entry.label == 'className' &&
+            entry.kind == CompletionKind.attribute,
+      ),
+      isTrue,
+    );
+    expect(items.any((entry) => entry.label == 'div'), isFalse);
+  });
+
+  test('TSX menyarankan atribut onClick dan snippet hook', () {
+    final attributeItems = engine.suggest(
+      text: '<button onCli',
+      cursor: 13,
+      spec: tsxSpec,
+      languageId: 'tsx',
+    );
+    expect(attributeItems.any((entry) => entry.label == 'onClick'), isTrue);
+
+    final hookItems = engine.suggest(
+      text: 'useSt',
+      cursor: 5,
+      spec: tsxSpec,
+      languageId: 'tsx',
+    );
+    expect(
+      hookItems.any(
+        (entry) =>
+            entry.label == 'useState' && entry.kind == CompletionKind.snippet,
+      ),
+      isTrue,
+    );
+  });
+
+  test('autocomplete JSX tidak menyarankan tag saat kurung tag sudah tutup',
+      () {
+    const text = '<div></div> hea';
+    final items = engine.suggest(
+      text: text,
+      cursor: text.length,
+      spec: jsxSpec,
+      languageId: 'jsx',
+    );
+    expect(items.any((entry) => entry.label == 'header'), isFalse);
+
+    const inside = '<hea';
+    final insideItems = engine.suggest(
+      text: inside,
+      cursor: inside.length,
+      spec: jsxSpec,
+      languageId: 'jsx',
+    );
+    expect(insideItems.any((entry) => entry.label == 'header'), isTrue);
   });
 }

@@ -91,7 +91,7 @@ Future<void> showOutlineSheet(
                             '${sheetContext.tr('Baris {line}', {
                                   'line': symbol.line,
                                 })}'
-                            '${symbol.detail.isEmpty ? '' : ' · ${symbol.detail}'}',
+                            '${symbol.detail.isEmpty ? '' : ' · ${sheetContext.tr(symbol.detail)}'}',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: scheme.onSurfaceVariant,

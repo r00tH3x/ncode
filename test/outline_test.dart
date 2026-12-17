@@ -73,6 +73,44 @@ void main() {
       expect(symbols.firstWhere((s) => s.label == '.card').depth, 1);
     });
 
+    test('mendeteksi komponen JSX dan pemakaiannya', () {
+      const text = 'export default function App() {\n'
+          '  return (\n'
+          '    <main>\n'
+          '      <Header />\n'
+          '      <ItemCard title="x" />\n'
+          '    </main>\n'
+          '  );\n'
+          '}\n'
+          'const Footer = () => <footer />;\n'
+          'const MemoView = memo(function MemoView() { return null; });\n';
+      final symbols = extractOutline(languageId: 'jsx', text: text);
+      final labels = symbols.map((symbol) => symbol.label).toList();
+
+      expect(
+        labels,
+        containsAll(<String>[
+          'App',
+          'Footer',
+          'MemoView',
+          '<Header>',
+          '<ItemCard>',
+        ]),
+      );
+      expect(
+        symbols.firstWhere((symbol) => symbol.label == '<ItemCard>').kind,
+        OutlineKind.element,
+      );
+      expect(
+        symbols.firstWhere((symbol) => symbol.label == '<ItemCard>').detail,
+        'Komponen JSX',
+      );
+      expect(
+        symbols.firstWhere((symbol) => symbol.label == 'Footer').kind,
+        OutlineKind.function,
+      );
+    });
+
     test('dokumen kosong tidak menghasilkan simbol', () {
       expect(extractOutline(languageId: 'dart', text: '   '), isEmpty);
     });

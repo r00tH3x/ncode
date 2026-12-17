@@ -22,7 +22,9 @@ const Set<String> kFormattableLanguages = <String>{
   'scss',
   'json',
   'js',
+  'jsx',
   'ts',
+  'tsx',
 };
 
 bool supportsFormatting(String languageId) =>
@@ -46,7 +48,9 @@ FormatResult formatDocument({
     case 'scss':
       return _formatCss(text);
     case 'js':
+    case 'jsx':
     case 'ts':
+    case 'tsx':
       return _formatJavaScript(text);
     default:
       return FormatResult.failure(
@@ -314,20 +318,10 @@ const Set<String> _jsRegexKeywords = <String>{
   'await',
 };
 
-/// JSX/TSX punya aturan spasi sendiri; formatter ini sengaja menolak file
-/// seperti itu daripada merusak tampilan React.
-bool _looksLikeJsx(String text) => RegExp(r'</[\w>]|/>').hasMatch(text);
-
 FormatResult _formatJavaScript(String text) {
   final normalized = _normalizeNewlines(text);
   if (normalized.trim().isEmpty) {
     return FormatResult.success('');
-  }
-  if (_looksLikeJsx(normalized)) {
-    return FormatResult.failure(
-      'Formatter JS/TS belum mendukung JSX/TSX. Kode dibiarkan apa adanya '
-      'supaya tidak rusak.',
-    );
   }
 
   final out = StringBuffer();
@@ -446,6 +440,18 @@ FormatResult _formatJavaScript(String text) {
       if (end > i) {
         writeBlob(normalized.substring(i, end));
         i = end;
+        previous = 'value';
+        continue;
+      }
+    }
+
+    if (char == '<' && _isJsxAllowedAt(normalized, i)) {
+      final jsxEnd = _scanJsxElement(normalized, i);
+      if (jsxEnd > i) {
+        final raw = normalized.substring(i, jsxEnd);
+        final baseIndent = indent + (atLineStart ? 0 : 1);
+        writeBlob(_formatJsxElement(raw, baseIndent: baseIndent));
+        i = jsxEnd;
         previous = 'value';
         continue;
       }
@@ -907,6 +913,528 @@ int _scanJsRegex(String text, int start) {
     i++;
   }
   return start;
+}
+
+// ---------------------------------------------------------------------------
+// JSX / TSX
+// ---------------------------------------------------------------------------
+
+/// Apakah `<` di [index] berada di posisi yang wajar untuk awal elemen JSX.
+///
+/// Operator perbandingan seperti `a < b` dan generic TypeScript seperti
+/// `Array<string>` sengaja tidak dianggap JSX.
+bool _isJsxAllowedAt(String text, int index) {
+  if (index < 0 || index >= text.length || text[index] != '<') {
+    return false;
+  }
+  final nextIndex = index + 1;
+  if (nextIndex >= text.length) {
+    return false;
+  }
+  final next = text[nextIndex];
+  if (next != '>' && !_isJsxNameStartChar(next)) {
+    return false;
+  }
+  if (index == 0) {
+    return true;
+  }
+  final previous = text[index - 1];
+  if (previous == ' ' ||
+      previous == '\t' ||
+      previous == '\n' ||
+      previous == '\r') {
+    var probe = index - 2;
+    while (probe >= 0 && (text[probe] == ' ' || text[probe] == '\t')) {
+      probe--;
+    }
+    if (probe >= 0 &&
+        text[probe] != '\n' &&
+        text[probe] != '\r' &&
+        _isJsWordPart(text[probe])) {
+      var start = probe;
+      while (start >= 0 && _isJsWordPart(text[start])) {
+        start--;
+      }
+      final word = text.substring(start + 1, probe + 1);
+      const leadingKeywords = <String>{
+        'return',
+        'yield',
+        'await',
+        'case',
+        'default',
+        'throw',
+        'else',
+        'do',
+      };
+      return leadingKeywords.contains(word);
+    }
+    return true;
+  }
+  const allowed = '=([{,;:?&|!+-*%~>';
+  return allowed.contains(previous);
+}
+
+bool _isJsxNameStartChar(String char) {
+  if (char.isEmpty) {
+    return false;
+  }
+  final code = char.codeUnitAt(0);
+  return (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      char == '_' ||
+      char == r'$';
+}
+
+bool _isJsxNameChar(String char) {
+  if (_isJsxNameStartChar(char)) {
+    return true;
+  }
+  if (char.isEmpty) {
+    return false;
+  }
+  final code = char.codeUnitAt(0);
+  return (code >= 48 && code <= 57) ||
+      char == '.' ||
+      char == ':' ||
+      char == '-';
+}
+
+int _readJsxNameEnd(String text, int start) {
+  var index = start;
+  while (index < text.length && _isJsxNameChar(text[index])) {
+    index++;
+  }
+  return index;
+}
+
+/// Mencari akhir tag pembuka/penutup JSX mulai dari `<` di [start].
+///
+/// Mengembalikan indeks setelah `>`, atau `-1` kalau tag tidak lengkap.
+int _scanJsxTagEnd(String text, int start) {
+  var index = start + 1;
+  var quote = '';
+  while (index < text.length) {
+    final char = text[index];
+    if (quote.isNotEmpty) {
+      if (char == r'\') {
+        index += 2;
+        continue;
+      }
+      if (char == quote) {
+        quote = '';
+      }
+      index++;
+      continue;
+    }
+    if (char == '"' || char == "'") {
+      quote = char;
+      index++;
+      continue;
+    }
+    if (char == '{') {
+      final end = _scanJsxBraceExpression(text, index);
+      if (end <= index) {
+        return -1;
+      }
+      index = end;
+      continue;
+    }
+    if (char == '>') {
+      return index + 1;
+    }
+    index++;
+  }
+  return -1;
+}
+
+/// Mencari akhir ekspresi `{...}` di dalam JSX mulai dari `{` di [start].
+int _scanJsxBraceExpression(String text, int start) {
+  if (start >= text.length || text[start] != '{') {
+    return start;
+  }
+  var index = start + 1;
+  var depth = 1;
+  var quote = '';
+  var blockComment = false;
+  var previousIsValue = false;
+
+  while (index < text.length) {
+    final char = text[index];
+    if (blockComment) {
+      if (char == '*' && index + 1 < text.length && text[index + 1] == '/') {
+        blockComment = false;
+        index += 2;
+      } else {
+        index++;
+      }
+      continue;
+    }
+    if (quote.isNotEmpty) {
+      if (char == r'\') {
+        index += 2;
+        continue;
+      }
+      if (char == quote) {
+        quote = '';
+      }
+      index++;
+      continue;
+    }
+    if (char == '"' || char == "'") {
+      quote = char;
+      previousIsValue = true;
+      index++;
+      continue;
+    }
+    if (char == '`') {
+      final end = _scanJsTemplate(text, index);
+      if (end <= index) {
+        return -1;
+      }
+      index = end;
+      previousIsValue = true;
+      continue;
+    }
+    if (char == '/' && index + 1 < text.length) {
+      final next = text[index + 1];
+      if (next == '/') {
+        final newline = text.indexOf('\n', index);
+        index = newline < 0 ? text.length : newline;
+        continue;
+      }
+      if (next == '*') {
+        blockComment = true;
+        index += 2;
+        continue;
+      }
+      if (!previousIsValue) {
+        final end = _scanJsRegex(text, index);
+        if (end > index) {
+          index = end;
+          previousIsValue = true;
+          continue;
+        }
+      }
+      previousIsValue = false;
+      index++;
+      continue;
+    }
+    if (_isJsWordStart(char)) {
+      var end = index + 1;
+      while (end < text.length && _isJsWordPart(text[end])) {
+        end++;
+      }
+      final word = text.substring(index, end);
+      previousIsValue = !_jsRegexKeywords.contains(word);
+      if (word == 'true' ||
+          word == 'false' ||
+          word == 'null' ||
+          word == 'undefined' ||
+          word == 'this' ||
+          word == 'super') {
+        previousIsValue = true;
+      }
+      index = end;
+      continue;
+    }
+    if (_isDigit(char)) {
+      var end = index + 1;
+      while (end < text.length && _isJsNumberPart(text[end])) {
+        end++;
+      }
+      index = end;
+      previousIsValue = true;
+      continue;
+    }
+    if (char == '{') {
+      depth++;
+      previousIsValue = false;
+      index++;
+      continue;
+    }
+    if (char == '}') {
+      depth--;
+      index++;
+      if (depth == 0) {
+        return index;
+      }
+      previousIsValue = true;
+      continue;
+    }
+    if (char == ')' || char == ']') {
+      previousIsValue = true;
+    } else if (!_isSpace(char)) {
+      previousIsValue = false;
+    }
+    index++;
+  }
+  return -1;
+}
+
+/// Mencari indeks setelah elemen JSX yang dimulai di [start].
+///
+/// Mengembalikan [start] kalau teks di posisi itu bukan elemen JSX yang
+/// lengkap (misalnya generic TypeScript atau perbandingan).
+int _scanJsxElement(String text, int start) {
+  if (start >= text.length || text[start] != '<') {
+    return start;
+  }
+  var index = start + 1;
+  if (index >= text.length) {
+    return start;
+  }
+
+  final stack = <String>[];
+  if (text[index] == '>') {
+    stack.add('');
+    index++;
+  } else {
+    if (!_isJsxNameStartChar(text[index])) {
+      return start;
+    }
+    final tagEnd = _scanJsxTagEnd(text, start);
+    if (tagEnd < 0) {
+      return start;
+    }
+    if (text.substring(start, tagEnd).trimRight().endsWith('/>')) {
+      return tagEnd;
+    }
+    final nameEnd = _readJsxNameEnd(text, index);
+    stack.add(text.substring(index, nameEnd));
+    index = tagEnd;
+  }
+
+  while (index < text.length) {
+    final char = text[index];
+    if (char == '{') {
+      final end = _scanJsxBraceExpression(text, index);
+      if (end <= index) {
+        return start;
+      }
+      index = end;
+      continue;
+    }
+    if (char == '<') {
+      if (index + 1 < text.length && text[index + 1] == '/') {
+        final tagEnd = _scanJsxTagEnd(text, index);
+        if (tagEnd < 0 || stack.isEmpty) {
+          return start;
+        }
+        final inner = text.substring(index + 2, tagEnd - 1).trim();
+        if (stack.last != inner) {
+          return start;
+        }
+        stack.removeLast();
+        index = tagEnd;
+        if (stack.isEmpty) {
+          return index;
+        }
+        continue;
+      }
+      if (index + 1 < text.length && text[index + 1] == '>') {
+        stack.add('');
+        index += 2;
+        continue;
+      }
+      if (index + 1 < text.length && _isJsxNameStartChar(text[index + 1])) {
+        final tagEnd = _scanJsxTagEnd(text, index);
+        if (tagEnd < 0) {
+          return start;
+        }
+        final rawTag = text.substring(index, tagEnd);
+        if (!rawTag.trimRight().endsWith('/>')) {
+          final nameEnd = _readJsxNameEnd(text, index + 1);
+          stack.add(text.substring(index + 1, nameEnd));
+        }
+        index = tagEnd;
+        continue;
+      }
+    }
+    index++;
+  }
+  return start;
+}
+
+/// Menata ulang indentasi elemen JSX multi-baris tanpa mengubah isi teks,
+/// atribut, atau ekspresi di dalamnya.
+String _formatJsxElement(String raw, {required int baseIndent}) {
+  if (!raw.contains('\n')) {
+    return raw.trimRight();
+  }
+  final lines = raw.split('\n');
+  final output = <String>[];
+  var tagDepth = 0;
+  var exprDepth = 0;
+  var inTag = false;
+  var tagClosing = false;
+  var tagBraceDepth = 0;
+  var tagLastNonSpace = '';
+  var quote = '';
+  var blockComment = false;
+  var lineComment = false;
+
+  for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    final rawLine = lines[lineIndex];
+    final content = rawLine.trim();
+    if (lineIndex == 0) {
+      output.add(rawLine.trimRight());
+    } else if (content.isEmpty) {
+      output.add('');
+    } else {
+      var leadingClosers = 0;
+      if (!inTag) {
+        final closeMatch = RegExp(r'^(?:</[^>\n]*>\s*)+').firstMatch(content);
+        if (closeMatch != null) {
+          leadingClosers = '</'.allMatches(closeMatch.group(0)!).length;
+        }
+        final punctMatch = RegExp(r'^[)\]}]+').firstMatch(content);
+        if (punctMatch != null) {
+          leadingClosers += '}'.allMatches(punctMatch.group(0)!).length;
+        }
+      }
+      var depth = tagDepth + exprDepth - leadingClosers;
+      if (depth < 0) {
+        depth = 0;
+      }
+      if (inTag) {
+        depth += 1;
+      }
+      output.add('${'  ' * (baseIndent + depth)}$content');
+    }
+
+    final scan = lineIndex == 0 ? rawLine.trimRight() : content;
+    for (var i = 0; i < scan.length; i++) {
+      final char = scan[i];
+      if (lineComment) {
+        break;
+      }
+      if (blockComment) {
+        if (char == '*' && i + 1 < scan.length && scan[i + 1] == '/') {
+          blockComment = false;
+          i++;
+        }
+        continue;
+      }
+      if (quote.isNotEmpty) {
+        if (char == r'\') {
+          i++;
+          continue;
+        }
+        if (char == quote) {
+          quote = '';
+        }
+        continue;
+      }
+      if (inTag) {
+        if (tagBraceDepth > 0 || char == '{') {
+          if (tagBraceDepth > 0 && char == '/' && i + 1 < scan.length) {
+            if (scan[i + 1] == '/') {
+              lineComment = true;
+              break;
+            }
+            if (scan[i + 1] == '*') {
+              blockComment = true;
+              i++;
+              continue;
+            }
+          }
+          if (char == '"' || char == "'" || char == '`') {
+            quote = char;
+            continue;
+          }
+          if (char == '{') {
+            tagBraceDepth++;
+          } else if (char == '}') {
+            if (tagBraceDepth > 0) {
+              tagBraceDepth--;
+            }
+          }
+          continue;
+        }
+        if (char == '"' || char == "'") {
+          quote = char;
+          continue;
+        }
+        if (char == '{') {
+          tagBraceDepth = 1;
+          continue;
+        }
+        if (char == ' ' || char == '\t') {
+          continue;
+        }
+        if (char == '>') {
+          if (tagClosing) {
+            tagDepth = math.max(0, tagDepth - 1);
+          } else if (tagLastNonSpace != '/') {
+            tagDepth++;
+          }
+          inTag = false;
+          tagClosing = false;
+          tagLastNonSpace = '';
+          continue;
+        }
+        tagLastNonSpace = char;
+        continue;
+      }
+
+      if (exprDepth > 0) {
+        if (char == '"' || char == "'" || char == '`') {
+          quote = char;
+          continue;
+        }
+        if (char == '/' && i + 1 < scan.length) {
+          if (scan[i + 1] == '/') {
+            lineComment = true;
+            break;
+          }
+          if (scan[i + 1] == '*') {
+            blockComment = true;
+            i++;
+            continue;
+          }
+        }
+        if (char == '{') {
+          exprDepth++;
+          continue;
+        }
+        if (char == '}') {
+          exprDepth = math.max(0, exprDepth - 1);
+          continue;
+        }
+      } else if (char == '{') {
+        exprDepth++;
+        continue;
+      }
+
+      if (char == '<') {
+        final isClosing = i + 1 < scan.length && scan[i + 1] == '/';
+        final isFragmentOpen = i + 1 < scan.length && scan[i + 1] == '>';
+        final isNameStart =
+            i + 1 < scan.length && _isJsxNameStartChar(scan[i + 1]);
+        final isAllowed = exprDepth == 0 || _isJsxAllowedAt(scan, i);
+        if (isClosing || isFragmentOpen || (isNameStart && isAllowed)) {
+          inTag = true;
+          tagClosing = isClosing;
+          tagBraceDepth = 0;
+          tagLastNonSpace = '';
+          if (isClosing) {
+            i++;
+          }
+          continue;
+        }
+      }
+    }
+
+    lineComment = false;
+    if (quote == '"' || quote == "'") {
+      quote = '';
+    }
+  }
+
+  while (output.isNotEmpty && output.last.trim().isEmpty) {
+    output.removeLast();
+  }
+  return output.join('\n');
 }
 
 // ---------------------------------------------------------------------------

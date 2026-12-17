@@ -20,6 +20,7 @@ import 'dev_server_screen.dart';
 import 'editor_screen.dart';
 import 'git_screen.dart';
 import 'http_files_screen.dart';
+import 'project_format_action.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
 import 'snippet_manager_screen.dart';
@@ -103,6 +104,8 @@ class HomeScreen extends StatelessWidget {
                 await _importZip(context);
               } else if (value == 'export_zip') {
                 await _exportZip(context);
+              } else if (value == 'format_project') {
+                await formatProjectWithConfirmation(context);
               } else if (value == 'http_client') {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -180,6 +183,10 @@ class HomeScreen extends StatelessWidget {
               PopupMenuItem<String>(
                 value: 'export_zip',
                 child: Text(menuContext.tr('Ekspor ZIP')),
+              ),
+              PopupMenuItem<String>(
+                value: 'format_project',
+                child: Text(menuContext.tr('Rapikan seluruh proyek')),
               ),
               PopupMenuItem<String>(
                 value: 'http_client',

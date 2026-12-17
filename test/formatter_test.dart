@@ -156,16 +156,85 @@ void main() {
       expect(result.text, contains('const m = a ??= 3;'));
     });
 
-    test('menolak JSX supaya tidak merusak kode React', () {
-      final result = formatDocument(
+    test('merapikan JSX dan TSX tanpa merusak tag atau ekspresi', () {
+      final jsx = formatDocument(
+        languageId: 'jsx',
+        text: 'const el=<div className="app">Halo {name}</div>;',
+      );
+      expect(jsx.ok, isTrue);
+      expect(jsx.text, 'const el = <div className="app">Halo {name}</div>;');
+
+      final tsx = formatDocument(
+        languageId: 'tsx',
+        text: 'const el: JSX.Element=<MyComp value={1} />;',
+      );
+      expect(tsx.ok, isTrue);
+      expect(tsx.text, 'const el: JSX.Element = <MyComp value={1} />;');
+
+      final legacyJs = formatDocument(
         languageId: 'js',
         text: 'const el=<div>Halo {name}</div>;',
       );
+      expect(legacyJs.ok, isTrue);
+      expect(legacyJs.text, 'const el = <div>Halo {name}</div>;');
 
-      expect(result.ok, isFalse);
-      expect(result.error, contains('JSX'));
       expect(supportsFormatting('js'), isTrue);
       expect(supportsFormatting('ts'), isTrue);
+      expect(supportsFormatting('jsx'), isTrue);
+      expect(supportsFormatting('tsx'), isTrue);
+    });
+
+    test('menjaga teks dan indentasi JSX multi-baris', () {
+      final result = formatDocument(
+        languageId: 'jsx',
+        text: 'function App(){\n'
+            'return (\n'
+            '<div className="app">\n'
+            "<span title='x'>Halo {name}</span>\n"
+            '<MyComp value={1} items={[1, 2]} />\n'
+            '</div>\n'
+            ');\n'
+            '}',
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.text, contains('<div className="app">'));
+      expect(result.text, contains("<span title='x'>Halo {name}</span>"));
+      expect(result.text, contains('<MyComp value={1} items={[1, 2]} />'));
+      expect(result.text, contains('  return ('));
+      expect(result.text, contains('    <span'));
+      expect(result.text, contains('  </div>'));
+
+      final again = formatDocument(
+        languageId: 'jsx',
+        text: result.text!,
+      );
+      expect(again.ok, isTrue);
+      expect(again.text, result.text);
+    });
+
+    test('fragment dan ekspresi bersyarat JSX tetap utuh', () {
+      final result = formatDocument(
+        languageId: 'tsx',
+        text: 'const x=a?<>{items.map(i=><span key={i}/>)}</>:'
+            '<p>kosong</p>;',
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.text, contains('<>'));
+      expect(result.text, contains('</>'));
+      expect(result.text, contains('<span key={i}/>'));
+      expect(result.text, contains('<p>kosong</p>'));
+    });
+
+    test('tidak menganggap operator perbandingan sebagai JSX', () {
+      final result = formatDocument(
+        languageId: 'js',
+        text: 'const x=a<b?a:b;',
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.text, contains('a<b'));
     });
 
     test('memberi pesan untuk bahasa yang belum didukung', () {
