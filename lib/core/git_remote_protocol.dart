@@ -695,6 +695,9 @@ GitSshLocation parseGitSshLocation(String input) {
     while (path.length > 1 && path.endsWith('/')) {
       path = path.substring(0, path.length - 1);
     }
+    if (path.startsWith('~/')) {
+      path = path.substring(2);
+    }
     if (path.isEmpty || host.isEmpty) {
       throw const GitRemoteException('URL remote SSH tidak lengkap.');
     }

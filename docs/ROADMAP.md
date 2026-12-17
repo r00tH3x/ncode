@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.25.0)
+## 1. Status sekarang (v1.25.1)
 
 Sudah jalan di source:
 
@@ -345,6 +345,9 @@ message").
 - [x] Operasi SSH berjalan di `GitWorker` dengan argumen plain-data; tes murni
       untuk parsing URL SSH, kutipan argumen shell, dan nama proyek
 
+**v1.25.1** menganggap stderr sebagai error hanya saat exit code server tidak
+tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
+
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
       preferensi privat aplikasi
@@ -557,7 +560,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.25.0+39` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.25.1+40` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

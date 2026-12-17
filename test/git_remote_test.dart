@@ -365,6 +365,12 @@ void main() {
       expect(noUser.host, 'example.com');
       expect(noUser.relative, isTrue);
 
+      final homeRelative = parseGitSshLocation(
+        normalizeGitRemoteUrl('git@example.com:~/proyek/app'),
+      );
+      expect(homeRelative.path, 'proyek/app.git');
+      expect(homeRelative.relative, isTrue);
+
       expect(
         shellQuoteGitArgument("repo 'baru'"),
         "'repo '\\''baru'\\'''",

@@ -815,7 +815,7 @@ class _GitHttpSession implements _GitSession {
             .timeout(const Duration(seconds: 40));
         request.followRedirects = false;
         request.headers.set(HttpHeaders.acceptHeader, accept);
-        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.25.0');
+        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.25.1');
         final auth = credentials.authorizationHeader;
         if (allowAuth && auth != null) {
           request.headers.set(HttpHeaders.authorizationHeader, auth);
@@ -1095,7 +1095,7 @@ class _GitSshSession implements _GitSession {
         },
       );
     }
-    if (builder.isEmpty && stderrText.isNotEmpty) {
+    if (builder.isEmpty && stderrText.isNotEmpty && exitCode == null) {
       throw GitRemoteException(
         'Remote Git SSH gagal: {detail}',
         {'detail': stderrText},
