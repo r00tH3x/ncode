@@ -20,6 +20,7 @@ import '../models/editor_document.dart';
 import '../services/editor_session.dart';
 import '../services/file_open_service.dart';
 import '../services/outline_service.dart';
+import '../services/plugin_service.dart';
 import '../services/project_io_service.dart';
 import '../services/settings_service.dart';
 import '../services/snippet_service.dart';
@@ -37,6 +38,7 @@ import '../widgets/zip_export_dialog.dart';
 import 'git_screen.dart';
 import 'http_client_screen.dart';
 import 'local_terminal_screen.dart';
+import 'plugin_manager_screen.dart';
 import 'preview_screen.dart';
 import 'project_format_action.dart';
 import 'project_search_screen.dart';
@@ -189,6 +191,12 @@ class _EditorScreenState extends State<EditorScreen> {
                     builder: (_) => const SnippetManagerScreen(),
                   ),
                 );
+              } else if (value == 'plugins') {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PluginManagerScreen(),
+                  ),
+                );
               } else if (value == 'go_to_line') {
                 final active = context.read<EditorSession>().active;
                 if (active != null) {
@@ -300,6 +308,10 @@ class _EditorScreenState extends State<EditorScreen> {
               PopupMenuItem<String>(
                 value: 'snippets',
                 child: Text(menuContext.tr('Snippet saya')),
+              ),
+              PopupMenuItem<String>(
+                value: 'plugins',
+                child: Text(menuContext.tr('Kelola plugin')),
               ),
               PopupMenuItem<String>(
                 value: 'history',
@@ -1379,7 +1391,7 @@ class _EditorBodyState extends State<_EditorBody> {
     );
   }
 
-  /// Menambahkan snippet buatan pengguna di atas saran bawaan.
+  /// Menambahkan snippet buatan pengguna dan plugin di atas saran bawaan.
   List<CompletionItem> _withUserSnippets(
     List<CompletionItem> items,
     String prefix,
@@ -1411,6 +1423,28 @@ class _EditorBodyState extends State<_EditorBody> {
       if (custom.length >= 4) {
         break;
       }
+    }
+    for (final entry in context.read<PluginService>().snippetsForLanguage(
+          languageId,
+        )) {
+      if (custom.length >= 6) {
+        break;
+      }
+      final snippet = entry.snippet;
+      if (!snippet.label.toLowerCase().startsWith(lower)) {
+        continue;
+      }
+      custom.add(
+        CompletionItem(
+          label: snippet.label,
+          insert: snippet.body,
+          replaceStart: cursor - prefix.length,
+          detail: snippet.description.isEmpty
+              ? entry.pluginName
+              : '${entry.pluginName} · ${snippet.description}',
+          kind: CompletionKind.snippet,
+        ),
+      );
     }
     if (custom.isEmpty) {
       return items;
@@ -1501,7 +1535,8 @@ class _EditorBodyState extends State<_EditorBody> {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsService>();
-    final theme = editorThemeById(settings.editorThemeId);
+    final pluginThemes = context.watch<PluginService>().themes;
+    final theme = editorThemeById(settings.editorThemeId, extra: pluginThemes);
     final gutterWidth = 20 + settings.fontSize * 3;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
 

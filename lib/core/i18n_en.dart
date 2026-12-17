@@ -1423,4 +1423,76 @@ const Map<String, String> kEnglishText = <String, String>{
       '  exit          close the terminal\n'
       '\nOther commands run through the Android shell '
       '(pipes and redirects are supported).\n',
+
+  // Plugin deklaratif
+  'Plugin': 'Plugins',
+  'Kelola plugin': 'Manage plugins',
+  'Plugin terpasang': 'Installed plugins',
+  'Plugin bermasalah': 'Plugin problems',
+  'Belum ada plugin': 'No plugins yet',
+  'Impor plugin': 'Import plugin',
+  'Impor ZIP berisi tema, snippet, atau template untuk menambah isi Ncode tanpa menjalankan kode.':
+      'Import a ZIP containing themes, snippets, or templates to add content '
+          'to Ncode without running code.',
+  'Lihat format plugin': 'View plugin format',
+  'Format plugin': 'Plugin format',
+  'Plugin hanya berisi file JSON dan tidak menjalankan kode. Impor sebagai ZIP berisi plugin.json di akar atau dalam satu folder.':
+      'Plugins contain only JSON files and do not run code. Import a ZIP with '
+          'plugin.json at the root or inside a single folder.',
+  'Pilih file ZIP plugin': 'Choose plugin ZIP file',
+  'Gagal memasang plugin: {error}': 'Failed to install plugin: {error}',
+  'Plugin "{name}" terpasang.': 'Plugin "{name}" installed.',
+  'Timpa plugin?': 'Overwrite plugin?',
+  'Plugin "{name}" sudah terpasang. Versi lama akan diganti.':
+      'Plugin "{name}" is already installed. The older version will be '
+          'replaced.',
+  'Hapus plugin "{name}"?': 'Remove plugin "{name}"?',
+  'Tema, snippet, dan template dari plugin ini akan dilepas. File proyek tidak terpengaruh.':
+      'Themes, snippets, and templates from this plugin will be removed. '
+          'Project files are not affected.',
+  'Plugin "{name}" dihapus.': 'Plugin "{name}" removed.',
+  'Hapus folder plugin "{folder}"?': 'Remove plugin folder "{folder}"?',
+  'Folder plugin rusak akan dihapus dari penyimpanan aplikasi.':
+      'The broken plugin folder will be removed from app storage.',
+  'Detail': 'Details',
+  'Nonaktif': 'Disabled',
+  'Versi': 'Version',
+  'Penulis': 'Author',
+  'Tema plugin dikembalikan ke bawaan.': 'Plugin theme reset to the default.',
+  'Snippet plugin': 'Plugin snippets',
+  '{count} plugin aktif': '{count} active plugins',
+  '{count} tema': '{count} themes',
+  '{count} snippet': '{count} snippets',
+  '{count} template': '{count} templates',
+  'Tema': 'Theme',
+  'Snippet': 'Snippet',
+  'Template': 'Template',
+
+  // Pesan kesalahan plugin
+  'ZIP plugin rusak.': 'Plugin ZIP is corrupted.',
+  'File plugin terlalu besar.': 'Plugin file is too large.',
+  'Terlalu banyak file di plugin.': 'Too many files in the plugin.',
+  'Path file plugin tidak valid.': 'Invalid plugin file path.',
+  'File plugin rusak.': 'Plugin file is corrupted.',
+  'File plugin.json tidak ditemukan.': 'plugin.json file not found.',
+  'Plugin.json rusak.': 'plugin.json is corrupted.',
+  'Plugin.json tidak valid.': 'plugin.json is not valid.',
+  'ID plugin tidak valid.': 'Invalid plugin ID.',
+  'Tema plugin tidak valid.': 'Plugin theme is not valid.',
+  'ID tema plugin tidak valid.': 'Invalid plugin theme ID.',
+  'File tema plugin rusak.': 'Plugin theme file is corrupted.',
+  'Warna tema tidak valid.': 'Invalid theme color.',
+  'File snippet plugin rusak.': 'Plugin snippet file is corrupted.',
+  'Snippet plugin tidak valid.': 'Plugin snippet is not valid.',
+  'File template plugin rusak.': 'Plugin template file is corrupted.',
+  'Template plugin tidak valid.': 'Plugin template is not valid.',
+  'Template berisi path file yang tidak aman.':
+      'Template contains an unsafe file path.',
+  'File yang dirujuk plugin tidak ditemukan.':
+      'A file referenced by the plugin was not found.',
+  'Plugin tidak memiliki tema, snippet, atau template.':
+      'The plugin has no themes, snippets, or templates.',
+  'ID plugin sudah dipakai.': 'Plugin ID is already in use.',
+  'Folder plugin belum siap.': 'Plugin folder is not ready.',
+  'Plugin tidak bisa dibaca.': 'Plugin cannot be read.',
 };

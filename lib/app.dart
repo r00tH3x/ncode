@@ -9,6 +9,7 @@ import 'services/editor_session.dart';
 import 'services/http_environment_service.dart';
 import 'services/http_history_service.dart';
 import 'services/local_history_service.dart';
+import 'services/plugin_service.dart';
 import 'services/recent_files_service.dart';
 import 'services/remote_edit_service.dart';
 import 'services/settings_service.dart';
@@ -24,6 +25,7 @@ class NcodeApp extends StatelessWidget {
     required this.workspace,
     required this.session,
     required this.snippets,
+    required this.plugins,
     required this.history,
     required this.recentFiles,
     required this.httpEnvironments,
@@ -37,6 +39,7 @@ class NcodeApp extends StatelessWidget {
   final WorkspaceService workspace;
   final EditorSession session;
   final SnippetService snippets;
+  final PluginService plugins;
   final LocalHistoryService history;
   final RecentFilesService recentFiles;
   final HttpEnvironmentService httpEnvironments;
@@ -53,6 +56,7 @@ class NcodeApp extends StatelessWidget {
         ChangeNotifierProvider<WorkspaceService>.value(value: workspace),
         ChangeNotifierProvider<EditorSession>.value(value: session),
         ChangeNotifierProvider<SnippetService>.value(value: snippets),
+        ChangeNotifierProvider<PluginService>.value(value: plugins),
         Provider<LocalHistoryService>.value(value: history),
         ChangeNotifierProvider<RecentFilesService>.value(value: recentFiles),
         ChangeNotifierProvider<HttpEnvironmentService>.value(

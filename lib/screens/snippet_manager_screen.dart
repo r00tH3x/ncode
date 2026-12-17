@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/i18n.dart';
+import '../services/plugin_service.dart';
 import '../services/snippet_service.dart';
 
 class SnippetManagerScreen extends StatelessWidget {
@@ -11,6 +12,20 @@ class SnippetManagerScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final service = context.watch<SnippetService>();
     final snippets = service.snippets;
+    final pluginService = context.watch<PluginService>();
+    final pluginSnippets = <PluginSnippetEntry>[];
+    for (final plugin in pluginService.enabledPlugins) {
+      for (final snippet in plugin.snippets) {
+        pluginSnippets.add(
+          PluginSnippetEntry(
+            pluginId: plugin.id,
+            pluginName: plugin.name,
+            snippet: snippet,
+          ),
+        );
+      }
+    }
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -23,47 +38,100 @@ class SnippetManagerScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: snippets.isEmpty
+      body: snippets.isEmpty && pluginSnippets.isEmpty
           ? _EmptySnippets(onAdd: () => _editSnippet(context, null))
-          : ListView.separated(
+          : ListView(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              itemCount: snippets.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final snippet = snippets[index];
-                return ListTile(
-                  leading: const Icon(Icons.code),
-                  title: Text(snippet.label),
-                  subtitle: Text(
-                    snippet.description.isEmpty
-                        ? snippet.languageId
-                        : '${snippet.languageId} · ${snippet.description}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+              children: [
+                for (final snippet in snippets) ...[
+                  ListTile(
+                    leading: const Icon(Icons.code),
+                    title: Text(snippet.label),
+                    subtitle: Text(
+                      snippet.description.isEmpty
+                          ? snippet.languageId
+                          : '${snippet.languageId} · ${snippet.description}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: PopupMenuButton<String>(
+                      onSelected: (value) {
+                        if (value == 'edit') {
+                          _editSnippet(context, snippet);
+                        } else if (value == 'delete') {
+                          service.remove(snippet.id);
+                        }
+                      },
+                      itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+                        PopupMenuItem<String>(
+                          value: 'edit',
+                          child: Text(menuContext.tr('Edit')),
+                        ),
+                        PopupMenuItem<String>(
+                          value: 'delete',
+                          child: Text(menuContext.tr('Hapus')),
+                        ),
+                      ],
+                    ),
+                    onTap: () => _editSnippet(context, snippet),
                   ),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (value) {
-                      if (value == 'edit') {
-                        _editSnippet(context, snippet);
-                      } else if (value == 'delete') {
-                        service.remove(snippet.id);
-                      }
-                    },
-                    itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
-                      PopupMenuItem<String>(
-                        value: 'edit',
-                        child: Text(menuContext.tr('Edit')),
+                  const Divider(height: 1),
+                ],
+                if (pluginSnippets.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                    child: Text(
+                      context.tr('Snippet plugin').toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: scheme.primary,
                       ),
-                      PopupMenuItem<String>(
-                        value: 'delete',
-                        child: Text(menuContext.tr('Hapus')),
-                      ),
-                    ],
+                    ),
                   ),
-                  onTap: () => _editSnippet(context, snippet),
-                );
-              },
+                  for (final entry in pluginSnippets) ...[
+                    ListTile(
+                      leading: const Icon(Icons.extension_outlined),
+                      title: Text(entry.snippet.label),
+                      subtitle: Text(
+                        entry.snippet.description.isEmpty
+                            ? '${entry.pluginName} · ${entry.snippet.languageId}'
+                            : '${entry.pluginName} · ${entry.snippet.languageId} · ${entry.snippet.description}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () => _showPluginSnippet(context, entry),
+                    ),
+                    const Divider(height: 1),
+                  ],
+                ],
+              ],
             ),
+    );
+  }
+
+  Future<void> _showPluginSnippet(
+    BuildContext context,
+    PluginSnippetEntry entry,
+  ) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(entry.snippet.label),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            entry.snippet.body,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(dialogContext.tr('Tutup')),
+          ),
+        ],
+      ),
     );
   }
 

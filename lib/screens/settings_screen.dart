@@ -4,10 +4,13 @@ import 'package:provider/provider.dart';
 import '../core/app_info.dart';
 import '../core/editor_theme.dart';
 import '../core/i18n.dart';
+import '../core/plugin.dart';
+import '../services/plugin_service.dart';
 import '../services/settings_service.dart';
 import '../services/workspace_service.dart';
 import 'dev_server_screen.dart';
 import 'http_environments_screen.dart';
+import 'plugin_manager_screen.dart';
 import 'workspaces_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -17,7 +20,9 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsService>();
     final workspace = context.watch<WorkspaceService>();
+    final plugins = context.watch<PluginService>();
     final scheme = Theme.of(context).colorScheme;
+    final themes = allEditorThemes(extra: plugins.themes);
 
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Pengaturan'))),
@@ -145,7 +150,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const Divider(),
           _SectionTitle(context.tr('Tema editor')),
-          for (final option in kEditorThemes)
+          for (final option in themes)
             ListTile(
               leading: Container(
                 width: 36,
@@ -168,13 +173,32 @@ class SettingsScreen extends StatelessWidget {
               ),
               title: Text(option.label),
               subtitle: Text(
-                context.tr(option.isDark ? 'Tema gelap' : 'Tema terang'),
+                option.id.startsWith(kPluginThemeIdPrefix)
+                    ? '${context.tr(option.isDark ? 'Tema gelap' : 'Tema terang')} · ${context.tr('Plugin')}'
+                    : context.tr(option.isDark ? 'Tema gelap' : 'Tema terang'),
               ),
               trailing: settings.editorThemeId == option.id
                   ? Icon(Icons.check, color: scheme.primary)
                   : null,
               onTap: () => settings.setEditorTheme(option.id),
             ),
+          const Divider(),
+          _SectionTitle(context.tr('Plugin')),
+          ListTile(
+            leading: const Icon(Icons.extension_outlined),
+            title: Text(context.tr('Kelola plugin')),
+            subtitle: Text(
+              context.tr('{count} plugin aktif', {
+                'count': plugins.enabledPlugins.length,
+              }),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PluginManagerScreen(),
+              ),
+            ),
+          ),
           const Divider(),
           _SectionTitle(context.tr('Workspace')),
           ListTile(

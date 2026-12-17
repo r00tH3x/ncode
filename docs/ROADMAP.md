@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.30.1)
+## 1. Status sekarang (v1.31.0)
 
 Sudah jalan di source:
 
@@ -35,6 +35,9 @@ Sudah jalan di source:
 - **terminal lokal** — shell Android di folder proyek dengan `cd`, pipe,
   redirect, riwayat perintah, warna ANSI, stop, dan `open <file>`; tanpa PTY
   dan tanpa binary tambahan,
+- **plugin deklaratif** — impor ZIP berisi `plugin.json` untuk menambah
+  tema, snippet, dan template proyek; bisa diaktifkan/nonaktifkan/dihapus
+  tanpa menjalankan kode arbitrer,
 - tema editor dan preferensi,
 - **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
 - **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
@@ -444,6 +447,22 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       kode keluar, dan penghentian proses
 - [ ] Tahap 2: PTY native, job control, dan aplikasi layar penuh (belum)
 
+### v1.31 — Plugin deklaratif tahap 1 (selesai)
+- [x] Format plugin JSON: `plugin.json` (id, nama, versi, author, contributes)
+      dengan tema, snippet, dan template; validasi ketat ID, path aman, batas
+      ukuran/jumlah file, dan penolakan path traversal
+- [x] Impor ZIP (plugin.json di akar atau satu folder pembungkus), timpa versi
+      lama, aktif/nonaktif, hapus, dan laporan folder plugin rusak
+- [x] Tema plugin muncul di Pengaturan dan editor; menonaktifkan/menghapus
+      plugin mengembalikan tema ke bawaan bila sedang dipakai
+- [x] Snippet plugin masuk autocomplete dan daftar snippet; template plugin
+      masuk pemilih template proyek
+- [x] Plugin disimpan di folder privat aplikasi, tidak menjalankan Dart/JS,
+      dan hanya menulis file proyek saat pengguna memilih template plugin
+- [x] Tes murni: parsing manifest/tema/snippet/template, ZIP, dan penolakan
+      path berbahaya
+- [ ] Tahap 2: sandbox kode (QuickJS/WASM) atau perintah sederhana (belum)
+
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
       preferensi privat aplikasi
@@ -501,9 +520,10 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       troubleshooting `App not installed`
 - [ ] Keystore produksi Play Store (isi GitHub Secrets sebelum publikasi)
 
-### v2.1 — Sistem plugin (4–8 minggu)
+### v2.1 — Sistem plugin (tahap 1 selesai di v1.31)
 Target awal: plugin **deklaratif** (tema, snippet, template, perintah
-sederhana), bukan kode arbitrer.
+sederhana), bukan kode arbitrer. Tahap 1 (v1.31) sudah mengirim tema,
+snippet, dan template lewat ZIP; tahap 2 tinggal sandbox kode/perintah.
 
 Struktur usulan:
 
@@ -530,11 +550,13 @@ plugins/<id>/
 ```
 
 Lalu di aplikasi:
-- `PluginManager` membaca folder plugin + validasi skema,
-- plugin tema masuk ke `kEditorThemes`,
-- plugin snippet masuk ke `LanguageSpec`,
+- `PluginService` membaca folder plugin privat aplikasi + validasi skema
+  (`lib/core/plugin.dart`),
+- plugin tema masuk ke daftar tema editor (`allEditorThemes`/`editorThemeById`),
+- plugin snippet masuk autocomplete dan daftar snippet,
 - plugin template masuk ke menu "New from template",
-- plugin **tidak** boleh mengakses file di luar workspace.
+- plugin **tidak** menjalankan kode dan tidak menyentuh file proyek kecuali
+  saat template plugin dipilih pengguna.
 
 Kalau nanti mau plugin berupa kode: pakai sandbox (QuickJS/WASM) dengan API
 terbatas. Jangan jalankan Dart/JS bebas dengan akses `dart:io` — risiko
@@ -651,9 +673,11 @@ memakainya.
     **rapikan seluruh proyek**.
 25. **v1.30 "Terminal lokal"** — shell Android di folder proyek dengan
     riwayat, ANSI, stop, dan `open <file>`; PTY penuh menyusul.
-26. **v2.0 "Git lanjutan & plugin"** — deteksi rename/Git LFS/shallow clone,
-    SSH agent, lalu plugin deklaratif setelah ada pengguna aktif.
-27. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+26. **v1.31 "Plugin deklaratif"** — impor ZIP plugin untuk tema, snippet, dan
+    template proyek; tanpa kode arbitrer.
+27. **v2.0 "Git lanjutan & plugin"** — deteksi rename/Git LFS/shallow clone,
+    SSH agent, lalu sandbox plugin tahap 2 setelah ada pengguna aktif.
+28. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -668,7 +692,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.30.1+46` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.31.0+47` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

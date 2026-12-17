@@ -21,6 +21,7 @@ import 'editor_screen.dart';
 import 'git_screen.dart';
 import 'http_files_screen.dart';
 import 'local_terminal_screen.dart';
+import 'plugin_manager_screen.dart';
 import 'project_format_action.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
@@ -95,6 +96,12 @@ class HomeScreen extends StatelessWidget {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const SnippetManagerScreen(),
+                  ),
+                );
+              } else if (value == 'plugins') {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PluginManagerScreen(),
                   ),
                 );
               } else if (value == 'import_folder') {
@@ -176,6 +183,10 @@ class HomeScreen extends StatelessWidget {
               PopupMenuItem<String>(
                 value: 'snippets',
                 child: Text(menuContext.tr('Snippet saya')),
+              ),
+              PopupMenuItem<String>(
+                value: 'plugins',
+                child: Text(menuContext.tr('Kelola plugin')),
               ),
               const PopupMenuDivider(),
               PopupMenuItem<String>(

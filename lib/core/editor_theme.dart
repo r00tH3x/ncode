@@ -97,8 +97,23 @@ const List<EditorThemeOption> kEditorThemes = <EditorThemeOption>[
   ),
 ];
 
-EditorThemeOption editorThemeById(String id) {
+/// Semua tema bawaan ditambah tema dari plugin.
+List<EditorThemeOption> allEditorThemes({
+  List<EditorThemeOption> extra = const <EditorThemeOption>[],
+}) {
+  return <EditorThemeOption>[...kEditorThemes, ...extra];
+}
+
+EditorThemeOption editorThemeById(
+  String id, {
+  List<EditorThemeOption> extra = const <EditorThemeOption>[],
+}) {
   for (final theme in kEditorThemes) {
+    if (theme.id == id) {
+      return theme;
+    }
+  }
+  for (final theme in extra) {
     if (theme.id == id) {
       return theme;
     }

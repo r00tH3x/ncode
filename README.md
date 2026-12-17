@@ -5,8 +5,8 @@ offline**, **Emmet**, **find & replace**, **quick open**, **pencarian seluruh
 proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **riwayat file**, **live preview**, **pohon proyek di dalam editor**,
 **dukungan JSX/TSX**, **formatter seluruh proyek**, **terminal lokal**,
-**SQLite Studio**, **SSH/SFTP client**, dan **antarmuka dua bahasa**
-(Indonesia / English).
+**plugin deklaratif**, **SQLite Studio**, **SSH/SFTP client**, dan
+**antarmuka dua bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
@@ -21,7 +21,8 @@ sendiri).
 > **English:** Ncode is an Android code editor inspired by Acode/VS Code with
 > offline autocomplete (including JSX/TSX tags, attributes, and snippets),
 > Emmet, find & replace, project-wide search and formatting, a local shell
-> terminal, project templates, custom snippets, local file history, live
+> terminal, project templates, custom snippets, declarative plugins (themes,
+> snippets, and templates), local file history, live
 > preview, an HTTP/API client, large-file viewer, and an Indonesian/English
 > UI. Local Git plus
 > clone/fetch/pull/push, branches, tags, and merge/conflict handling over HTTPS
@@ -167,6 +168,11 @@ sendiri).
   file yang sudah ada.
 - **Snippet buatan sendiri** — simpan potongan kode dengan kata kunci, bahasa,
   dan penanda kursor `$0`. Snippet muncul di autocomplete bersama saran bawaan.
+- **Plugin deklaratif** — impor ZIP berisi `plugin.json` untuk menambah tema
+  editor, snippet, dan template proyek. Plugin bisa diaktifkan, dinonaktifkan,
+  ditimpa, atau dihapus dari **Pengaturan → Plugin**; tidak ada kode Dart/JS
+  yang dijalankan dan plugin tidak menyentuh file proyek sampai kamu memilih
+  template plugin.
 - **Riwayat file lokal** — snapshot otomatis setiap kali file disimpan
   (maksimal tiap 45 detik, 20 snapshot per file). Menu **Riwayat file**
   menampilkan **diff** antara snapshot dan isi editor, lengkap dengan jumlah
@@ -308,7 +314,7 @@ sendiri).
 - Ingin memindahkan proyek ke perangkat lain? Buka proyek tersebut lalu
   gunakan **⋮ → Ekspor ZIP**.
 
-### Proyek, template, impor, dan snippet
+### Proyek, template, impor, snippet, dan plugin
 
 Semua ada di menu **⋮** pada app bar beranda maupun editor:
 
@@ -324,6 +330,30 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
 - **Proyek dari template** — pilih template; folder baru dibuat di workspace.
 - **Snippet saya** — buka untuk menambah, mengedit, atau menghapus snippet.
   Contoh: kata kunci `logx`, isi `console.log($0);`.
+- **Kelola plugin** — ada di **⋮ → Kelola plugin** atau
+  **Pengaturan → Plugin**. Ketuk **Impor plugin**, pilih file ZIP yang berisi
+  `plugin.json` di akar atau di dalam satu folder pembungkus. Format singkat:
+
+  ```json
+  {
+    "id": "com.contoh.senja",
+    "name": "Paket Senja",
+    "version": "1.0.0",
+    "author": "Nama Anda",
+    "contributes": {
+      "themes": ["themes/senja.json"],
+      "snippets": ["snippets/contoh.json"],
+      "templates": ["templates/starter.json"]
+    }
+  }
+  ```
+
+  Tema memakai warna `#RRGGBB`/`#AARRGGBB` di `background`, `foreground`, dan
+  `styles` (mis. `keyword`, `string`, `comment`); snippet berisi daftar
+  `label`/`body`/`language`; template berisi `id`/`name`/`folderName`/`files`.
+  Contoh lengkap muncul di dialog **Format plugin** dalam aplikasi. Plugin
+  tema langsung masuk daftar **Tema editor**, snippet masuk autocomplete dan
+  daftar snippet, dan template masuk **Proyek dari template**.
 - **Riwayat file** (khusus editor) — pilih snapshot untuk melihat **diff**
   baris per baris terhadap isi editor, lalu **Pulihkan**. Pemulihan tetap
   bisa di-undo.
@@ -782,6 +812,7 @@ lib/
 │   └── specs.dart               # kata kunci, tag, atribut, snippet
 ├── core/
 │   ├── app_info.dart            # nama & versi tampilan (rebranding)
+│   ├── plugin.dart              # model + validasi plugin deklaratif
 │   ├── dev_server.dart          # server HTTP statis/SPA/proxy/auth/log
 │   ├── dev_server_config.dart   # profil + konfigurasi server per proyek
 │   ├── editor_theme.dart        # daftar tema syntax highlight
@@ -808,6 +839,7 @@ lib/
 │   ├── project_io_service.dart  # impor file/folder/ZIP + ekspor + share
 │   ├── template_service.dart    # template proyek bawaan
 │   ├── snippet_service.dart     # snippet buatan pengguna
+│   ├── plugin_service.dart      # pasang/aktifkan/hapus plugin deklaratif
 │   ├── local_history_service.dart   # snapshot file untuk pemulihan
 │   ├── dev_server_service.dart  # start/stop, profil, URL, log server
 │   ├── dev_server_foreground.dart   # jembatan foreground service Android
@@ -834,6 +866,7 @@ lib/
     ├── project_search_screen.dart  # cari di seluruh proyek
     ├── template_picker_screen.dart # pilih template proyek
     ├── snippet_manager_screen.dart # kelola snippet
+    ├── plugin_manager_screen.dart  # impor/aktifkan/hapus plugin
     ├── sqlite_studio_screen.dart   # daftar database proyek
     ├── sqlite_database_screen.dart # tab Tabel/Query/Struktur
     ├── sqlite_table_screen.dart    # penjelajah + edit baris
@@ -921,6 +954,12 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   Hanya utilitas yang tersedia di Android yang bisa dipakai; Python, Node.js,
   Git, `vim`, `htop`, dan aplikasi layar penuh belum didukung. Perintah
   berjalan di sandbox aplikasi, dan `cd` dibatasi ke dalam folder proyek.
+- **Plugin** bersifat deklaratif: hanya JSON untuk tema, snippet, dan
+  template. Tidak ada eksekusi kode arbitrer (Dart/JS), perintah plugin, atau
+  akses file di luar folder plugin dan aksi template yang dipilih pengguna.
+  Plugin disimpan di folder privat aplikasi dan divalidasi ketat (ID, path,
+  ukuran, jumlah file); plugin rusak ditandai dan bisa dihapus dari layar
+  plugin.
 - File biner tidak bisa dibuka. File ≥ 5 MB tidak bisa diedit: dibuka di
   penampil halaman hanya-baca; file kode berat dan file 1–5 MB memakai mode ringan
   tanpa highlight,
@@ -978,7 +1017,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
 - Git lanjutan (deteksi rename, Git LFS, shallow clone, SSH agent).
 - AI completion opsional (endpoint sendiri + API key).
-- Plugin deklaratif untuk tema/snippet/template.
+- Plugin tahap 2: sandbox kode (QuickJS/WASM) atau perintah plugin terbatas.
 
 ---
 
@@ -1014,6 +1053,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Impor folder ditolak / "Folder tidak bisa dibaca" | izinkan akses folder saat diminta; kalau penyedia memblokir, pakai **Impor ZIP** atau **Impor file** |
 | File 63 MB tidak bisa diedit | memang hanya-baca: Ncode membuka penampil halaman agar tidak OOM. Pecah file atau gunakan Acode untuk edit file sebesar itu |
 | Snippet tidak muncul | pastikan bahasa snippet `any` atau sesuai file, dan kata kunci diketik sebagai awalan |
+| Plugin gagal diimpor | pastikan ZIP berisi `plugin.json` yang valid di akar atau dalam satu folder, rujukan file tema/snippet/template ada di dalam ZIP, path tidak memakai `..`, dan ukuran ZIP di bawah 4 MB. Pesan kesalahan di layar plugin menyebutkan bagian yang bermasalah |
+| Tema plugin hilang setelah plugin dinonaktifkan | tema plugin hanya tersedia saat plugin aktif; aplikasi otomatis kembali ke Monokai Sublime bila tema itu sedang dipakai |
 | Riwayat kosong | snapshot dibuat saat file disimpan; tunggu auto-save atau tekan simpan |
 | `flutter analyze` banyak warning | warning deprecation dari Flutter baru, tidak menggagalkan build |
 | Build gagal di dalam `flutter_code_editor` | pakai Flutter **3.24.x** (versi yang dipakai CI); package editor ini belum diperbarui untuk Flutter terbaru |

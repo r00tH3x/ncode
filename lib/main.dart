@@ -7,6 +7,7 @@ import 'services/editor_session.dart';
 import 'services/http_environment_service.dart';
 import 'services/http_history_service.dart';
 import 'services/local_history_service.dart';
+import 'services/plugin_service.dart';
 import 'services/recent_files_service.dart';
 import 'services/remote_edit_service.dart';
 import 'services/settings_service.dart';
@@ -36,6 +37,9 @@ Future<void> main() async {
 
   final snippets = SnippetService();
   await snippets.load();
+
+  final plugins = PluginService();
+  await plugins.initialize();
 
   final recentFiles = RecentFilesService();
   await recentFiles.load();
@@ -70,6 +74,7 @@ Future<void> main() async {
       workspace: workspace,
       session: session,
       snippets: snippets,
+      plugins: plugins,
       history: history,
       recentFiles: recentFiles,
       httpEnvironments: httpEnvironments,
