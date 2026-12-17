@@ -67,6 +67,58 @@ class _EditorScreenState extends State<EditorScreen> {
       GlobalKey<_EditorBodyState>();
   bool _showFind = false;
   bool _showSplitPreview = false;
+  final FocusNode _editorFocusNode = FocusNode(debugLabel: 'editorCodeField');
+  ModalRoute<dynamic>? _route;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_handleScreenKey);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleScreenKey);
+    _editorFocusNode.dispose();
+    super.dispose();
+  }
+
+  /// CodeField punya pintasan Ctrl+F sendiri (search bawaan library) yang
+  /// menang sebelum CallbackShortcuts. Saat fokus ada di CodeField, ambil
+  /// alih Ctrl+F di level HardwareKeyboard supaya membuka panel cari & ganti
+  /// Ncode yang sama dengan tombol toolbar.
+  bool _handleScreenKey(KeyEvent event) {
+    if (event is! KeyDownEvent) {
+      return false;
+    }
+    if (!mounted || !(_route?.isCurrent ?? false)) {
+      return false;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.keyF) {
+      return false;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (!keyboard.isControlPressed ||
+        keyboard.isShiftPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed) {
+      return false;
+    }
+    if (!_editorFocusNode.hasFocus) {
+      return false;
+    }
+    if (context.read<EditorSession>().active == null) {
+      return false;
+    }
+    _openFindShortcut();
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +142,7 @@ class _EditorScreenState extends State<EditorScreen> {
             doc: doc,
             showFind: _showFind,
             onCloseFind: () => setState(() => _showFind = false),
+            editorFocusNode: _editorFocusNode,
           );
 
     final editor = doc == null
@@ -1524,11 +1577,13 @@ class _EditorBody extends StatefulWidget {
     required this.doc,
     required this.showFind,
     required this.onCloseFind,
+    required this.editorFocusNode,
   });
 
   final EditorDocument doc;
   final bool showFind;
   final VoidCallback onCloseFind;
+  final FocusNode editorFocusNode;
 
   @override
   State<_EditorBody> createState() => _EditorBodyState();
@@ -1806,6 +1861,7 @@ class _EditorBodyState extends State<_EditorBody> {
               color: theme.background,
               child: CodeField(
                 controller: _controller,
+                focusNode: widget.editorFocusNode,
                 expands: true,
                 wrap: settings.wordWrap,
                 background: theme.background,

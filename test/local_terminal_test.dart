@@ -333,13 +333,31 @@ void main() {
           isCommand: false,
         ),
       );
-      expect(dir.text, 'cd "My Folder/');
-      expect(dir.cursor, 14);
+      expect(dir.text, "cd 'My Folder/'");
+      expect(dir.cursor, 15);
 
-      final quotedQuery = parseTerminalCompletion('cd "My Folder/', 15);
+      final quotedQuery = parseTerminalCompletion("cd 'My Folder/'", 15);
+      expect(quotedQuery.token, 'My Folder/');
+      expect(quotedQuery.quote, "'");
+      final child = applyTerminalCompletion(
+        input: "cd 'My Folder/'",
+        query: quotedQuery,
+        suggestion: const TerminalCompletionSuggestion(
+          value: 'My Folder/Sub Folder/',
+          display: 'Sub Folder/',
+          isDirectory: true,
+          isCommand: false,
+        ),
+      );
+      expect(child.text, "cd 'My Folder/Sub Folder/'");
+      expect(child.cursor, 26);
+
+      final doubleQuery = parseTerminalCompletion('cd "My Folder/', 14);
+      expect(doubleQuery.token, 'My Folder/');
+      expect(doubleQuery.quote, '"');
       final file = applyTerminalCompletion(
         input: 'cd "My Folder/',
-        query: quotedQuery,
+        query: doubleQuery,
         suggestion: const TerminalCompletionSuggestion(
           value: 'My Folder/file name.txt',
           display: 'file name.txt',
@@ -363,6 +381,40 @@ void main() {
       );
       expect(command.text, 'clear ');
       expect(command.cursor, 6);
+    });
+
+    test('mengutip karakter shell berbahaya dan membuka escape', () {
+      final query = parseTerminalCompletion('cat a', 5);
+      final dollar = applyTerminalCompletion(
+        input: 'cat a',
+        query: query,
+        suggestion: const TerminalCompletionSuggestion(
+          value: 'a\$b.txt',
+          display: 'a\$b.txt',
+          isDirectory: false,
+          isCommand: false,
+        ),
+      );
+      expect(dollar.text, "cat 'a\$b.txt' ");
+
+      final singleQuery = parseTerminalCompletion('cd it', 5);
+      final both = applyTerminalCompletion(
+        input: 'cd it',
+        query: singleQuery,
+        suggestion: const TerminalCompletionSuggestion(
+          value: "it's \$HOME/",
+          display: "it's \$HOME/",
+          isDirectory: true,
+          isCommand: false,
+        ),
+      );
+      expect(both.text, 'cd "it\'s \\\$HOME/"');
+      final parsed = parseTerminalLine(both.text);
+      expect(parsed.name, 'cd');
+      expect(parsed.argument, "it's \$HOME/");
+
+      final roundTrip = parseTerminalCompletion(both.text, both.cursor);
+      expect(roundTrip.token, "it's \$HOME/");
     });
 
     test('riwayat bisa diisi dari entri persisten', () {

@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.33.1)
+## 1. Status sekarang (v1.33.2)
 
 Sudah jalan di source:
 
@@ -499,6 +499,11 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       berjalan sehingga fokus tidak hilang dan `Ctrl+C` tetap menghentikan
       perintah; pelengkapan `Tab` diberi penjaga agar tidak balapan saat
       tombol ditahan atau ditekan berulang
+- [x] Perbaikan v1.33.2: `Ctrl+F` saat fokus di CodeField diambil alih lewat
+      handler `HardwareKeyboard` sehingga membuka panel cari & ganti Ncode
+      (bukan search bawaan library); pelengkapan path memilih kutip tunggal
+      atau escape kutip ganda untuk karakter shell berbahaya dan menutup kutip
+      folder sehingga `Enter` bisa langsung dijalankan
 - [x] Pintasan keyboard fisik di editor lewat `CallbackShortcuts` + fokus
       otomatis: `Ctrl+S` simpan, `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`
       undo/redo, `Ctrl+F` / `Ctrl+H` cari & ganti, `Ctrl+P` quick open,
@@ -756,7 +761,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.33.1+50` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.33.2+51` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

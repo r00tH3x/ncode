@@ -237,6 +237,9 @@ TerminalCompletionQuery parseTerminalCompletion(String input, int cursor) {
     if (token.endsWith(tokenQuote)) {
       token = token.substring(0, token.length - 1);
     }
+    if (tokenQuote == '"') {
+      token = _unescapeDoubleQuoted(token);
+    }
   }
   final before = input.substring(0, tokenStart).trim();
   final isCommand = before.isEmpty;
@@ -327,7 +330,10 @@ List<TerminalCompletionSuggestion> buildTerminalPathCompletions({
 ///
 /// Folder unik diberi `/` agar Tab berikutnya langsung melengkapi isinya;
 /// file unik diberi spasi di belakang. Nama dengan spasi/karakter shell
-/// dibungkus kutip.
+/// dibungkus kutip (kutip ditutup juga untuk folder supaya `Enter` langsung
+/// bisa dijalankan). Kutip tunggal dipakai bila aman; kutip ganda dengan
+/// escape dipakai bila nama mengandung kutip tunggal atau pengguna sudah
+/// mengetik kutip ganda yang aman.
 TerminalCompletionApplyResult applyTerminalCompletion({
   required String input,
   required TerminalCompletionQuery query,
@@ -342,9 +348,9 @@ TerminalCompletionApplyResult applyTerminalCompletion({
     final value = suggestion.value;
     final needsQuotes = query.quote != null || _needsTerminalQuotes(value);
     if (needsQuotes) {
-      final quote = query.quote ?? '"';
-      replacement =
-          suggestion.isDirectory ? '$quote$value' : '$quote$value$quote ';
+      final quote = _pickTerminalQuote(value, query.quote);
+      final body = quote == '"' ? _escapeInDoubleQuotes(value) : value;
+      replacement = '$quote$body$quote${suggestion.isDirectory ? '' : ' '}';
     } else {
       replacement = suggestion.isDirectory ? value : '$value ';
     }
@@ -479,11 +485,64 @@ bool _needsTerminalQuotes(String value) {
         char == '[' ||
         char == ']' ||
         char == '{' ||
-        char == '}') {
+        char == '}' ||
+        char == '#') {
       return true;
     }
   }
   return false;
+}
+
+String _pickTerminalQuote(String value, String? existingQuote) {
+  final hasSingleQuote = value.contains("'");
+  if (!hasSingleQuote) {
+    if (existingQuote == '"' && !_hasDoubleQuoteHazards(value)) {
+      return '"';
+    }
+    return "'";
+  }
+  return '"';
+}
+
+bool _hasDoubleQuoteHazards(String value) {
+  return value.contains(r'$') ||
+      value.contains('`') ||
+      value.contains('\\') ||
+      value.contains('"');
+}
+
+String _escapeInDoubleQuotes(String value) {
+  final buffer = StringBuffer();
+  for (var i = 0; i < value.length; i++) {
+    final char = value[i];
+    if (char == '\\' || char == '"' || char == r'$' || char == '`') {
+      buffer.write('\\');
+    }
+    buffer.write(char);
+  }
+  return buffer.toString();
+}
+
+String _unescapeDoubleQuoted(String value) {
+  if (!value.contains('\\')) {
+    return value;
+  }
+  final buffer = StringBuffer();
+  var i = 0;
+  while (i < value.length) {
+    final char = value[i];
+    if (char == '\\' && i + 1 < value.length) {
+      final next = value[i + 1];
+      if (next == '\\' || next == '"' || next == r'$' || next == '`') {
+        buffer.write(next);
+        i += 2;
+        continue;
+      }
+    }
+    buffer.write(char);
+    i++;
+  }
+  return buffer.toString();
 }
 
 String _stripOuterQuotes(String value) {
@@ -492,7 +551,10 @@ String _stripOuterQuotes(String value) {
   }
   final first = value[0];
   final last = value[value.length - 1];
-  if ((first == '"' && last == '"') || (first == "'" && last == "'")) {
+  if (first == '"' && last == '"') {
+    return _unescapeDoubleQuoted(value.substring(1, value.length - 1));
+  }
+  if (first == "'" && last == "'") {
     return value.substring(1, value.length - 1);
   }
   return value;
