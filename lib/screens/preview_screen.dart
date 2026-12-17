@@ -11,6 +11,7 @@ import '../core/i18n.dart';
 import '../core/preview_viewport.dart';
 import '../services/preview_server.dart';
 import '../services/workspace_service.dart';
+import 'local_terminal_screen.dart';
 
 class PreviewScreen extends StatefulWidget {
   const PreviewScreen({super.key, required this.filePath});
@@ -53,6 +54,21 @@ class _PreviewScreenState extends State<PreviewScreen> {
           IconButton(
             tooltip: context.tr('Console'),
             onPressed: () => _previewKey.currentState?.toggleConsole(),
+            icon: const Icon(Icons.list_alt),
+          ),
+          IconButton(
+            tooltip: context.tr('Terminal lokal'),
+            onPressed: () {
+              final workspace = context.read<WorkspaceService>();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => LocalTerminalScreen(
+                    projectRoot: workspace.rootPath,
+                    projectName: workspace.activeWorkspaceName,
+                  ),
+                ),
+              );
+            },
             icon: const Icon(Icons.terminal),
           ),
           _ViewportMenu(
@@ -72,12 +88,16 @@ class PreviewPane extends StatefulWidget {
     super.key,
     required this.filePath,
     this.showToolbar = false,
+    this.onOpenTerminal,
   });
 
   final String filePath;
 
   /// Menampilkan bar tipis berisi nama file dan tombol muat ulang.
   final bool showToolbar;
+
+  /// Kalau diisi, toolbar menampilkan tombol untuk membuka panel terminal.
+  final VoidCallback? onOpenTerminal;
 
   @override
   State<PreviewPane> createState() => PreviewPaneState();
@@ -302,8 +322,16 @@ class PreviewPaneState extends State<PreviewPane> {
                 visualDensity: VisualDensity.compact,
                 iconSize: 17,
                 onPressed: toggleConsole,
-                icon: const Icon(Icons.terminal),
+                icon: const Icon(Icons.list_alt),
               ),
+              if (widget.onOpenTerminal != null)
+                IconButton(
+                  tooltip: context.tr('Terminal lokal'),
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 17,
+                  onPressed: widget.onOpenTerminal,
+                  icon: const Icon(Icons.terminal),
+                ),
               _ViewportMenu(
                 compact: true,
                 onSelected: setViewport,
@@ -384,7 +412,7 @@ class _ConsolePanel extends StatelessWidget {
           padding: const EdgeInsets.only(left: 10, right: 2),
           child: Row(
             children: [
-              Icon(Icons.terminal, size: 15, color: scheme.primary),
+              Icon(Icons.list_alt, size: 15, color: scheme.primary),
               const SizedBox(width: 6),
               Text(
                 context.tr('Console'),

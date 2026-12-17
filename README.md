@@ -131,10 +131,11 @@ sendiri).
   tetap hidup saat berpindah layar. Kalau file di server berubah sejak terakhir
   dimuat, unggahan ditahan dan editor menawarkan **Timpa versi server** atau
   **Muat ulang dari server**. Transfer manual dibatasi 64 MB per file.
-- **Terminal lokal** — buka **⋮ → Terminal lokal** dari beranda atau editor
-  untuk menjalankan shell Android langsung di folder proyek. Prompt mengikuti
-  folder aktif (`cd`), perintah mendukung pipe/redirect dan warna ANSI, dan
-  riwayat perintah bisa dipanggil lagi. Perintah bawaan: `cd`, `pwd`, `clear`,
+- **Terminal lokal** — buka **⋮ → Terminal lokal** dari beranda atau editor,
+  atau lewat tombol terminal di toolbar **pratinjau samping** editor, untuk
+  menjalankan shell Android langsung di folder proyek. Prompt mengikuti folder
+  aktif (`cd`), perintah mendukung pipe/redirect dan warna ANSI, dan riwayat
+  perintah bisa dipanggil lagi. Perintah bawaan: `cd`, `pwd`, `clear`,
   `open <file>` (langsung membuka editor), `history`, dan `exit`. Perintah
   berjalan di sandbox aplikasi (bukan root); aplikasi layar penuh seperti
   `vim`/`htop` belum didukung karena terminal ini belum memakai PTY.
@@ -265,9 +266,17 @@ sendiri).
   riwayat membuka daftar perintah sebelumnya; ketuk salah satu untuk mengisi
   kolom input lagi. Menu **⋮** menyediakan salin semua output, bersihkan layar,
   dan kembali ke akar proyek.
-- `open <file>` membuka file langsung di editor. Perintah shell yang mengubah
-  file akan menyimpan tab editor dulu, lalu memuat ulang tab lokal yang
-  berubah dan menyegarkan pohon proyek.
+- Di **pratinjau samping editor** (tombol split di app bar editor), toolbar
+  pratinjau punya tombol **Terminal lokal** yang membuka terminal langsung di
+  panel pratinjau. Sesi terminal tetap hidup saat berpindah kembali ke
+  pratinjau. Tombol **Console** (ikon daftar) tetap khusus untuk log
+  JavaScript. Di layar pratinjau penuh, tombol terminal membuka terminal layar
+  penuh.
+- `open <file>` membuka file langsung di editor. Saat dijalankan dari terminal
+  panel, file dibuka di tab editor yang sama; dari terminal layar penuh, editor
+  dibuka di layar baru. Perintah shell yang mengubah file akan menyimpan tab
+  editor dulu, lalu memuat ulang tab lokal yang berubah dan menyegarkan pohon
+  proyek.
 - Terminal **bukan PTY penuh**. Python, Node.js, dan Git tidak disertakan
   Android; `vim`, `htop`, dan aplikasi layar penuh lain belum bisa dipakai.
   Perintah berjalan dengan izin sandbox aplikasi, bukan akses root.

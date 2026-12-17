@@ -1374,7 +1374,9 @@ const Map<String, String> kEnglishText = <String, String>{
   'Komponen': 'Component',
   'Komponen JSX': 'JSX component',
   // Terminal lokal (v1.30)
+  'Terminal': 'Terminal',
   'Terminal lokal': 'Local terminal',
+  'Kembali ke preview': 'Back to preview',
   'Folder proyek': 'Project folder',
   'Perintah berjalan di sandbox aplikasi, bukan sebagai root.':
       'Commands run in the app sandbox, not as root.',

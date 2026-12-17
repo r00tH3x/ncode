@@ -1076,19 +1076,57 @@ class _EditorToolbar extends StatelessWidget {
   }
 }
 
-class _SplitPreviewLayout extends StatelessWidget {
+class _SplitPreviewLayout extends StatefulWidget {
   const _SplitPreviewLayout({required this.doc, required this.editor});
 
   final EditorDocument doc;
   final Widget editor;
 
   @override
+  State<_SplitPreviewLayout> createState() => _SplitPreviewLayoutState();
+}
+
+class _SplitPreviewLayoutState extends State<_SplitPreviewLayout> {
+  bool _showTerminal = false;
+  bool _terminalBuilt = false;
+
+  void _openTerminal() {
+    setState(() {
+      _terminalBuilt = true;
+      _showTerminal = true;
+    });
+  }
+
+  void _closeTerminal() {
+    setState(() => _showTerminal = false);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final workspace = context.read<WorkspaceService>();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final preview = PreviewPane(
-          filePath: doc.path,
-          showToolbar: true,
+        // IndexedStack menjaga WebView preview dan sesi terminal tetap hidup
+        // saat pengguna berpindah antara pratinjau dan terminal.
+        final pane = IndexedStack(
+          index: _showTerminal ? 1 : 0,
+          sizing: StackFit.expand,
+          children: [
+            PreviewPane(
+              filePath: widget.doc.path,
+              showToolbar: true,
+              onOpenTerminal: _openTerminal,
+            ),
+            if (_terminalBuilt)
+              LocalTerminalScreen(
+                projectRoot: workspace.rootPath,
+                projectName: workspace.activeWorkspaceName,
+                embedded: true,
+                onClose: _closeTerminal,
+              )
+            else
+              const SizedBox.shrink(),
+          ],
         );
 
         if (constraints.maxWidth >= 700) {
@@ -1096,18 +1134,18 @@ class _SplitPreviewLayout extends StatelessWidget {
               (constraints.maxWidth * 0.42).clamp(260.0, 460.0).toDouble();
           return Row(
             children: [
-              Expanded(child: editor),
+              Expanded(child: widget.editor),
               const VerticalDivider(width: 1),
-              SizedBox(width: width, child: preview),
+              SizedBox(width: width, child: pane),
             ],
           );
         }
 
         return Column(
           children: [
-            Expanded(flex: 3, child: editor),
+            Expanded(flex: 3, child: widget.editor),
             const Divider(height: 1),
-            Expanded(flex: 2, child: preview),
+            Expanded(flex: 2, child: pane),
           ],
         );
       },

@@ -18,17 +18,28 @@ import '../services/workspace_service.dart';
 /// Bukan PTY penuh: setiap perintah dijalankan lewat `/system/bin/sh -c`.
 /// Perintah sehari-hari, pipe, redirect, dan warna ANSI didukung; aplikasi
 /// layar penuh seperti `vim`/`htop` belum.
+///
+/// Bisa dipakai sebagai layar penuh (`embedded: false`) atau sebagai panel
+/// di dalam editor/pratinjau (`embedded: true`) dengan header ringkas.
 class LocalTerminalScreen extends StatefulWidget {
   const LocalTerminalScreen({
     super.key,
     required this.projectRoot,
     required this.projectName,
     this.initialDirectory,
+    this.embedded = false,
+    this.onClose,
   });
 
   final String projectRoot;
   final String projectName;
   final String? initialDirectory;
+
+  /// Mode panel: header ringkas, tanpa AppBar dan tanpa fokus otomatis.
+  final bool embedded;
+
+  /// Dipanggil saat perintah `exit` dijalankan dalam mode panel.
+  final VoidCallback? onClose;
 
   @override
   State<LocalTerminalScreen> createState() => _LocalTerminalScreenState();
@@ -88,6 +99,9 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
     }
     _welcomeWritten = true;
     _writeWelcome();
+    if (widget.embedded) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _inputFocus.requestFocus();
@@ -259,7 +273,11 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
         await _openFile(line.argument);
         return;
       case 'exit':
-        Navigator.of(context).maybePop();
+        if (widget.embedded) {
+          widget.onClose?.call();
+        } else {
+          Navigator.of(context).maybePop();
+        }
         return;
       default:
         await _runShell(raw);
@@ -344,7 +362,11 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
         'path': terminalDisplayPath(_rootPath, path),
       }),
     );
-    await FileOpenService.openEditor(context, path, pushEditor: true);
+    await FileOpenService.openEditor(
+      context,
+      path,
+      pushEditor: !widget.embedded,
+    );
     if (mounted) {
       _inputFocus.requestFocus();
     }
@@ -562,8 +584,71 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _handleMenuAction(String value) {
+    if (value == 'copy') {
+      _copyAll();
+    } else if (value == 'clear') {
+      _clearTerminal();
+    } else if (value == 'history') {
+      _showHistorySheet();
+    } else if (value == 'root') {
+      setState(() {
+        _previousCwd = _cwd;
+        _cwd = _rootPath;
+      });
+    }
+  }
+
+  Widget _buildMenuButton({double? iconSize}) {
+    return PopupMenuButton<String>(
+      onSelected: _handleMenuAction,
+      iconSize: iconSize,
+      itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'copy',
+          child: Text(menuContext.tr('Salin semua output')),
+        ),
+        PopupMenuItem<String>(
+          value: 'clear',
+          child: Text(menuContext.tr('Bersihkan layar')),
+        ),
+        PopupMenuItem<String>(
+          value: 'history',
+          child: Text(menuContext.tr('Riwayat perintah')),
+        ),
+        PopupMenuItem<String>(
+          value: 'root',
+          child: Text(menuContext.tr('Kembali ke akar proyek')),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBody() {
+    return Column(
+      children: [
+        Expanded(child: _buildTerminal()),
+        if (_running) const LinearProgressIndicator(minHeight: 2),
+        _buildInputBar(),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return Container(
+        color: _terminalBackground,
+        child: Column(
+          children: [
+            _buildEmbeddedHeader(),
+            const Divider(height: 1, color: Color(0xFF2A323D)),
+            Expanded(child: _buildBody()),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: _terminalBackground,
       appBar: AppBar(
@@ -593,51 +678,61 @@ class _LocalTerminalScreenState extends State<LocalTerminalScreen> {
               onPressed: _stopCommand,
               icon: const Icon(Icons.stop_circle_outlined),
             ),
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'copy') {
-                _copyAll();
-              } else if (value == 'clear') {
-                _clearTerminal();
-              } else if (value == 'history') {
-                _showHistorySheet();
-              } else if (value == 'root') {
-                setState(() {
-                  _previousCwd = _cwd;
-                  _cwd = _rootPath;
-                });
-              }
-            },
-            itemBuilder: (menuContext) => <PopupMenuEntry<String>>[
-              PopupMenuItem<String>(
-                value: 'copy',
-                child: Text(menuContext.tr('Salin semua output')),
-              ),
-              PopupMenuItem<String>(
-                value: 'clear',
-                child: Text(menuContext.tr('Bersihkan layar')),
-              ),
-              PopupMenuItem<String>(
-                value: 'history',
-                child: Text(menuContext.tr('Riwayat perintah')),
-              ),
-              PopupMenuItem<String>(
-                value: 'root',
-                child: Text(menuContext.tr('Kembali ke akar proyek')),
-              ),
-            ],
-          ),
+          _buildMenuButton(),
         ],
       ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            Expanded(child: _buildTerminal()),
-            if (_running) const LinearProgressIndicator(minHeight: 2),
-            _buildInputBar(),
-          ],
-        ),
+      body: SafeArea(top: false, child: _buildBody()),
+    );
+  }
+
+  Widget _buildEmbeddedHeader() {
+    return Container(
+      height: 36,
+      color: _barBackground,
+      padding: const EdgeInsets.only(left: 10, right: 2),
+      child: Row(
+        children: [
+          const Icon(Icons.terminal, size: 15, color: Color(0xFF29B8DB)),
+          const SizedBox(width: 6),
+          Text(
+            context.tr('Terminal'),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: _terminalForeground,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              terminalDisplayPath(_rootPath, _cwd),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 11,
+                color: Color(0xFF9AA4B2),
+              ),
+            ),
+          ),
+          if (_running)
+            IconButton(
+              tooltip: context.tr('Hentikan perintah'),
+              visualDensity: VisualDensity.compact,
+              iconSize: 17,
+              onPressed: _stopCommand,
+              icon: const Icon(Icons.stop_circle_outlined),
+            ),
+          _buildMenuButton(iconSize: 18),
+          if (widget.onClose != null)
+            IconButton(
+              tooltip: context.tr('Kembali ke preview'),
+              visualDensity: VisualDensity.compact,
+              iconSize: 17,
+              onPressed: widget.onClose,
+              icon: const Icon(Icons.close),
+            ),
+        ],
       ),
     );
   }

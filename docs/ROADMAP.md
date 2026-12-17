@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.30.0)
+## 1. Status sekarang (v1.30.1)
 
 Sudah jalan di source:
 
@@ -437,6 +437,9 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       pembaruan UI yang dibatasi agar tidak membeku
 - [x] Simpan tab editor sebelum perintah shell, muat ulang tab lokal yang
       berubah, dan segarkan pohon proyek setelah perintah selesai
+- [x] Panel terminal di pratinjau samping editor (v1.30.1): toolbar pratinjau
+      membuka terminal di panel yang sama, sesi tetap hidup saat berpindah
+      preview/terminal, dan tombol Console dibedakan ikonnya
 - [x] Tes murni untuk parsing perintah, resolusi path, riwayat, stdout/stderr,
       kode keluar, dan penghentian proses
 - [ ] Tahap 2: PTY native, job control, dan aplikasi layar penuh (belum)
@@ -665,7 +668,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.30.0+45` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.30.1+46` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
