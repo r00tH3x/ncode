@@ -201,6 +201,17 @@ class GitRefAdvertisement {
     return result;
   }
 
+  /// Tag remote: nama tag → hash objek tag (atau commit untuk tag ringan).
+  Map<String, String> get tags {
+    final result = <String, String>{};
+    for (final entry in refs.entries) {
+      if (entry.key.startsWith('refs/tags/') && !entry.key.endsWith('^{}')) {
+        result[entry.key.substring('refs/tags/'.length)] = entry.value;
+      }
+    }
+    return result;
+  }
+
   bool get isEmpty => branches.isEmpty;
 }
 

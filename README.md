@@ -128,7 +128,8 @@ sendiri).
   opsional, atau lewat SSH (`git@host:path` / `ssh://user@host/path`) memakai
   profil SSH yang sudah tersimpan beserta verifikasi fingerprint host; token
   dan ID profil SSH disimpan di penyimpanan privat aplikasi (per host), tidak
-  pernah ditulis ke `.git/config` atau file proyek. Branch remote yang
+  pernah ditulis ke `.git/config` atau file proyek. Tag baru ikut terambil saat
+  fetch/clone dan tag lokal bisa di-push ke remote. Branch remote yang
   sudah di-fetch muncul di lembar Branch dan bisa diambil menjadi branch lokal
   sekali ketuk. Berjalan offline untuk operasi lokal tanpa binary Git; aturan
   `.gitignore`/`.git/info/exclude`, symlink, mode executable, dan objek pack
@@ -388,8 +389,10 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   - Di lembar yang sama ada bagian **Tag** untuk melihat tag lokal, membuat
     **tag ringan** atau **tag beranotasi** (dengan pesan), serta menghapus tag.
     Tag juga bisa dibuat langsung dari commit tertentu di tab **Riwayat**;
-    nama tag yang menempel tampil di bawah commit tersebut. Tag saat ini
-    bersifat lokal (belum ikut terkirim otomatis saat fetch/push).
+    nama tag yang menempel tampil di bawah commit tersebut. Fetch/pull/clone
+    otomatis mengambil tag baru dari remote tanpa menimpa tag lokal bernama
+    sama; ketuk ikon **awan** di samping tag untuk mengirim tag ke remote
+    (tag dengan nama sama tetapi isi berbeda ditolak kecuali push paksa).
   - Git lokal menghormati `.gitignore` dan `.git/info/exclude`, termasuk
     negasi `!`, pola folder, serta `*`/`?`/`**`/`[...]`; file yang sudah
     dilacak tetap aman walau cocok dengan pola ignore. Symlink dan mode
@@ -814,9 +817,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
 - Belum ada terminal atau reorder tab. Git sudah mendukung staging, branch,
   amend, undo, restore, pemilih branch remote, **tag lokal (ringan dan
-  beranotasi)**, serta **clone/fetch/pull/push remote HTTPS dan SSH**; pull
-  masih **fast-forward saja** (belum ada merge, penanganan konflik, atau
-  sinkronisasi tag otomatis).
+  beranotasi) beserta sinkronisasi tag remote**, serta **clone/fetch/pull/push
+  remote HTTPS dan SSH**; pull masih **fast-forward saja** (belum ada merge
+  atau penanganan konflik).
   Commit baru ditulis sebagai objek lepas (objek pack lokal dari `git gc`
   tetap bisa dibaca), dan submodule dilewati saat checkout.
 - Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
@@ -856,8 +859,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   hemat baterai ekstrem; notifikasi Android 13+ butuh izin.
 - **Remote Git** mendukung HTTP(S) dengan token Basic (disarankan HTTPS; HTTP
   hanya untuk server lokal/tepercaya) dan SSH memakai profil SSH aplikasi yang
-  host:port-nya cocok; belum ada sinkronisasi tag remote, shallow clone, atau
-  penanganan konflik merge. Pull hanya fast-forward; bila branch berbeda dari remote, selesaikan
+  host:port-nya cocok; belum ada shallow clone atau penanganan konflik merge.
+  Tag yang sudah ada di remote dengan nama sama tetapi isi berbeda tidak
+  ditimpa otomatis saat fetch; hapus ubah manual atau push paksa lewat alur
+  terpisah. Pull hanya fast-forward; bila branch berbeda dari remote, selesaikan
   manual di komputer atau push branch lain. Token dan ID profil SSH disimpan
   di preferensi aplikasi per host, jadi jangan gunakan perangkat bersama untuk
   repositori privat.
@@ -880,7 +885,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
-- Git remote lanjutan (merge/konflik, sinkronisasi tag, SSH key).
+- Git remote lanjutan (merge/konflik, SSH key).
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin deklaratif untuk tema/snippet/template.
 

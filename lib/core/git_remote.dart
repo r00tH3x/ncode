@@ -18,6 +18,8 @@ class GitFetchResult {
     required this.defaultBranch,
     required this.branches,
     required this.receivedObjects,
+    this.tags = const <String, String>{},
+    this.newTags = const <String>[],
   });
 
   final String defaultBranch;
@@ -27,6 +29,31 @@ class GitFetchResult {
 
   /// Jumlah objek baru yang ditulis ke penyimpanan lokal.
   final int receivedObjects;
+
+  /// Tag remote: nama tag → hash objek yang diiklankan.
+  final Map<String, String> tags;
+
+  /// Tag baru yang ditulis ke refs lokal pada fetch ini.
+  final List<String> newTags;
+}
+
+/// Hasil push satu tag lokal ke remote.
+class GitTagPushResult {
+  const GitTagPushResult({
+    required this.tag,
+    required this.oldHash,
+    required this.newHash,
+    required this.alreadyUpToDate,
+    required this.created,
+    required this.sentObjects,
+  });
+
+  final String tag;
+  final String? oldHash;
+  final String newHash;
+  final bool alreadyUpToDate;
+  final bool created;
+  final int sentObjects;
 }
 
 /// Hasil pull (fetch + fast-forward branch aktif).
@@ -268,12 +295,20 @@ class GitRemote {
     return _withSession<GitFetchResult>(baseUrl, (session) async {
       final advertisement = await session.advertisement(baseUrl, 'upload-pack');
       final branches = advertisement.branches;
+      final remoteTags = advertisement.tags;
       final wants = <String>[];
       final wantSet = <String>{};
-      for (final hash in branches.values) {
+      Future<void> addWant(String hash) async {
         if (wantSet.add(hash) && !await repository.hasObject(hash)) {
           wants.add(hash);
         }
+      }
+
+      for (final hash in branches.values) {
+        await addWant(hash);
+      }
+      for (final hash in remoteTags.values) {
+        await addWant(hash);
       }
 
       var received = 0;
@@ -297,6 +332,9 @@ class GitRemote {
           await addHave(await repository.refHash(ref));
         }
         for (final ref in await repository.refsUnder('refs/remotes/$name/')) {
+          await addHave(await repository.refHash(ref));
+        }
+        for (final ref in await repository.refsUnder('refs/tags/')) {
           await addHave(await repository.refHash(ref));
         }
 
@@ -329,10 +367,24 @@ class GitRemote {
 
       final defaultBranch = _defaultBranchOf(advertisement, branches);
       await _updateTrackingRefs(branches, defaultBranch);
+      final newTags = <String>[];
+      for (final entry in remoteTags.entries) {
+        final ref = 'refs/tags/${entry.key}';
+        final existing = await repository.refHash(ref);
+        if (existing != null) {
+          // Jangan menimpa tag lokal yang sudah ada; pengguna bisa push paksa
+          // atau menghapusnya secara sadar.
+          continue;
+        }
+        await repository.writeRef(ref, entry.value);
+        newTags.add(entry.key);
+      }
       return GitFetchResult(
         defaultBranch: defaultBranch,
         branches: Map<String, String>.unmodifiable(branches),
         receivedObjects: received,
+        tags: Map<String, String>.unmodifiable(remoteTags),
+        newTags: List<String>.unmodifiable(newTags),
       );
     });
   }
@@ -485,6 +537,86 @@ class GitRemote {
         newHash: head,
         alreadyUpToDate: false,
         createdBranch: oldHash == null,
+        sentObjects: objects.length,
+      );
+    });
+  }
+
+  /// Mengirim satu tag lokal ke remote.
+  ///
+  /// Tag yang sudah ada di remote dengan isi sama dianggap selesai. Tag
+  /// dengan nama sama tetapi isi berbeda ditolak kecuali [force] bernilai
+  /// `true`, supaya tag yang sudah dirilis tidak tertimpa tanpa sengaja.
+  Future<GitTagPushResult> pushTag(String tagName, {bool force = false}) async {
+    final cleanName = tagName.trim();
+    final nameError = GitRepository.tagNameError(cleanName);
+    if (nameError != null) {
+      throw GitRemoteException(nameError);
+    }
+    final ref = 'refs/tags/$cleanName';
+    final localHash = await repository.refHash(ref);
+    if (localHash == null) {
+      throw GitRemoteException(
+        'Tag "{name}" tidak ditemukan',
+        {'name': cleanName},
+      );
+    }
+    final baseUrl = await _requireUrl();
+    return _withSession<GitTagPushResult>(baseUrl, (session) async {
+      final advertisement = await session.advertisement(
+        baseUrl,
+        'receive-pack',
+      );
+      final oldHash = advertisement.refs[ref];
+      if (oldHash == localHash) {
+        return GitTagPushResult(
+          tag: cleanName,
+          oldHash: oldHash,
+          newHash: localHash,
+          alreadyUpToDate: true,
+          created: false,
+          sentObjects: 0,
+        );
+      }
+      if (oldHash != null && !force) {
+        throw GitRemoteException(
+          'Push tag ditolak: tag "{name}" sudah ada di remote dengan isi '
+          'berbeda. Hapus tag lama di remote dulu atau gunakan push paksa.',
+          {'name': cleanName},
+        );
+      }
+      final known = <String>{};
+      for (final hash in advertisement.refs.values.toSet()) {
+        if (await repository.hasObject(hash)) {
+          known.addAll(await _reachableHashes(repository, <String>[hash]));
+        }
+      }
+      final objects = await _objectsToSend(repository, localHash, known);
+      final pack = encodePackfile(objects);
+      final capabilities = <String>[];
+      if (advertisement.capabilities.contains('report-status')) {
+        capabilities.add('report-status');
+      }
+      final body = buildReceivePackRequest(
+        oldHash: oldHash ?? kZeroGitHash,
+        newHash: localHash,
+        ref: ref,
+        capabilities: capabilities,
+        pack: pack,
+      );
+      final responseBytes = await session.post(
+        baseUrl,
+        'receive-pack',
+        body,
+        maxResponseBytes: _maxPushResponseBytes,
+      );
+      parseReceivePackReport(responseBytes, ref: ref);
+      return GitTagPushResult(
+        tag: cleanName,
+        oldHash: oldHash,
+        newHash: localHash,
+        alreadyUpToDate: false,
+        created: oldHash == null,
         sentObjects: objects.length,
       );
     });
@@ -815,7 +947,7 @@ class _GitHttpSession implements _GitSession {
             .timeout(const Duration(seconds: 40));
         request.followRedirects = false;
         request.headers.set(HttpHeaders.acceptHeader, accept);
-        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.26.0');
+        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.27.0');
         final auth = credentials.authorizationHeader;
         if (allowAuth && auth != null) {
           request.headers.set(HttpHeaders.authorizationHeader, auth);

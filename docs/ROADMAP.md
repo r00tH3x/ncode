@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.26.0)
+## 1. Status sekarang (v1.27.0)
 
 Sudah jalan di source:
 
@@ -94,8 +94,9 @@ Sudah jalan di source:
   SSH disimpan per host di preferensi privat aplikasi, tidak pernah ditulis ke
   `.git/config` atau file proyek. Branch remote bisa diambil menjadi branch
   lokal dari lembar Branch. Tag lokal (ringan/beranotasi) bisa dibuat,
-  dilihat, dan dihapus dari lembar Branch atau detail commit. Inti Git ditulis
-  murni di
+  dilihat, dihapus, dan di-push dari lembar Branch atau detail commit; fetch
+  dan clone otomatis mengambil tag baru dari remote tanpa menimpa tag lokal.
+  Inti Git ditulis murni di
   Dart (objek lepas + index v2) supaya operasi lokal tetap offline tanpa
   binary Git; aturan `.gitignore`/`.git/info/exclude`, symlink, mode
   executable, checkout file↔folder, proteksi collision, dan pembacaan pack
@@ -120,8 +121,7 @@ Sudah jalan di source:
   dari kartu status tanpa harus berhenti dulu.
 
 Belum ada: keystore Play Store, kebijakan privasi, in-app purchase, telemetri,
-pemilih folder eksternal, merge/konflik Git, sinkronisasi tag remote, dan
-runtime PHP.
+pemilih folder eksternal, merge/konflik Git, dan runtime PHP.
 
 ---
 
@@ -249,7 +249,7 @@ biaya server; langganan hanya untuk yang malas setting.
 - [x] Pack decoder dengan delta (`OFS_DELTA`/`REF_DELTA`) dan thin pack
 - [ ] Konflik/merge: minimal tampilkan penanda dan selesaikan manual
 - [x] Tag local UI (lightweight & annotated, create/delete, tampil di riwayat)
-- [ ] Tag remote sync (fetch/push tags)
+- [x] Tag remote sync (fetch mengambil tag baru; push per tag dari UI)
 
 Catatan: tidak memakai shell `git` (Android tidak menyediakannya). Protokol
 smart HTTP v0 dan packfile diimplementasikan langsung di Dart; operasi lokal
@@ -274,7 +274,8 @@ pernah menimpa commit lokal tanpa persetujuan.
 - [x] Test baru untuk `git_ignore`, `git_repository`, `http_document`,
       `http_history`, dan exception ber-placeholder
 - [x] UI tag lokal (ringan/beranotasi)
-- [ ] Konflik/merge dan sinkronisasi tag remote (dilanjutkan di v2.0)
+- [x] Sinkronisasi tag remote (fetch + push per tag)
+- [ ] Konflik/merge (dilanjutkan di v2.0)
 
 ### v1.20 — Dynamic Dev Server (selesai)
 - [x] Serve file statis + MIME, HEAD, redirect folder, dan proteksi
@@ -362,6 +363,18 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
 - [x] Buat tag dari commit tertentu di detail Riwayat; nama tag tampil di
       daftar commit
 - [x] Tes repositori untuk tag ringan, tag beranotasi, validasi, dan hapus
+
+### v1.27 — Sinkronisasi tag remote (selesai)
+- [x] `GitRefAdvertisement.tags` membaca ref `refs/tags/*` (tanpa baris peeled)
+- [x] Fetch/clone meminta objek tag remote yang belum ada, menulis ref tag
+      baru secara lokal, dan tidak menimpa tag lokal yang sudah ada
+- [x] `GitRemote.pushTag()` mengirim tag ringan/beranotasi beserta objek yang
+      dibutuhkan lewat `receive-pack`, mendeteksi tag yang sudah sama, dan
+      menolak timpaan tag remote yang isinya berbeda kecuali push paksa
+- [x] `GitWorker.pushTag()` statis; tombol push pada setiap tag di lembar
+      Branch; pesan fetch menyebut tag baru yang terambil
+- [x] Tes protokol, fetch tag, konflik tag lokal, push tag ringan/beranotasi,
+      dan push paksa
 
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
@@ -491,7 +504,7 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Console preview** | Debug JS tanpa buka browser desktop | Sedang | ✅ |
 | **Formatter (HTML/CSS/JSON/JS/TS)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JSX menyusul) |
 | **HTTP/API client (.http)** | Workbench ala Postman: edit kode + uji endpoint + environment + riwayat di satu app | Sedang-tinggi | ✅ |
-| **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS/SSH, branch remote, tag lokal, ignore/pack; merge/konflik & tag remote menyusul | Tinggi | ✅ / lanjut |
+| **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS/SSH, branch remote, tag lokal + sinkronisasi tag, ignore/pack; merge/konflik menyusul | Tinggi | ✅ / lanjut |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
 | **Tema & ikon marketplace** | Monetisasi konten, bukan cuma fitur | Sedang | Ide |
 | **FTP/WebDAV/SFTP** | Ceruk hosting statis; sedikit pesaing | Tinggi | Ide |
@@ -559,9 +572,10 @@ memakainya.
 24. **v1.25 "Git over SSH"** — clone/fetch/pull/push remote `git@host:path`
     dan `ssh://` memakai profil SSH yang sudah ada, termasuk verifikasi host.
     **v1.26** menambah tag lokal (ringan/beranotasi) di lembar Branch dan
-    detail commit.
-25. **v2.0 "Git lanjutan & plugin"** — merge/konflik, sinkronisasi tag remote,
-    lalu plugin deklaratif setelah ada pengguna aktif.
+    detail commit. **v1.27** menyinkronkan tag remote saat fetch/clone dan
+    menambah push tag dari UI.
+25. **v2.0 "Git lanjutan & plugin"** — merge/konflik, lalu plugin deklaratif
+    setelah ada pengguna aktif.
 26. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
@@ -577,7 +591,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.26.0+41` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.27.0+42` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
@@ -610,7 +624,7 @@ memakainya.
 6. Kumpulkan feedback, baru tentukan fitur Pro.
 
 Kalau sudah ada 100+ penguji aktif, baru masuk AI/plugin dan Git lanjutan
-(merge/konflik, sinkronisasi tag). Membangun plugin system sebelum ada pengguna biasanya
+(merge/konflik). Membangun plugin system sebelum ada pengguna biasanya
 membuang waktu.
 
 ---

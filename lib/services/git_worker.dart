@@ -194,4 +194,22 @@ class GitWorker {
       ).push(force: force),
     );
   }
+
+  static Future<GitTagPushResult> pushTag(
+    String rootPath,
+    GitRemoteCredentials credentials,
+    String tagName, {
+    SshProfile? sshProfile,
+    Map<String, String> knownHosts = const <String, String>{},
+    bool force = false,
+  }) {
+    return Isolate.run(
+      () => GitRemote(
+        GitRepository(rootPath),
+        credentials: credentials,
+        sshProfile: sshProfile,
+        knownHosts: knownHosts,
+      ).pushTag(tagName, force: force),
+    );
+  }
 }

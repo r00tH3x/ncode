@@ -114,6 +114,7 @@ void main() {
     test('iklan upload-pack memuat capability, symref, dan branch', () {
       const hash = '1111111111111111111111111111111111111111';
       const other = '2222222222222222222222222222222222222222';
+      const tag = '3333333333333333333333333333333333333333';
       final bytes = <int>[
         ...encodePktLineText('# service=git-upload-pack\n'),
         ...ascii.encode('0000'),
@@ -123,6 +124,8 @@ void main() {
         ),
         ...encodePktLineText('$hash refs/heads/main\n'),
         ...encodePktLineText('$other refs/heads/dev\n'),
+        ...encodePktLineText('$tag refs/tags/v1.0.0\n'),
+        ...encodePktLineText('$hash refs/tags/v1.0.0^{}\n'),
         ...ascii.encode('0000'),
       ];
       final ad = parseAdvertisement(
@@ -134,6 +137,7 @@ void main() {
       expect(ad.capabilities, contains('side-band-64k'));
       expect(ad.capabilities, contains('ofs-delta'));
       expect(ad.branches, <String, String>{'main': hash, 'dev': other});
+      expect(ad.tags, <String, String>{'v1.0.0': tag});
       expect(ad.isEmpty, isFalse);
     });
 
@@ -771,6 +775,77 @@ void main() {
       );
       expect(server.errors, isEmpty);
     });
+
+    test('fetch menyinkronkan tag remote dan pushTag mengirim tag', () async {
+      await _writeRepoFile(seed, 'a.txt', 'satu\n');
+      final first = await seed.commitAll('Awal');
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/clone',
+        url: server.remoteUrl,
+      );
+      final repo = clone.repository;
+      final remote = GitRemote(repo);
+
+      await seed.createTag('v1.0.0', message: 'Rilis pertama');
+      final fetched = await remote.fetch();
+      expect(fetched.tags['v1.0.0'], isNotNull);
+      expect(fetched.newTags, <String>['v1.0.0']);
+
+      final localTag =
+          (await repo.tags()).singleWhere((tag) => tag.name == 'v1.0.0');
+      expect(localTag.isAnnotated, isTrue);
+      expect(localTag.targetHash, first.hash);
+      expect(localTag.message, 'Rilis pertama');
+
+      final again = await remote.fetch();
+      expect(again.newTags, isEmpty);
+
+      // Tag lokal yang sudah ada tidak ditimpa oleh tag remote bernama sama.
+      await _writeRepoFile(repo, 'b.txt', 'dua\n');
+      final localCommit = await repo.commitAll('Lokal');
+      await repo.writeRef('refs/tags/v2.0.0', localCommit.hash);
+      await seed.createTag('v2.0.0', targetHash: first.hash);
+      final conflictFetch = await remote.fetch();
+      expect(conflictFetch.newTags, isEmpty);
+      expect(await repo.refHash('refs/tags/v2.0.0'), localCommit.hash);
+
+      final localTagInfo = await repo.createTag(
+        'v0.1.0',
+        message: 'Tag lokal',
+      );
+      final push = await remote.pushTag('v0.1.0');
+      expect(push.created, isTrue);
+      expect(push.alreadyUpToDate, isFalse);
+      expect(push.sentObjects, greaterThan(0));
+      expect(await seed.refHash('refs/tags/v0.1.0'), localTagInfo.objectHash);
+      final seedTag =
+          (await seed.tags()).singleWhere((tag) => tag.name == 'v0.1.0');
+      expect(seedTag.isAnnotated, isTrue);
+      expect(seedTag.targetHash, localCommit.hash);
+      expect(seedTag.message, 'Tag lokal');
+
+      final pushAgain = await remote.pushTag('v0.1.0');
+      expect(pushAgain.alreadyUpToDate, isTrue);
+
+      await repo.createTag('v9.0.0', targetHash: localCommit.hash);
+      await seed.createTag('v9.0.0', targetHash: first.hash);
+      await expectLater(
+        remote.pushTag('v9.0.0'),
+        throwsA(isA<GitRemoteException>()),
+      );
+      expect(await seed.refHash('refs/tags/v9.0.0'), first.hash);
+
+      final forced = await remote.pushTag('v9.0.0', force: true);
+      expect(forced.created, isFalse);
+      expect(forced.alreadyUpToDate, isFalse);
+      expect(await seed.refHash('refs/tags/v9.0.0'), localCommit.hash);
+
+      await expectLater(
+        remote.pushTag('tidak-ada'),
+        throwsA(isA<GitRemoteException>()),
+      );
+      expect(server.errors, isEmpty);
+    });
   });
 }
 
@@ -889,6 +964,12 @@ class _FakeGitServer {
     for (final entry in branches) {
       if (entry.hash != null) {
         lines.add('${entry.hash} refs/heads/${entry.name}');
+      }
+    }
+    for (final tag in await seed.tags()) {
+      lines.add('${tag.objectHash} refs/tags/${tag.name}');
+      if (tag.isAnnotated) {
+        lines.add('${tag.targetHash} refs/tags/${tag.name}^{}');
       }
     }
     if (lines.isEmpty) {

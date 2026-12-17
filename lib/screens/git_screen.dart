@@ -547,6 +547,39 @@ class _GitScreenState extends State<GitScreen> {
     return (sshProfile: profile, knownHosts: knownHosts);
   }
 
+  Future<void> _pushTag(String name) async {
+    ({SshProfile? sshProfile, Map<String, String> knownHosts})? ssh;
+    try {
+      ssh = _remoteSsh();
+      final result = await _runRemote(
+        () => GitWorker.pushTag(
+          _rootPath!,
+          _credentials,
+          name,
+          sshProfile: ssh!.sshProfile,
+          knownHosts: ssh.knownHosts,
+        ),
+        progressLabel: context.tr('Mengirim tag ke remote…'),
+      );
+      if (result == null || !mounted) {
+        return;
+      }
+      final message = result.alreadyUpToDate
+          ? context.tr('Tag {name} sudah ada di remote', {'name': result.tag})
+          : context.tr('Tag {name} berhasil di-push ({count} objek)', {
+              'name': result.tag,
+              'count': result.sentObjects,
+            });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+    }
+  }
+
   Future<void> _editRemote() async {
     final result = await showRemoteFormDialog(
       context,
@@ -605,11 +638,24 @@ class _GitScreenState extends State<GitScreen> {
       if (result == null || !mounted) {
         return;
       }
-      final message = result.receivedObjects == 0
+      final message = result.receivedObjects == 0 && result.newTags.isEmpty
           ? context.tr('Remote sudah sinkron dengan perangkat ini')
-          : context.tr('Fetch selesai: {count} objek baru dari remote', {
-              'count': result.receivedObjects,
-            });
+          : result.receivedObjects == 0
+              ? context.tr('Fetch selesai: tag baru {names}', {
+                  'names': result.newTags.join(', '),
+                })
+              : result.newTags.isEmpty
+                  ? context
+                      .tr('Fetch selesai: {count} objek baru dari remote', {
+                      'count': result.receivedObjects,
+                    })
+                  : context.tr(
+                      'Fetch selesai: {count} objek baru, tag baru {names}',
+                      {
+                        'count': result.receivedObjects,
+                        'names': result.newTags.join(', '),
+                      },
+                    );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
       );
@@ -1075,13 +1121,26 @@ class _GitScreenState extends State<GitScreen> {
                       '${tag.shortHash} • '
                       '${tag.isAnnotated ? context.tr('Beranotasi') : context.tr('Ringan')}',
                     ),
-                    trailing: IconButton(
-                      tooltip: context.tr('Hapus tag'),
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        _deleteTag(tag.name);
-                      },
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        IconButton(
+                          tooltip: context.tr('Push tag ke remote'),
+                          icon: const Icon(Icons.cloud_upload_outlined),
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            _pushTag(tag.name);
+                          },
+                        ),
+                        IconButton(
+                          tooltip: context.tr('Hapus tag'),
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            _deleteTag(tag.name);
+                          },
+                        ),
+                      ],
                     ),
                   ),
               const Divider(height: 1),

@@ -1292,4 +1292,15 @@ const Map<String, String> kEnglishText = <String, String>{
   'Tag dibuat di commit {hash}.': 'The tag is created at commit {hash}.',
   'Tag lokal di proyek ini': 'Local tags in this project',
   'Tag: {names}': 'Tag: {names}',
+  'Fetch selesai: tag baru {names}': 'Fetch complete: new tags {names}',
+  'Fetch selesai: {count} objek baru, tag baru {names}':
+      'Fetch complete: {count} new objects, new tags {names}',
+  'Mengirim tag ke remote…': 'Pushing tag to remote…',
+  'Push tag ke remote': 'Push tag to remote',
+  'Push tag ditolak: tag "{name}" sudah ada di remote dengan isi berbeda. Hapus tag lama di remote dulu atau gunakan push paksa.':
+      'Tag push rejected: tag "{name}" already exists on the remote with different contents. Delete the old remote tag first or use force push.',
+  'Tag "{name}" tidak ditemukan': 'Tag "{name}" not found',
+  'Tag {name} berhasil di-push ({count} objek)':
+      'Tag {name} pushed ({count} objects)',
+  'Tag {name} sudah ada di remote': 'Tag {name} already exists on the remote',
 };
