@@ -33,6 +33,7 @@ class _GitScreenState extends State<GitScreen> {
   GitStatus? _status;
   List<GitCommitInfo> _log = const <GitCommitInfo>[];
   List<GitBranchInfo> _branches = const <GitBranchInfo>[];
+  List<GitTagInfo> _tags = const <GitTagInfo>[];
   Map<String, String> _remoteBranches = const <String, String>{};
   ({String name, String email})? _user;
   bool _loading = true;
@@ -79,6 +80,7 @@ class _GitScreenState extends State<GitScreen> {
       GitStatus? status;
       List<GitCommitInfo> log = const <GitCommitInfo>[];
       List<GitBranchInfo> branches = const <GitBranchInfo>[];
+      List<GitTagInfo> tags = const <GitTagInfo>[];
       Map<String, String> remoteBranches = const <String, String>{};
       ({String name, String email})? user;
       String? remoteUrl;
@@ -92,6 +94,10 @@ class _GitScreenState extends State<GitScreen> {
         branches = await _optional(
           () => GitWorker.branches(path),
           const <GitBranchInfo>[],
+        );
+        tags = await _optional(
+          () => GitWorker.tags(path),
+          const <GitTagInfo>[],
         );
         remoteBranches = await _optional(
           () => GitWorker.remoteBranches(path),
@@ -114,6 +120,7 @@ class _GitScreenState extends State<GitScreen> {
         _status = status;
         _log = log;
         _branches = branches;
+        _tags = tags;
         _remoteBranches = remoteBranches;
         _user = user;
         _remoteUrl = remoteUrl;
@@ -857,6 +864,131 @@ class _GitScreenState extends State<GitScreen> {
     }
   }
 
+  Future<void> _createTag({String? targetHash}) async {
+    final nameController = TextEditingController();
+    final messageController = TextEditingController();
+    final result = await showDialog<(String, String)?>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Buat tag')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                targetHash == null
+                    ? dialogContext.tr(
+                        'Tag dibuat di commit terakhir branch aktif.',
+                      )
+                    : dialogContext.tr(
+                        'Tag dibuat di commit {hash}.',
+                        {'hash': targetHash.substring(0, 7)},
+                      ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: dialogContext.tr('Nama tag'),
+                  hintText: dialogContext.tr('Contoh: v1.0.0'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: messageController,
+                minLines: 2,
+                maxLines: 5,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: dialogContext.tr('Pesan tag (opsional)'),
+                  helperText: dialogContext.tr(
+                    'Isi pesan untuk membuat tag beranotasi.',
+                  ),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () {
+              final name = nameController.text.trim();
+              if (name.isEmpty) {
+                return;
+              }
+              Navigator.of(dialogContext).pop(
+                (name, messageController.text.trim()),
+              );
+            },
+            child: Text(dialogContext.tr('Buat')),
+          ),
+        ],
+      ),
+    );
+    nameController.dispose();
+    messageController.dispose();
+    if (result == null || !mounted) {
+      return;
+    }
+    final path = _rootPath!;
+    final created = await _run(
+      () => GitWorker.createTag(
+        path,
+        result.$1,
+        targetHash: targetHash,
+        message: result.$2.isEmpty ? null : result.$2,
+      ),
+    );
+    if (created != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('Tag "{name}" dibuat', {
+            'name': created.name,
+          })),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteTag(String name) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Hapus tag?')),
+        content: Text(
+          dialogContext.tr('Tag "{name}" akan dihapus dari repositori lokal.', {
+            'name': name,
+          }),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Hapus')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final path = _rootPath!;
+    await _run(() => GitWorker.deleteTag(path, name));
+  }
+
   Future<void> _openBranchSheet() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -916,6 +1048,42 @@ class _GitScreenState extends State<GitScreen> {
                           },
                         ),
                 ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.sell_outlined),
+                title: Text(context.tr('Tag')),
+                subtitle: Text(
+                  context.tr('Tag lokal di proyek ini'),
+                ),
+                trailing: IconButton(
+                  tooltip: context.tr('Tag baru'),
+                  icon: const Icon(Icons.add),
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    _createTag();
+                  },
+                ),
+              ),
+              if (_tags.isEmpty)
+                ListTile(title: Text(context.tr('Belum ada tag')))
+              else
+                for (final tag in _tags)
+                  ListTile(
+                    leading: const Icon(Icons.sell),
+                    title: Text(tag.name),
+                    subtitle: Text(
+                      '${tag.shortHash} • '
+                      '${tag.isAnnotated ? context.tr('Beranotasi') : context.tr('Ringan')}',
+                    ),
+                    trailing: IconButton(
+                      tooltip: context.tr('Hapus tag'),
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        _deleteTag(tag.name);
+                      },
+                    ),
+                  ),
               const Divider(height: 1),
               ..._buildRemoteBranchTiles(sheetContext),
               ListTile(
@@ -1378,6 +1546,17 @@ class _GitScreenState extends State<GitScreen> {
                     label: Text(context.tr('Pulihkan proyek ke commit ini')),
                   ),
                 ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    _createTag(targetHash: commit.hash);
+                  },
+                  icon: const Icon(Icons.sell_outlined),
+                  label: Text(context.tr('Buat tag di commit ini')),
+                ),
+              ),
               const Divider(height: 1),
               if (changes.isEmpty)
                 ListTile(
@@ -2003,7 +2182,12 @@ class _GitScreenState extends State<GitScreen> {
             ),
             subtitle: Text(
               '${commit.shortHash} • ${commit.author} • '
-              '${formatRelativeTime(commit.time, languageCode: AppStrings.current.languageCode)}',
+              '${formatRelativeTime(commit.time, languageCode: AppStrings.current.languageCode)}'
+              '${_tagsForCommit(commit.hash).isEmpty ? '' : '\n${context.tr('Tag: {names}', {
+                      'names': _tagsForCommit(commit.hash)
+                          .map((tag) => tag.name)
+                          .join(', ')
+                    })}'}',
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _openHistory(commit),
@@ -2011,6 +2195,10 @@ class _GitScreenState extends State<GitScreen> {
         },
       ),
     );
+  }
+
+  List<GitTagInfo> _tagsForCommit(String hash) {
+    return _tags.where((tag) => tag.targetHash == hash).toList();
   }
 
   Widget _changeIcon(GitChangeKind kind) {

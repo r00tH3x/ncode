@@ -86,5 +86,16 @@ void main() {
         await GitWorker.restoreProjectFromCommit(root, mainCommit.hash);
     expect(restored.message, startsWith('Pulihkan ke'));
     expect(await File('$root/b.txt').readAsString(), 'utama\n');
+
+    final tag = await GitWorker.createTag(
+      root,
+      'v1.0.0',
+      message: 'rilis pertama',
+    );
+    expect(tag.isAnnotated, isTrue);
+    final tags = await GitWorker.tags(root);
+    expect(tags.map((item) => item.name), contains('v1.0.0'));
+    await GitWorker.deleteTag(root, 'v1.0.0');
+    expect(await GitWorker.tags(root), isEmpty);
   });
 }

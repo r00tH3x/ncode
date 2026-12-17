@@ -1,7 +1,7 @@
 name: ncode
 description: "Ncode (Nusacode) - editor kode Android: autocomplete, Emmet, find & replace, live preview, dan pohon proyek."
 publish_to: "none"
-version: 1.25.1+40
+version: 1.26.0+41
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

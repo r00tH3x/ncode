@@ -385,6 +385,11 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
     benar. **Branch remote** yang sudah di-fetch tampil di lembar yang sama;
     ketuk untuk membuat branch lokal lalu berpindah ke sana (tab editor
     ditutup supaya tidak menimpa file baru).
+  - Di lembar yang sama ada bagian **Tag** untuk melihat tag lokal, membuat
+    **tag ringan** atau **tag beranotasi** (dengan pesan), serta menghapus tag.
+    Tag juga bisa dibuat langsung dari commit tertentu di tab **Riwayat**;
+    nama tag yang menempel tampil di bawah commit tersebut. Tag saat ini
+    bersifat lokal (belum ikut terkirim otomatis saat fetch/push).
   - Git lokal menghormati `.gitignore` dan `.git/info/exclude`, termasuk
     negasi `!`, pola folder, serta `*`/`?`/`**`/`[...]`; file yang sudah
     dilacak tetap aman walau cocok dengan pola ignore. Symlink dan mode
@@ -808,9 +813,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
 - Belum ada terminal atau reorder tab. Git sudah mendukung staging, branch,
-  amend, undo, restore, pemilih branch remote, serta **clone/fetch/pull/push
-  remote HTTPS dan SSH**; pull masih **fast-forward saja** (belum ada merge
-  atau penanganan konflik) dan belum ada UI tag.
+  amend, undo, restore, pemilih branch remote, **tag lokal (ringan dan
+  beranotasi)**, serta **clone/fetch/pull/push remote HTTPS dan SSH**; pull
+  masih **fast-forward saja** (belum ada merge, penanganan konflik, atau
+  sinkronisasi tag otomatis).
   Commit baru ditulis sebagai objek lepas (objek pack lokal dari `git gc`
   tetap bisa dibaca), dan submodule dilewati saat checkout.
 - Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
@@ -850,8 +856,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   hemat baterai ekstrem; notifikasi Android 13+ butuh izin.
 - **Remote Git** mendukung HTTP(S) dengan token Basic (disarankan HTTPS; HTTP
   hanya untuk server lokal/tepercaya) dan SSH memakai profil SSH aplikasi yang
-  host:port-nya cocok; belum ada tag, shallow clone, atau penanganan konflik
-  merge. Pull hanya fast-forward; bila branch berbeda dari remote, selesaikan
+  host:port-nya cocok; belum ada sinkronisasi tag remote, shallow clone, atau
+  penanganan konflik merge. Pull hanya fast-forward; bila branch berbeda dari remote, selesaikan
   manual di komputer atau push branch lain. Token dan ID profil SSH disimpan
   di preferensi aplikasi per host, jadi jangan gunakan perangkat bersama untuk
   repositori privat.
@@ -874,7 +880,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
-- Git remote lanjutan (merge/konflik, tag, SSH key).
+- Git remote lanjutan (merge/konflik, sinkronisasi tag, SSH key).
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin deklaratif untuk tema/snippet/template.
 

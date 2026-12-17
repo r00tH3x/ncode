@@ -203,6 +203,50 @@ void main() {
         isNot(contains('fitur')));
   });
 
+  test('tag ringan dan beranotasi dibuat, dibaca, lalu dihapus', () async {
+    await write('a.txt', 'awal\n');
+    final first = await repo.commitAll('Awal');
+    await write('a.txt', 'kedua\n');
+    final second = await repo.commitAll('Kedua');
+
+    final light = await repo.createTag('v1.0.0', targetHash: first.hash);
+    expect(light.isAnnotated, isFalse);
+    expect(light.targetHash, first.hash);
+    expect(light.objectHash, first.hash);
+
+    final annotated = await repo.createTag(
+      'v1.1.0',
+      targetHash: second.hash,
+      message: 'Rilis 1.1\n',
+    );
+    expect(annotated.isAnnotated, isTrue);
+    expect(annotated.targetHash, second.hash);
+    expect(annotated.objectHash, isNot(second.hash));
+    expect(annotated.message, 'Rilis 1.1');
+
+    final tags = await repo.tags();
+    expect(tags.map((tag) => tag.name), <String>['v1.0.0', 'v1.1.0']);
+    expect(tags.last.message, 'Rilis 1.1');
+
+    await repo.deleteTag('v1.0.0');
+    expect(
+      (await repo.tags()).map((tag) => tag.name),
+      isNot(contains('v1.0.0')),
+    );
+    await expectLater(
+      repo.createTag('v1.1.0'),
+      throwsA(isA<GitObjectException>()),
+    );
+    await expectLater(
+      repo.createTag('nama tag'),
+      throwsA(isA<GitObjectException>()),
+    );
+    await expectLater(
+      repo.deleteTag('tidak-ada'),
+      throwsA(isA<GitObjectException>()),
+    );
+  });
+
   test('file untracked boleh ikut pindah branch selama tidak bentrok',
       () async {
     await write('a.txt', 'utama\n');

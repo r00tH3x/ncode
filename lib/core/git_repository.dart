@@ -116,6 +116,30 @@ class GitBranchInfo {
   bool get hasCommits => hash != null;
 }
 
+/// Satu tag Git lokal.
+class GitTagInfo {
+  const GitTagInfo({
+    required this.name,
+    required this.targetHash,
+    required this.objectHash,
+    this.isAnnotated = false,
+    this.message = '',
+  });
+
+  final String name;
+
+  /// Hash objek yang ditunjuk tag (biasanya commit).
+  final String targetHash;
+
+  /// Hash objek tag itu sendiri; sama dengan [targetHash] untuk tag ringan.
+  final String objectHash;
+  final bool isAnnotated;
+  final String message;
+
+  String get shortHash =>
+      targetHash.length > 7 ? targetHash.substring(0, 7) : targetHash;
+}
+
 /// Repositori Git lokal yang ditulis langsung dengan format objek Git.
 ///
 /// Memakai objek lepas (`loose objects`), pack lokal, index versi 2, dan branch
@@ -854,6 +878,149 @@ class GitRepository {
     return result;
   }
 
+  /// Daftar tag lokal, terurut berdasarkan nama.
+  Future<List<GitTagInfo>> tags() async {
+    final refs = await refsUnder('refs/tags/');
+    final result = <GitTagInfo>[];
+    for (final ref in refs) {
+      final name = ref.substring('refs/tags/'.length);
+      if (name.isEmpty) {
+        continue;
+      }
+      final objectHash = await _readRef(ref);
+      if (objectHash == null) {
+        continue;
+      }
+      final resolved = await _resolveTagTarget(objectHash);
+      if (resolved == null) {
+        continue;
+      }
+      result.add(
+        GitTagInfo(
+          name: name,
+          targetHash: resolved.$1,
+          objectHash: objectHash,
+          isAnnotated: resolved.$2,
+          message: resolved.$3,
+        ),
+      );
+    }
+    result.sort((a, b) => a.name.compareTo(b.name));
+    return result;
+  }
+
+  /// Membuat tag ringan (tanpa [message]) atau tag beranotasi.
+  ///
+  /// [targetHash] kosong berarti commit terakhir pada branch aktif.
+  Future<GitTagInfo> createTag(
+    String name, {
+    String? targetHash,
+    String? message,
+  }) async {
+    final error = tagNameError(name);
+    if (error != null) {
+      throw GitObjectException(error);
+    }
+    final cleanName = name.trim();
+    final existing = await tags();
+    if (existing.any((tag) => tag.name == cleanName)) {
+      throw GitObjectException(
+        'Tag "{name}" sudah ada',
+        <String, Object?>{'name': cleanName},
+      );
+    }
+    final target = targetHash?.trim().isNotEmpty == true
+        ? targetHash!.trim()
+        : await headCommit();
+    if (target == null || !_validHash(target)) {
+      throw const GitObjectException('Belum ada commit untuk diberi tag');
+    }
+    final targetObject = await _readObject(target);
+    if (targetObject.type != 'commit') {
+      throw const GitObjectException('Tag hanya bisa dibuat pada commit');
+    }
+
+    final cleanMessage = message?.trim() ?? '';
+    var objectHash = target;
+    if (cleanMessage.isNotEmpty) {
+      final user = await _readUser();
+      final now = DateTime.now();
+      final seconds = now.millisecondsSinceEpoch ~/ 1000;
+      final buffer = StringBuffer()
+        ..write('object $target\n')
+        ..write('type commit\n')
+        ..write('tag $cleanName\n')
+        ..write(
+          'tagger ${user.name} <${user.email}> $seconds '
+          '${_formatOffset(now.timeZoneOffset)}\n',
+        )
+        ..write('\n')
+        ..write(cleanMessage)
+        ..write('\n');
+      objectHash = await _writeObject('tag', utf8.encode(buffer.toString()));
+    }
+    await _writeRef('refs/tags/$cleanName', objectHash);
+    return GitTagInfo(
+      name: cleanName,
+      targetHash: target,
+      objectHash: objectHash,
+      isAnnotated: cleanMessage.isNotEmpty,
+      message: cleanMessage,
+    );
+  }
+
+  /// Menghapus tag lokal.
+  Future<void> deleteTag(String name) async {
+    final cleanName = name.trim();
+    final ref = 'refs/tags/$cleanName';
+    if (cleanName.isEmpty || await _readRef(ref) == null) {
+      throw GitObjectException(
+        'Tag "{name}" tidak ditemukan',
+        <String, Object?>{'name': cleanName},
+      );
+    }
+    await _deleteRef(ref);
+  }
+
+  /// Menelusuri tag beranotasi sampai objek targetnya.
+  ///
+  /// Mengembalikan `(hash target, beranotasi, pesan)` atau `null` kalau objek
+  /// tidak bisa dibaca.
+  Future<(String, bool, String)?> _resolveTagTarget(String hash) async {
+    var current = hash;
+    var annotated = false;
+    var message = '';
+    for (var depth = 0; depth < 8; depth++) {
+      _GitObject object;
+      try {
+        object = await _readObject(current);
+      } on GitObjectException {
+        return null;
+      }
+      if (object.type != 'tag') {
+        return (current, annotated, message);
+      }
+      annotated = true;
+      final text = utf8.decode(object.data, allowMalformed: true);
+      final separator = text.indexOf('\n\n');
+      final header = separator < 0 ? text : text.substring(0, separator);
+      if (separator >= 0) {
+        message = text.substring(separator + 2).trimRight();
+      }
+      String? next;
+      for (final line in const LineSplitter().convert(header)) {
+        if (line.startsWith('object ')) {
+          next = line.substring(7).trim();
+        }
+      }
+      if (next == null || !_validHash(next)) {
+        return null;
+      }
+      current = next;
+    }
+    return null;
+  }
+
   /// Membuat branch lokal dari remote tracking lalu pindah ke sana.
   ///
   /// Kalau branch lokal dengan nama sama sudah ada, branch itu yang dipindah
@@ -1242,6 +1409,16 @@ class GitRepository {
     await file.parent.create(recursive: true);
     await file.writeAsString('ref: $target\n', flush: true);
     await _removePackedRef(ref);
+  }
+
+  /// Memeriksa nama tag dan mengembalikan pesan kesalahan, atau `null`.
+  static String? tagNameError(String name) {
+    final value = name.trim();
+    if (value.isEmpty) {
+      return 'Nama tag tidak boleh kosong';
+    }
+    final error = branchNameError(value);
+    return error?.replaceAll('branch', 'tag');
   }
 
   /// Memeriksa nama branch dan mengembalikan pesan kesalahan, atau `null`.

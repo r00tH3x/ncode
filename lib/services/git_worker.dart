@@ -34,6 +34,29 @@ class GitWorker {
     return Isolate.run(() => GitRepository(rootPath).remoteBranches());
   }
 
+  static Future<List<GitTagInfo>> tags(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).tags());
+  }
+
+  static Future<GitTagInfo> createTag(
+    String rootPath,
+    String name, {
+    String? targetHash,
+    String? message,
+  }) {
+    return Isolate.run(
+      () => GitRepository(rootPath).createTag(
+        name,
+        targetHash: targetHash,
+        message: message,
+      ),
+    );
+  }
+
+  static Future<void> deleteTag(String rootPath, String name) {
+    return Isolate.run(() => GitRepository(rootPath).deleteTag(name));
+  }
+
   static Future<({String name, String email})> user(String rootPath) {
     return Isolate.run(() => GitRepository(rootPath).user());
   }

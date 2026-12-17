@@ -1270,4 +1270,26 @@ const Map<String, String> kEnglishText = <String, String>{
       'The remote URL contains invalid characters.',
   'URL remote harus diawali https://, ssh://, atau user@host:path':
       'The remote URL must start with https://, ssh://, or user@host:path',
+  'Belum ada tag': 'No tags yet',
+  'Beranotasi': 'Annotated',
+  'Buat tag': 'Create tag',
+  'Buat tag di commit ini': 'Create tag at this commit',
+  'Contoh: v1.0.0': 'Example: v1.0.0',
+  'Hapus tag': 'Delete tag',
+  'Hapus tag?': 'Delete tag?',
+  'Isi pesan untuk membuat tag beranotasi.':
+      'Fill in a message to create an annotated tag.',
+  'Nama tag': 'Tag name',
+  'Pesan tag (opsional)': 'Tag message (optional)',
+  'Ringan': 'Lightweight',
+  'Tag': 'Tags',
+  'Tag "{name}" akan dihapus dari repositori lokal.':
+      'Tag "{name}" will be deleted from the local repository.',
+  'Tag "{name}" dibuat': 'Tag "{name}" created',
+  'Tag baru': 'New tag',
+  'Tag dibuat di commit terakhir branch aktif.':
+      'The tag is created at the latest commit of the active branch.',
+  'Tag dibuat di commit {hash}.': 'The tag is created at commit {hash}.',
+  'Tag lokal di proyek ini': 'Local tags in this project',
+  'Tag: {names}': 'Tag: {names}',
 };
