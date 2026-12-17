@@ -4,8 +4,9 @@ Editor kode untuk Android — terinspirasi Acode/VS Code, dengan **autocomplete
 offline**, **Emmet**, **find & replace**, **quick open**, **pencarian seluruh
 proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **riwayat file**, **live preview**, **pohon proyek di dalam editor**,
-**dukungan JSX/TSX**, **formatter seluruh proyek**, **SQLite Studio**,
-**SSH/SFTP client**, dan **antarmuka dua bahasa** (Indonesia / English).
+**dukungan JSX/TSX**, **formatter seluruh proyek**, **terminal lokal**,
+**SQLite Studio**, **SSH/SFTP client**, dan **antarmuka dua bahasa**
+(Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
@@ -19,9 +20,10 @@ sendiri).
 >
 > **English:** Ncode is an Android code editor inspired by Acode/VS Code with
 > offline autocomplete (including JSX/TSX tags, attributes, and snippets),
-> Emmet, find & replace, project-wide search and formatting, project
-> templates, custom snippets, local file history, live preview, an HTTP/API
-> client, large-file viewer, and an Indonesian/English UI. Local Git plus
+> Emmet, find & replace, project-wide search and formatting, a local shell
+> terminal, project templates, custom snippets, local file history, live
+> preview, an HTTP/API client, large-file viewer, and an Indonesian/English
+> UI. Local Git plus
 > clone/fetch/pull/push, branches, tags, and merge/conflict handling over HTTPS
 > or SSH are built in. Files stay on your device; the
 > app only uses the network for the local `127.0.0.1` preview, the optional
@@ -129,6 +131,13 @@ sendiri).
   tetap hidup saat berpindah layar. Kalau file di server berubah sejak terakhir
   dimuat, unggahan ditahan dan editor menawarkan **Timpa versi server** atau
   **Muat ulang dari server**. Transfer manual dibatasi 64 MB per file.
+- **Terminal lokal** — buka **⋮ → Terminal lokal** dari beranda atau editor
+  untuk menjalankan shell Android langsung di folder proyek. Prompt mengikuti
+  folder aktif (`cd`), perintah mendukung pipe/redirect dan warna ANSI, dan
+  riwayat perintah bisa dipanggil lagi. Perintah bawaan: `cd`, `pwd`, `clear`,
+  `open <file>` (langsung membuka editor), `history`, dan `exit`. Perintah
+  berjalan di sandbox aplikasi (bukan root); aplikasi layar penuh seperti
+  `vim`/`htop` belum didukung karena terminal ini belum memakai PTY.
 - **Git lokal + remote HTTPS/SSH** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
@@ -242,6 +251,26 @@ sendiri).
   file yang berubah dan file yang gagal. File biner, file > 512 KB, dan bahasa
   yang belum didukung (mis. Python/Dart) dilewati tanpa diubah. Tab yang
   terbuka untuk file berubah dimuat ulang otomatis.
+
+### Terminal lokal
+
+- Buka **⋮ → Terminal lokal** dari beranda atau editor. Terminal mulai di akar
+  proyek; gunakan `cd` untuk berpindah folder. Prompt dan judul layar
+  menampilkan folder aktif.
+- Perintah dijalankan lewat shell Android (`/system/bin/sh -c`) di dalam folder
+  proyek, jadi `ls`, `cat`, `grep`, `find`, `cp`, `mv`, `rm`, script `.sh`,
+  pipe (`|`), dan redirect (`>`, `>>`) bekerja selama utilitasnya tersedia di
+  perangkat.
+- Tombol **Hentikan** menghentikan perintah yang sedang berjalan. Tombol
+  riwayat membuka daftar perintah sebelumnya; ketuk salah satu untuk mengisi
+  kolom input lagi. Menu **⋮** menyediakan salin semua output, bersihkan layar,
+  dan kembali ke akar proyek.
+- `open <file>` membuka file langsung di editor. Perintah shell yang mengubah
+  file akan menyimpan tab editor dulu, lalu memuat ulang tab lokal yang
+  berubah dan menyegarkan pohon proyek.
+- Terminal **bukan PTY penuh**. Python, Node.js, dan Git tidak disertakan
+  Android; `vim`, `htop`, dan aplikasi layar penuh lain belum bisa dipakai.
+  Perintah berjalan dengan izin sandbox aplikasi, bukan akses root.
 
 ### Multi-proyek
 
@@ -879,6 +908,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   belum ada go-to-definition atau type checking. Formatter JSX/TSX bersifat
   heuristik lokal (bukan Prettier), dan **Rapikan seluruh proyek** hanya
   memproses file yang didukung formatter lokal berukuran sampai 512 KB.
+- **Terminal lokal** belum memakai PTY dan tidak membawa binary tambahan.
+  Hanya utilitas yang tersedia di Android yang bisa dipakai; Python, Node.js,
+  Git, `vim`, `htop`, dan aplikasi layar penuh belum didukung. Perintah
+  berjalan di sandbox aplikasi, dan `cd` dibatasi ke dalam folder proyek.
 - File biner tidak bisa dibuka. File ≥ 5 MB tidak bisa diedit: dibuka di
   penampil halaman hanya-baca; file kode berat dan file 1–5 MB memakai mode ringan
   tanpa highlight,
@@ -954,6 +987,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | SQLite Studio gagal membuka database di Android lama | mulai v1.21.1 libsqlite3 dimuat lewat platform channel saat startup; perbarui ke APK terbaru |
 | File kode besar terasa lambat dibuka | mulai v1.21 file kode berat otomatis memakai mode ringan (tanpa highlight) dan file dengan baris sangat panjang dibuka di penampil halaman |
 | Rapikan seluruh proyek tidak mengubah file tertentu | fitur ini hanya memproses bahasa yang didukung formatter (HTML/CSS/SCSS/JSON/JS/TS/JSX/TSX) dengan ukuran hingga 512 KB. File biner, file besar, Python/Dart, dan bahasa lain sengaja dilewati |
+| Terminal lokal: `python`, `node`, `git`, `vim` tidak ditemukan | terminal hanya memakai utilitas bawaan Android. Python/Node/Git tidak disertakan, dan aplikasi layar penuh butuh PTY yang belum didukung |
+| Perintah terminal tidak bisa `cd` ke luar proyek | ini disengaja agar terminal tetap di folder proyek. Path absolut di luar proyek ditolak |
 | SSH gagal terhubung | cek host, port, pengguna, dan metode autentikasi; pesan error menampilkan detail dari server. Pastikan server mengizinkan password/`publickey` dan HP bisa menjangkau port SSH |
 | Peringatan "Kunci host berubah" | cocokkan fingerprint baru lewat `ssh-keygen -lf` di server. Kalau server memang dipasang ulang, pilih **Tetap percayai**; kalau tidak, tolak dan periksa jaringan |
 | SFTP tidak bisa dibuka padahal terminal jalan | server mungkin menonaktifkan subsistem SFTP (`Subsystem sftp` di `sshd_config`). Terminal tetap bisa dipakai |

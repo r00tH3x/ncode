@@ -20,6 +20,7 @@ import 'dev_server_screen.dart';
 import 'editor_screen.dart';
 import 'git_screen.dart';
 import 'http_files_screen.dart';
+import 'local_terminal_screen.dart';
 import 'project_format_action.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
@@ -106,6 +107,15 @@ class HomeScreen extends StatelessWidget {
                 await _exportZip(context);
               } else if (value == 'format_project') {
                 await formatProjectWithConfirmation(context);
+              } else if (value == 'terminal') {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => LocalTerminalScreen(
+                      projectRoot: workspace.rootPath,
+                      projectName: workspace.activeWorkspaceName,
+                    ),
+                  ),
+                );
               } else if (value == 'http_client') {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -187,6 +197,10 @@ class HomeScreen extends StatelessWidget {
               PopupMenuItem<String>(
                 value: 'format_project',
                 child: Text(menuContext.tr('Rapikan seluruh proyek')),
+              ),
+              PopupMenuItem<String>(
+                value: 'terminal',
+                child: Text(menuContext.tr('Terminal lokal')),
               ),
               PopupMenuItem<String>(
                 value: 'http_client',

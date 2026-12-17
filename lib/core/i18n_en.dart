@@ -1373,4 +1373,52 @@ const Map<String, String> kEnglishText = <String, String>{
   // Outline JSX/TSX (v1.29)
   'Komponen': 'Component',
   'Komponen JSX': 'JSX component',
+  // Terminal lokal (v1.30)
+  'Terminal lokal': 'Local terminal',
+  'Folder proyek': 'Project folder',
+  'Perintah berjalan di sandbox aplikasi, bukan sebagai root.':
+      'Commands run in the app sandbox, not as root.',
+  'Ketik `help` untuk bantuan. Aplikasi layar penuh seperti vim/htop belum didukung.':
+      'Type `help` for help. Full-screen apps such as vim/htop are not supported yet.',
+  'Riwayat perintah': 'Command history',
+  'Belum ada riwayat perintah.': 'No command history yet.',
+  'Belum ada folder sebelumnya.': 'There is no previous folder.',
+  'Belum ada output untuk disalin.': 'There is no output to copy.',
+  'Output disalin.': 'Output copied.',
+  'Membuka {path}…': 'Opening {path}…',
+  'Folder tidak ditemukan: {path}': 'Folder not found: {path}',
+  'File tidak ditemukan: {path}': 'File not found: {path}',
+  'Bukan file: {path}': 'Not a file: {path}',
+  'Gunakan: open <file>': 'Usage: open <file>',
+  'Hanya ~ dan ~/... yang didukung.': 'Only ~ and ~/... are supported.',
+  'Path di luar proyek tidak diizinkan.':
+      'Paths outside the project are not allowed.',
+  'Perintah dihentikan.': 'Command stopped.',
+  'Perintah selesai dengan kode {code}.': 'Command finished with code {code}.',
+  'Gagal menjalankan perintah: {error}': 'Failed to run command: {error}',
+  'Hentikan perintah': 'Stop command',
+  'Jalankan perintah': 'Run command',
+  'Kembali ke akar proyek': 'Back to project root',
+  'Tunggu perintah selesai atau tekan Hentikan.':
+      'Wait for the command to finish or press Stop.',
+  'Menjalankan…': 'Running…',
+  'Terminal sedang menjalankan perintah lain.':
+      'The terminal is already running another command.',
+  'Perintah bawaan:\n'
+      '  cd <folder>   pindah folder di dalam proyek\n'
+      '  pwd           tampilkan folder aktif\n'
+      '  clear         bersihkan layar\n'
+      '  open <file>   buka file di editor\n'
+      '  history       tampilkan riwayat perintah\n'
+      '  exit          tutup terminal\n'
+      '\nPerintah lain dijalankan lewat shell Android '
+      '(pipe dan redirect didukung).\n': 'Built-in commands:\n'
+      '  cd <folder>   change folder inside the project\n'
+      '  pwd           show the active folder\n'
+      '  clear         clear the screen\n'
+      '  open <file>   open a file in the editor\n'
+      '  history       show command history\n'
+      '  exit          close the terminal\n'
+      '\nOther commands run through the Android shell '
+      '(pipes and redirects are supported).\n',
 };

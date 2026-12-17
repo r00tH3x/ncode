@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.29.0)
+## 1. Status sekarang (v1.30.0)
 
 Sudah jalan di source:
 
@@ -32,6 +32,9 @@ Sudah jalan di source:
 - **outline dokumen** dengan lompat ke simbol, termasuk komponen JSX/TSX,
 - **dukungan JSX/TSX** — highlight tag/atribut/ekspresi, autocomplete
   tag/atribut/komponen/hook, dan outline komponen,
+- **terminal lokal** — shell Android di folder proyek dengan `cd`, pipe,
+  redirect, riwayat perintah, warna ANSI, stop, dan `open <file>`; tanpa PTY
+  dan tanpa binary tambahan,
 - tema editor dan preferensi,
 - **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
 - **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
@@ -421,6 +424,23 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
 - [x] Tes murni: highlight JSX/TSX, registry, autocomplete, outline,
       formatter, dan format proyek
 
+### v1.30 — Terminal lokal tahap 1 (selesai)
+- [x] Layar terminal dari beranda dan editor, mulai di akar proyek dengan
+      prompt folder aktif
+- [x] Shell Android (`/system/bin/sh -c`) dengan pipe/redirect, environment
+      terminal (`TERM`, `COLORTERM`, `HOME`, `PWD`), dan warna ANSI
+- [x] Perintah bawaan `cd`, `pwd`, `clear`, `open <file>`, `history`, dan
+      `exit`; `cd` dibatasi di dalam folder proyek
+- [x] Riwayat perintah dengan navigasi atas/bawah dan bottom sheet; salin
+      semua output, bersihkan layar, kembali ke akar proyek
+- [x] Tombol **Hentikan** untuk mematikan proses; output streaming dengan
+      pembaruan UI yang dibatasi agar tidak membeku
+- [x] Simpan tab editor sebelum perintah shell, muat ulang tab lokal yang
+      berubah, dan segarkan pohon proyek setelah perintah selesai
+- [x] Tes murni untuk parsing perintah, resolusi path, riwayat, stdout/stderr,
+      kode keluar, dan penghentian proses
+- [ ] Tahap 2: PTY native, job control, dan aplikasi layar penuh (belum)
+
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
       preferensi privat aplikasi
@@ -517,11 +537,14 @@ Kalau nanti mau plugin berupa kode: pakai sandbox (QuickJS/WASM) dengan API
 terbatas. Jangan jalankan Dart/JS bebas dengan akses `dart:io` — risiko
 keamanan dan melanggar kebijakan Play kalau bisa mencuri data.
 
-### v2.2 — Terminal (TIDAK diprioritaskan)
-- Butuh native `pty` + shell binary (Termux-style), ukuran APK naik.
+### v2.2 — Terminal PTY penuh (belum diprioritaskan)
+- Tahap 1 (v1.30) sudah menyediakan shell Android tanpa PTY; cukup untuk
+  perintah file, pipe, redirect, dan script.
+- PTY native + shell binary ala Termux dibutuhkan untuk `vim`/`htop`/job
+  control; ukuran APK naik dan kompleksitas NDK bertambah.
 - Kebijakan Play sensitif terhadap eksekusi kode; dokumentasikan jelas.
-- Sesuai keputusan produk: lewati dulu. Daya jual lebih besar ada di impor
-  folder, pencarian proyek, template, dan Git.
+- Prioritas berikutnya tetap fitur yang lebih aman dan sering diminta:
+  polish editor, Git lanjutan, dan plugin deklaratif.
 
 ### v3.0 — AI
 - Completion/chat dengan endpoint sendiri,
@@ -550,6 +573,7 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Formatter (HTML/CSS/JSON/JS/TS/JSX/TSX)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ |
 | **HTTP/API client (.http)** | Workbench ala Postman: edit kode + uji endpoint + environment + riwayat di satu app | Sedang-tinggi | ✅ |
 | **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS/SSH, branch remote, tag lokal + sinkronisasi tag, merge tiga arah + konflik/abort, ignore/pack | Tinggi | ✅ |
+| **Terminal lokal** | Shell langsung di folder proyek; banyak diminta pengguna editor Android | Sedang | ✅ (tanpa PTY) |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
 | **Tema & ikon marketplace** | Monetisasi konten, bukan cuma fitur | Sedang | Ide |
 | **FTP/WebDAV/SFTP** | Ceruk hosting statis; sedikit pesaing | Tinggi | Ide |
@@ -622,9 +646,11 @@ memakainya.
     konflik, penyelesaian manual, dan pembatalan merge. **v1.29** menambah
     dukungan JSX/TSX (highlight, autocomplete, outline, formatter) dan
     **rapikan seluruh proyek**.
-25. **v2.0 "Git lanjutan & plugin"** — deteksi rename/Git LFS/shallow clone,
+25. **v1.30 "Terminal lokal"** — shell Android di folder proyek dengan
+    riwayat, ANSI, stop, dan `open <file>`; PTY penuh menyusul.
+26. **v2.0 "Git lanjutan & plugin"** — deteksi rename/Git LFS/shallow clone,
     SSH agent, lalu plugin deklaratif setelah ada pengguna aktif.
-26. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+27. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -639,7 +665,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.29.0+44` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.30.0+45` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

@@ -36,6 +36,7 @@ import '../widgets/remote_status_button.dart';
 import '../widgets/zip_export_dialog.dart';
 import 'git_screen.dart';
 import 'http_client_screen.dart';
+import 'local_terminal_screen.dart';
 import 'preview_screen.dart';
 import 'project_format_action.dart';
 import 'project_search_screen.dart';
@@ -170,6 +171,16 @@ class _EditorScreenState extends State<EditorScreen> {
                 await _openProjectSearch();
               } else if (value == 'format_project') {
                 await formatProjectWithConfirmation(context);
+              } else if (value == 'terminal') {
+                final workspace = context.read<WorkspaceService>();
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => LocalTerminalScreen(
+                      projectRoot: workspace.rootPath,
+                      projectName: workspace.activeWorkspaceName,
+                    ),
+                  ),
+                );
               } else if (value == 'template') {
                 await _newFromTemplate();
               } else if (value == 'snippets') {
@@ -260,6 +271,10 @@ class _EditorScreenState extends State<EditorScreen> {
               PopupMenuItem<String>(
                 value: 'format_project',
                 child: Text(menuContext.tr('Rapikan seluruh proyek')),
+              ),
+              PopupMenuItem<String>(
+                value: 'terminal',
+                child: Text(menuContext.tr('Terminal lokal')),
               ),
               if (doc != null && doc.path.toLowerCase().endsWith('.http'))
                 PopupMenuItem<String>(
