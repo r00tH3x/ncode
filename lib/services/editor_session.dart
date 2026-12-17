@@ -117,11 +117,15 @@ class EditorSession extends ChangeNotifier {
     });
   }
 
-  Future<void> save(EditorDocument doc) async {
+  /// Menyimpan dokumen ke disk dan (untuk file remote) mengunggahnya ke
+  /// server. [forceRemote] menimpa file di server walau terdeteksi berubah.
+  Future<void> save(EditorDocument doc, {bool forceRemote = false}) async {
     _saveTimers.remove(doc.path)?.cancel();
 
     final text = doc.controller.fullText;
-    if (_lastSavedText[doc.path] == text) {
+    final remote = doc.remote;
+    final forced = forceRemote && remote != null;
+    if (_lastSavedText[doc.path] == text && !forced) {
       if (doc.isDirty) {
         doc.markSaved();
         notifyListeners();
@@ -137,14 +141,17 @@ class EditorSession extends ChangeNotifier {
       if (wasDirty) {
         notifyListeners();
       }
-      final remote = doc.remote;
       if (remote == null) {
         PreviewServer.instance.notifyFileChanged();
         if (!doc.plainMode) {
           await history?.record(doc.path, text);
         }
       } else {
-        final uploaded = await remoteEdit?.saveFile(remote, text);
+        final uploaded = await remoteEdit?.saveFile(
+          remote,
+          text,
+          force: forceRemote,
+        );
         if (uploaded == false) {
           debugPrint('Gagal mengunggah ${remote.remotePath} ke server');
         }

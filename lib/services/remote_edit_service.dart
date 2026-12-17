@@ -58,9 +58,12 @@ class RemoteEditService extends ChangeNotifier {
   final Map<String, RemoteConnection> _connections =
       <String, RemoteConnection>{};
   final Map<String, String> _errors = <String, String>{};
+  final Set<String> _conflicts = <String>{};
+  final Map<String, RemoteFileStamp> _baseline = <String, RemoteFileStamp>{};
   final Map<String, _UploadTask> _uploads = <String, _UploadTask>{};
 
   String? _root;
+  File? _stateFile;
   int _activeUploads = 0;
 
   String? get rootPath => _root;
@@ -75,6 +78,69 @@ class RemoteEditService extends ChangeNotifier {
       await directory.create(recursive: true);
     }
     _root = directory.path;
+    _stateFile = File('${support.path}/remote_edit_state.json');
+    await _loadState();
+  }
+
+  String _fileKey(RemoteFileRef ref) =>
+      '${ref.profileId}:${normalizeSftpPath(ref.remotePath)}';
+
+  Future<void> _loadState() async {
+    final file = _stateFile;
+    if (file == null || !await file.exists()) {
+      return;
+    }
+    try {
+      final raw = jsonDecode(await file.readAsString());
+      if (raw is! Map) {
+        return;
+      }
+      final loaded = <String, RemoteFileStamp>{};
+      raw.forEach((key, value) {
+        if (key is! String) {
+          return;
+        }
+        final stamp = RemoteFileStamp.fromJson(value);
+        if (stamp != null) {
+          loaded[key] = stamp;
+        }
+      });
+      _baseline
+        ..clear()
+        ..addAll(loaded);
+    } catch (error) {
+      debugPrint('Gagal membaca status sinkron remote: $error');
+    }
+  }
+
+  Future<void> _persistState() async {
+    final file = _stateFile;
+    if (file == null) {
+      return;
+    }
+    try {
+      final data = <String, Object?>{
+        for (final entry in _baseline.entries) entry.key: entry.value.toJson(),
+      };
+      await file.writeAsString(jsonEncode(data), flush: true);
+    } catch (error) {
+      debugPrint('Gagal menyimpan status sinkron remote: $error');
+    }
+  }
+
+  Future<void> _rememberStamp(RemoteFileRef ref, RemoteFileStamp stamp) async {
+    final key = _fileKey(ref);
+    if (stamp.modifyTime == null) {
+      _baseline.remove(key);
+    } else {
+      _baseline[key] = stamp;
+    }
+    await _persistState();
+  }
+
+  void _clearProfileErrors(String profileId) {
+    final prefix = '$profileId:';
+    _errors.removeWhere((key, _) => key.startsWith(prefix));
   }
 
   RemoteConnection? connectionFor(String profileId) {
@@ -109,7 +175,7 @@ class RemoteEditService extends ChangeNotifier {
       client: client,
       sftp: sftp,
     );
-    _errors.remove(profile.id);
+    _clearProfileErrors(profile.id);
     notifyListeners();
   }
 
@@ -120,7 +186,7 @@ class RemoteEditService extends ChangeNotifier {
     }
     connection.sftp.close();
     connection.client.close();
-    _errors.remove(profileId);
+    _clearProfileErrors(profileId);
     notifyListeners();
   }
 
@@ -203,6 +269,13 @@ class RemoteEditService extends ChangeNotifier {
           'File terlalu besar untuk diedit langsung (maksimal 2 MB).',
         );
       }
+      await _rememberStamp(
+        ref,
+        RemoteFileStamp(modifyTime: attrs.modifyTime, size: attrs.size),
+      );
+      _errors.remove(_fileKey(ref));
+      _conflicts.remove(_fileKey(ref));
+      notifyListeners();
       return bytes;
     } finally {
       await file.close();
@@ -211,18 +284,30 @@ class RemoteEditService extends ChangeNotifier {
 
   /// Mengunggah isi editor ke server. Permintaan yang datang saat unggahan
   /// sebelumnya masih berjalan digabung supaya hanya isi terbaru yang dikirim.
-  /// Mengembalikan `false` kalau gagal; detailnya ada di [errorFor].
-  Future<bool> saveFile(RemoteFileRef ref, String text) async {
+  ///
+  /// Sebelum menulis, cap waktu file di server dibandingkan dengan cap waktu
+  /// terakhir yang sinkron. Kalau berubah (mis. diedit proses lain), unggahan
+  /// ditahan dan konflik ditandai; pakai [force] untuk menimpa versi server.
+  /// Mengembalikan `false` kalau gagal atau konflik; detailnya ada di
+  /// [errorFor] / [hasConflict].
+  Future<bool> saveFile(
+    RemoteFileRef ref,
+    String text, {
+    bool force = false,
+  }) async {
+    final key = _fileKey(ref);
     final connection = connectionFor(ref.profileId);
     if (connection == null) {
       _setError(
-        ref.profileId,
+        key,
         'Koneksi SSH tidak aktif. Buka SSH / SFTP untuk menyambung lagi.',
       );
       return false;
     }
+    if (!force && _conflicts.contains(key)) {
+      return false;
+    }
 
-    final key = '${ref.profileId}:${normalizeSftpPath(ref.remotePath)}';
     final task = _uploads.putIfAbsent(key, _UploadTask.new);
     task.pending = text;
     if (task.running) {
@@ -237,21 +322,29 @@ class RemoteEditService extends ChangeNotifier {
     task.running = true;
     final idle = task.idle = Completer<bool>();
     _activeUploads++;
-    _errors.remove(ref.profileId);
+    _errors.remove(key);
     notifyListeners();
 
     var ok = true;
     try {
-      while (task.pending != null) {
-        final current = task.pending!;
+      if (!force && await _serverChanged(connection, ref)) {
         task.pending = null;
-        await _uploadText(connection, ref, current);
+        _conflicts.add(key);
+        ok = false;
+      } else {
+        _conflicts.remove(key);
+        while (task.pending != null) {
+          final current = task.pending!;
+          task.pending = null;
+          await _uploadText(connection, ref, current);
+        }
+        await _refreshBaseline(connection, ref);
       }
     } catch (error) {
       ok = false;
       task.pending = null;
       _setError(
-        ref.profileId,
+        key,
         'Gagal menyimpan ke server: ${_describe(error)}',
       );
     } finally {
@@ -265,6 +358,55 @@ class RemoteEditService extends ChangeNotifier {
       notifyListeners();
     }
     return ok;
+  }
+
+  /// Membandingkan file di server dengan cap waktu terakhir yang sinkron.
+  ///
+  /// Kalau server tidak melaporkan waktu modifikasi atau file belum punya
+  /// patokan, perubahan tidak bisa dipastikan sehingga dianggap tidak konflik.
+  Future<bool> _serverChanged(
+    RemoteConnection connection,
+    RemoteFileRef ref,
+  ) async {
+    final baseline = _baseline[_fileKey(ref)];
+    if (baseline == null) {
+      return false;
+    }
+    try {
+      final attrs = await connection.sftp.stat(
+        normalizeSftpPath(ref.remotePath),
+      );
+      final current = RemoteFileStamp(
+        modifyTime: attrs.modifyTime,
+        size: attrs.size,
+      );
+      return remoteFileStampChanged(baseline, current);
+    } catch (error) {
+      // File mungkin sudah dihapus di server; biarkan unggahan mencoba
+      // membuat ulang dan melaporkan error aslinya kalau gagal.
+      debugPrint('Gagal memeriksa perubahan file remote: $error');
+      return false;
+    }
+  }
+
+  Future<void> _refreshBaseline(
+    RemoteConnection connection,
+    RemoteFileRef ref,
+  ) async {
+    final key = _fileKey(ref);
+    try {
+      final attrs = await connection.sftp.stat(
+        normalizeSftpPath(ref.remotePath),
+      );
+      await _rememberStamp(
+        ref,
+        RemoteFileStamp(modifyTime: attrs.modifyTime, size: attrs.size),
+      );
+    } catch (error) {
+      debugPrint('Gagal membaca cap waktu file remote: $error');
+      _baseline.remove(key);
+      await _persistState();
+    }
   }
 
   Future<void> _uploadText(
@@ -286,25 +428,28 @@ class RemoteEditService extends ChangeNotifier {
     }
   }
 
-  /// Error terakhir untuk profil ini, atau `null` kalau unggahan terakhir
+  /// Error terakhir untuk file ini, atau `null` kalau unggahan terakhir
   /// berhasil / belum ada percobaan.
-  String? errorFor(String profileId) => _errors[profileId];
+  String? errorFor(RemoteFileRef ref) => _errors[_fileKey(ref)];
 
-  bool isUploadingFor(String profileId) {
-    final prefix = '$profileId:';
-    return _uploads.keys.any(
-      (key) => key.startsWith(prefix) && _uploads[key]!.running,
-    );
+  /// `true` kalau file di server berubah dan unggahan otomatis ditahan.
+  bool hasConflict(RemoteFileRef ref) => _conflicts.contains(_fileKey(ref));
+
+  bool isUploadingFor(RemoteFileRef ref) {
+    return _uploads[_fileKey(ref)]?.running ?? false;
   }
 
-  void clearError(String profileId) {
-    if (_errors.remove(profileId) != null) {
+  void clearError(RemoteFileRef ref) {
+    final key = _fileKey(ref);
+    final changed = _errors.remove(key) != null;
+    final conflictChanged = _conflicts.remove(key);
+    if (changed || conflictChanged) {
       notifyListeners();
     }
   }
 
-  void _setError(String profileId, String message) {
-    _errors[profileId] = message;
+  void _setError(String key, String message) {
+    _errors[key] = message;
     notifyListeners();
   }
 

@@ -96,3 +96,61 @@ String remoteMirrorPath(String root, String profileId, String remotePath) {
   }
   return (profileId: profileId, remotePath: remotePath);
 }
+
+/// Cap waktu + ukuran file remote terakhir yang diketahui sinkron.
+class RemoteFileStamp {
+  const RemoteFileStamp({this.modifyTime, this.size});
+
+  /// Detik sejak epoch menurut server, atau `null` kalau server tidak
+  /// melaporkannya.
+  final int? modifyTime;
+  final int? size;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'modifyTime': modifyTime,
+        'size': size,
+      };
+
+  /// Mengembalikan `null` kalau data rusak atau tanpa `modifyTime`.
+  static RemoteFileStamp? fromJson(Object? raw) {
+    if (raw is! Map) {
+      return null;
+    }
+    final modifyTime = raw['modifyTime'];
+    if (modifyTime is! int) {
+      return null;
+    }
+    final size = raw['size'];
+    return RemoteFileStamp(
+      modifyTime: modifyTime,
+      size: size is int ? size : null,
+    );
+  }
+}
+
+/// Apakah file di server berubah dibanding cap waktu terakhir yang sinkron?
+///
+/// Perbandingan memakai `modifyTime` (resolusi detik) dan `size`. Kalau server
+/// tidak melaporkan `modifyTime`, perubahan tidak bisa dideteksi dan dianggap
+/// tidak berubah.
+bool remoteFileStampChanged(
+  RemoteFileStamp baseline,
+  RemoteFileStamp current,
+) {
+  final currentTime = current.modifyTime;
+  if (currentTime == null) {
+    return false;
+  }
+  final baselineTime = baseline.modifyTime;
+  if (baselineTime != null && currentTime != baselineTime) {
+    return true;
+  }
+  final baselineSize = baseline.size;
+  final currentSize = current.size;
+  if (baselineSize != null &&
+      currentSize != null &&
+      baselineSize != currentSize) {
+    return true;
+  }
+  return false;
+}

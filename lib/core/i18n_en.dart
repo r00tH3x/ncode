@@ -1189,6 +1189,10 @@ const Map<String, String> kEnglishText = <String, String>{
   'Dimuat ulang dari server: {path}': 'Reloaded from server: {path}',
   'File berisi baris sangat panjang — tidak bisa diedit langsung':
       'File contains a very long line — cannot be edited directly',
+  'File di server berubah sejak terakhir dimuat. Simpan paksa akan menimpa versi server, atau muat ulang untuk mengambil versi server.':
+      'The file on the server changed since it was last loaded. Force save overwrites the server version, or reload to take the server version.',
+  'File di server masih berbeda. Muat ulang atau timpa versi server.':
+      'The file on the server still differs. Reload or overwrite the server version.',
   'File remote': 'Remote file',
   'File remote: {target}': 'Remote file: {target}',
   'File terlalu besar untuk diedit langsung (maksimal 2 MB).':
@@ -1203,6 +1207,7 @@ const Map<String, String> kEnglishText = <String, String>{
   'Perubahan yang belum tersimpan di editor akan hilang.':
       'Unsaved editor changes will be lost.',
   'Simpan sekarang': 'Save now',
+  'Timpa versi server': 'Overwrite server version',
   'Tersambung ke server.': 'Connected to server.',
   'Tersimpan ke server: {path}': 'Saved to server: {path}',
   'Koneksi SSH tidak aktif. Buka SSH / SFTP untuk menyambung lagi.':

@@ -27,13 +27,17 @@ class RemoteStatusButton extends StatelessWidget {
     }
     final remote = context.watch<RemoteEditService>();
     final connected = remote.isConnected(ref.profileId);
-    final uploading = remote.isUploadingFor(ref.profileId);
-    final error = remote.errorFor(ref.profileId);
+    final uploading = remote.isUploadingFor(ref);
+    final error = remote.errorFor(ref);
+    final conflict = remote.hasConflict(ref);
     final scheme = Theme.of(context).colorScheme;
 
     final IconData icon;
     Color? color;
-    if (error != null) {
+    if (conflict) {
+      icon = Icons.sync_problem;
+      color = scheme.error;
+    } else if (error != null) {
       icon = Icons.cloud_off;
       color = scheme.error;
     } else if (!connected) {
@@ -70,8 +74,9 @@ class RemoteStatusButton extends StatelessWidget {
       context: context,
       builder: (dialogContext) {
         final connected = remote.isConnected(ref.profileId);
-        final uploading = remote.isUploadingFor(ref.profileId);
-        final error = remote.errorFor(ref.profileId);
+        final uploading = remote.isUploadingFor(ref);
+        final error = remote.errorFor(ref);
+        final conflict = remote.hasConflict(ref);
         final theme = Theme.of(dialogContext);
         return AlertDialog(
           title: Text(dialogContext.tr('File remote')),
@@ -101,6 +106,20 @@ class RemoteStatusButton extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (conflict) ...[
+                const SizedBox(height: 10),
+                Text(
+                  dialogContext.tr(
+                    'File di server berubah sejak terakhir dimuat. Simpan '
+                    'paksa akan menimpa versi server, atau muat ulang untuk '
+                    'mengambil versi server.',
+                  ),
+                  style: TextStyle(
+                    color: theme.colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
               if (error != null) ...[
                 const SizedBox(height: 10),
                 Text(
@@ -136,8 +155,14 @@ class RemoteStatusButton extends StatelessWidget {
               FilledButton(
                 onPressed: uploading
                     ? null
-                    : () => Navigator.of(dialogContext).pop('save'),
-                child: Text(dialogContext.tr('Simpan sekarang')),
+                    : () => Navigator.of(dialogContext).pop(
+                          conflict ? 'force' : 'save',
+                        ),
+                child: Text(
+                  dialogContext.tr(
+                    conflict ? 'Timpa versi server' : 'Simpan sekarang',
+                  ),
+                ),
               ),
           ],
         );
@@ -149,19 +174,27 @@ class RemoteStatusButton extends StatelessWidget {
     }
     switch (action) {
       case 'save':
-        await session.save(doc);
+      case 'force':
+        await session.save(doc, forceRemote: action == 'force');
         if (!context.mounted) {
           return;
         }
+        final error = remote.errorFor(ref);
+        final conflict = remote.hasConflict(ref);
         _showMessage(
           context,
-          remote.errorFor(ref.profileId) == null
+          error == null && !conflict
               ? context.tr('Tersimpan ke server: {path}', {
                   'path': ref.remotePath,
                 })
-              : context.tr('Gagal menyimpan ke server: {error}', {
-                  'error': remote.errorFor(ref.profileId),
-                }),
+              : conflict
+                  ? context.tr(
+                      'File di server masih berbeda. Muat ulang atau timpa '
+                      'versi server.',
+                    )
+                  : context.tr('Gagal menyimpan ke server: {error}', {
+                      'error': error,
+                    }),
         );
       case 'reload':
         final confirmed = await showDialog<bool>(
@@ -195,7 +228,7 @@ class RemoteStatusButton extends StatelessWidget {
             return;
           }
           await session.reloadFromDisk(path);
-          remote.clearError(ref.profileId);
+          remote.clearError(ref);
           if (!context.mounted) {
             return;
           }

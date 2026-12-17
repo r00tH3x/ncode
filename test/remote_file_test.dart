@@ -66,6 +66,53 @@ void main() {
     });
   });
 
+  group('RemoteFileStamp', () {
+    test('JSON roundtrip dan data rusak', () {
+      const stamp = RemoteFileStamp(modifyTime: 1700000000, size: 123);
+      final decoded = RemoteFileStamp.fromJson(stamp.toJson());
+      expect(decoded?.modifyTime, 1700000000);
+      expect(decoded?.size, 123);
+      expect(RemoteFileStamp.fromJson('rusak'), isNull);
+      expect(RemoteFileStamp.fromJson(<String, Object?>{'size': 1}), isNull);
+    });
+
+    test('mendeteksi perubahan waktu atau ukuran', () {
+      const baseline = RemoteFileStamp(modifyTime: 100, size: 10);
+      expect(
+        remoteFileStampChanged(
+          baseline,
+          const RemoteFileStamp(modifyTime: 100, size: 10),
+        ),
+        isFalse,
+      );
+      expect(
+        remoteFileStampChanged(
+          baseline,
+          const RemoteFileStamp(modifyTime: 101, size: 10),
+        ),
+        isTrue,
+      );
+      expect(
+        remoteFileStampChanged(
+          baseline,
+          const RemoteFileStamp(modifyTime: 100, size: 11),
+        ),
+        isTrue,
+      );
+    });
+
+    test('tanpa modifyTime dari server tidak dianggap berubah', () {
+      const baseline = RemoteFileStamp(modifyTime: 100, size: 10);
+      expect(
+        remoteFileStampChanged(
+          baseline,
+          const RemoteFileStamp(size: 99),
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('RemoteFileRef', () {
     test('target dan label memakai profil kalau tersedia', () {
       const ref = RemoteFileRef(

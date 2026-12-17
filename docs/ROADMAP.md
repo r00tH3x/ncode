@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.23.2)
+## 1. Status sekarang (v1.24.0)
 
 Sudah jalan di source:
 
@@ -102,7 +102,10 @@ Sudah jalan di source:
   verifikasi fingerprint host, terminal ANSI interaktif (tombol Ctrl/Tab/Esc/
   panah), browser SFTP untuk unduh/unggah/buat folder/ganti nama/hapus
   (maksimal 64 MB per transfer), dan **edit file remote langsung** sampai
-  2 MB dengan auto-upload ke server saat disimpan,
+  2 MB dengan auto-upload ke server saat disimpan. Sebelum menimpa, cap waktu
+  dan ukuran file server dibandingkan dengan patokan terakhir; kalau file
+  server berubah, unggahan otomatis ditahan dan pengguna bisa memilih **Timpa
+  versi server** atau **Muat ulang dari server**,
 - **signing key development tetap** — CI dan build lokal memakai
   `android_src/ncode-dev.p12` sehingga update APK antar build punya signature
   sama. Workflow juga siap memakai keystore produksi dari GitHub Secrets bila
@@ -306,14 +309,25 @@ pernah menimpa commit lokal tanpa persetujuan.
       tetap aman di cache lokal walau server sedang tidak terjangkau
 - [x] Batas aman 2 MB untuk edit langsung, deteksi file biner, dan tes murni
       untuk pemetaan path remote
-- [ ] Deteksi konflik bila file di server diubah proses lain saat tab masih
-      terbuka (versi ini memakai isi editor sebagai sumber terakhir)
+- [x] Deteksi konflik bila file di server diubah proses lain saat tab masih
+      terbuka (lihat v1.24)
 
 **v1.23.1** menutup channel shell yang telanjur terbuka kalau layar sesi
 ditinggalkan tepat saat koneksi masih menyambung. **v1.23.2** memindahkan semua
 operasi Git ke `GitWorker` statis supaya closure isolate tidak lagi membawa
 `GitScreenState`/`WidgetsFlutterBinding` (error "Illegal argument in isolate
 message").
+
+### v1.24 — Deteksi konflik edit remote (selesai)
+- [x] Simpan cap waktu (`modifyTime`) + ukuran file remote terakhir yang sinkron
+      ke `remote_edit_state.json` di folder dukungan aplikasi
+- [x] Sebelum unggah, bandingkan `stat` server dengan patokan; kalau berubah,
+      unggahan ditahan dan file ditandai konflik (tanpa menimpa versi server)
+- [x] Indikator awan berubah menjadi `sync_problem` dan dialog file remote
+      menawarkan **Timpa versi server** atau **Muat ulang dari server**
+- [x] `EditorSession.save(forceRemote: true)` mengunggah ulang walau teks lokal
+      sudah sama dengan salinan cermin
+- [x] Tes murni untuk `RemoteFileStamp` / `remoteFileStampChanged`
 
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
@@ -505,8 +519,9 @@ memakainya.
     privat, verifikasi fingerprint host, terminal ANSI interaktif, dan browser
     SFTP untuk unduh/unggah/kelola file.
 23. **v1.23 "Edit file remote"** — buka file SFTP di editor, simpan otomatis
-    ke server, koneksi tetap hidup antar layar, dan pemulihan tab remote
-    (rilis ini).
+    ke server, koneksi tetap hidup antar layar, dan pemulihan tab remote.
+    **v1.24** menambahkan deteksi konflik lewat cap waktu/ukuran server dengan
+    pilihan timpa atau muat ulang.
 24. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
     plugin deklaratif setelah ada pengguna aktif.
 25. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
@@ -524,7 +539,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.23.2+37` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.24.0+38` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

@@ -118,7 +118,9 @@ sendiri).
   jelajah folder, unduh ke proyek, unggah, buat folder, ganti nama, hapus,
   serta info file. File teks sampai 2 MB bisa **dibuka langsung di editor**;
   setiap penyimpanan otomatis diunggah balik ke server lewat SFTP. Koneksi
-  tetap hidup saat berpindah layar. Transfer manual dibatasi 64 MB per file.
+  tetap hidup saat berpindah layar. Kalau file di server berubah sejak terakhir
+  dimuat, unggahan ditahan dan editor menawarkan **Timpa versi server** atau
+  **Muat ulang dari server**. Transfer manual dibatasi 64 MB per file.
 - **Git lokal + remote HTTPS** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
@@ -886,6 +888,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Peringatan "Kunci host berubah" | cocokkan fingerprint baru lewat `ssh-keygen -lf` di server. Kalau server memang dipasang ulang, pilih **Tetap percayai**; kalau tidak, tolak dan periksa jaringan |
 | SFTP tidak bisa dibuka padahal terminal jalan | server mungkin menonaktifkan subsistem SFTP (`Subsystem sftp` di `sshd_config`). Terminal tetap bisa dipakai |
 | Ikon awan merah di file remote / gagal simpan | koneksi SSH terputus. Ketuk ikon awan → **Buka sesi SSH**, tunggu tersambung, lalu **Simpan sekarang**. Perubahan tetap tersimpan di cache lokal, jadi tidak hilang |
+| File di server berubah saat tab remote dibuka | ikon awan berubah menjadi tanda sinkronisasi bermasalah. Ketuk ikon → pilih **Muat ulang dari server** untuk mengambil versi server, atau **Timpa versi server** untuk memakai isi editor |
 | File remote tidak mau dibuka di editor | hanya file teks sampai 2 MB. File lebih besar atau biner silakan **Unduh ke proyek** lalu buka dari pohon proyek |
 | "Gagal membuka Git: Illegal argument in isolate message" | sudah diperbaiki di v1.23.2: operasi Git kini memakai `GitWorker` statis yang hanya mengirim argumen primitif ke isolate; perbarui APK |
 | Git tidak bisa diinisialisasi / error saat menekan Inisialisasi | mulai v1.21 inisialisasi berjalan langsung tanpa isolate dan bagian opsional yang gagal tidak lagi membatalkan seluruh layar; coba lagi setelah memastikan folder proyek bisa ditulis |
