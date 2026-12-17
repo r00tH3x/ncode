@@ -9,6 +9,7 @@ import '../core/directory_copy.dart';
 import '../core/file_utils.dart';
 import '../core/git_remote.dart';
 import '../core/i18n.dart';
+import '../core/ssh_profile.dart';
 import '../core/workspace_registry.dart';
 import '../models/workspace_entry.dart';
 import 'saf_import_service.dart';
@@ -247,6 +248,8 @@ class WorkspaceService extends ChangeNotifier {
     required String name,
     required String url,
     GitRemoteCredentials credentials = const GitRemoteCredentials(),
+    SshProfile? sshProfile,
+    Map<String, String> knownHosts = const <String, String>{},
   }) async {
     final trimmed = name.trim();
     final displayName = trimmed.isEmpty ? repoNameFromUrl(url) : trimmed;
@@ -263,6 +266,8 @@ class WorkspaceService extends ChangeNotifier {
         targetPath: directory.path,
         url: url,
         credentials: credentials,
+        sshProfile: sshProfile,
+        knownHosts: knownHosts,
       );
     } catch (error) {
       await _deleteQuietly(directory);

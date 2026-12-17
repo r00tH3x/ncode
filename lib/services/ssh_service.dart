@@ -90,6 +90,11 @@ class SshService extends ChangeNotifier {
     return _knownHosts[sshKnownHostKey(host, port)];
   }
 
+  /// Salinan known-hosts (`host:port` → fingerprint) untuk diteruskan ke
+  /// operasi Git SSH yang berjalan di isolate.
+  Map<String, String> get knownHosts =>
+      Map<String, String>.unmodifiable(_knownHosts);
+
   Future<void> rememberHostKey(
     String host,
     int port,

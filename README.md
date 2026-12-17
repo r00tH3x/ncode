@@ -121,12 +121,14 @@ sendiri).
   tetap hidup saat berpindah layar. Kalau file di server berubah sejak terakhir
   dimuat, unggahan ditahan dan editor menawarkan **Timpa versi server** atau
   **Muat ulang dari server**. Transfer manual dibatasi 64 MB per file.
-- **Git lokal + remote HTTPS** — inisialisasi repositori di dalam proyek,
+- **Git lokal + remote HTTPS/SSH** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
-  **Clone, fetch, pull (fast-forward), dan push** lewat smart HTTP HTTPS dengan
-  token opsional; token disimpan di penyimpanan privat aplikasi (per host),
-  tidak pernah ditulis ke `.git/config` atau file proyek. Branch remote yang
+  **Clone, fetch, pull (fast-forward), dan push** lewat smart HTTP dengan token
+  opsional, atau lewat SSH (`git@host:path` / `ssh://user@host/path`) memakai
+  profil SSH yang sudah tersimpan beserta verifikasi fingerprint host; token
+  dan ID profil SSH disimpan di penyimpanan privat aplikasi (per host), tidak
+  pernah ditulis ke `.git/config` atau file proyek. Branch remote yang
   sudah di-fetch muncul di lembar Branch dan bisa diambil menjadi branch lokal
   sekali ketuk. Berjalan offline untuk operasi lokal tanpa binary Git; aturan
   `.gitignore`/`.git/info/exclude`, symlink, mode executable, dan objek pack
@@ -396,16 +398,22 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
     seluruh file dengan commit lama lalu menyimpannya sebagai commit baru,
     jadi riwayat tidak hilang.
 
-  **Remote Git (HTTPS + token):**
+  **Remote Git (HTTPS + token atau SSH + profil SSH):**
 
   - Setelah repo diinisialisasi, buka tab **Perubahan** atau lembar **Branch**;
     kartu/tile **Remote Git** menampilkan URL remote (ketuk ikon gear untuk
-    **Pengaturan remote**). Isi URL seperti `https://github.com/user/repo`
-    (akhiran `.git` ditambahkan otomatis), username opsional (bawaan
-    `x-access-token`), dan token akses opsional. Token disimpan per host di
-    penyimpanan privat aplikasi dan hanya dikirim sebagai header HTTP Basic;
-    token tidak ditulis ke `.git/config` atau folder proyek. URL remote
-    disimpan di `.git/config`.
+    **Pengaturan remote**). Isi URL HTTPS seperti
+    `https://github.com/user/repo` (akhiran `.git` ditambahkan otomatis),
+    username opsional (bawaan `x-access-token`), dan token akses opsional.
+    Token disimpan per host di penyimpanan privat aplikasi dan hanya dikirim
+    sebagai header HTTP Basic; token tidak ditulis ke `.git/config` atau folder
+    proyek. URL remote disimpan di `.git/config`.
+  - Untuk **SSH**, isi URL seperti `git@github.com:user/repo.git` atau
+    `ssh://git@example.com:2222/team/app.git`, lalu pilih **profil SSH** yang
+    host:port-nya cocok. Autentikasi memakai kata sandi/kunci privat profil
+    tersebut; fingerprint host harus sudah dipercaya lewat menu **SSH / SFTP**
+    (buka sesi ke host yang sama dulu). Hanya ID profil yang disimpan di
+    preferensi aplikasi, bukan di URL atau folder proyek.
   - **Fetch** mengambil objek dan branch remote lalu memperbarui
     `refs/remotes/origin/*` serta symref `origin/HEAD` tanpa mengubah file
     proyek. Branch remote yang belum ada secara lokal muncul di lembar
@@ -417,11 +425,11 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
     pull ditolak dengan pesan jelas. **Push** mengirim commit branch aktif ke
     remote; kalau remote punya commit yang belum digabung, push ditolak dan
     aplikasi menawarkan **Push paksa** dengan peringatan.
-  - Remote memakai protokol smart HTTP v0 (`git-upload-pack` dan
-    `git-receive-pack`) lewat `dart:io HttpClient`; dengan begitu clone dari
-    GitHub/GitLab (yang biasanya mengirim pack ber-delta) tetap bekerja — pack
-    diterima, delta diselesaikan, lalu objek disimpan sebagai objek lepas
-    lokal.
+  - Remote memakai protokol smart v0 (`git-upload-pack` dan
+    `git-receive-pack`): lewat `dart:io HttpClient` untuk HTTP(S), atau kanal
+    exec `dartssh2` untuk SSH. Dengan begitu clone dari GitHub/GitLab (yang
+    biasanya mengirim pack ber-delta) tetap bekerja — pack diterima, delta
+    diselesaikan, lalu objek disimpan sebagai objek lepas lokal.
   - Operasi lokal tetap berjalan offline dan tidak butuh akun. Commit ditulis
     sebagai objek Git asli plus index v2, sehingga `git log`, `git status`,
     `git diff`, dan `git fsck` di komputer tetap bisa membacanya.
@@ -801,8 +809,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
 - Belum ada terminal atau reorder tab. Git sudah mendukung staging, branch,
   amend, undo, restore, pemilih branch remote, serta **clone/fetch/pull/push
-  remote HTTPS**; pull masih **fast-forward saja** (belum ada merge atau
-  penanganan konflik), belum ada UI tag, dan remote SSH belum didukung.
+  remote HTTPS dan SSH**; pull masih **fast-forward saja** (belum ada merge
+  atau penanganan konflik) dan belum ada UI tag.
   Commit baru ditulis sebagai objek lepas (objek pack lokal dari `git gc`
   tetap bisa dibaca), dan submodule dilewati saat checkout.
 - Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
@@ -840,10 +848,11 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   otomatis). Password Basic auth disimpan di preferensi privat aplikasi,
   belum di keystore. Foreground service bisa dihentikan sistem pada mode
   hemat baterai ekstrem; notifikasi Android 13+ butuh izin.
-- **Remote Git** hanya HTTP(S) dengan token Basic (disarankan HTTPS; HTTP hanya
-  untuk server lokal/tepercaya); belum ada SSH key, tag, shallow clone, atau
-  penanganan konflik merge. Pull hanya fast-forward; bila branch berbeda dari
-  remote, selesaikan manual di komputer atau push branch lain. Token disimpan
+- **Remote Git** mendukung HTTP(S) dengan token Basic (disarankan HTTPS; HTTP
+  hanya untuk server lokal/tepercaya) dan SSH memakai profil SSH aplikasi yang
+  host:port-nya cocok; belum ada tag, shallow clone, atau penanganan konflik
+  merge. Pull hanya fast-forward; bila branch berbeda dari remote, selesaikan
+  manual di komputer atau push branch lain. Token dan ID profil SSH disimpan
   di preferensi aplikasi per host, jadi jangan gunakan perangkat bersama untuk
   repositori privat.
 - Riwayat file disimpan di penyimpanan aplikasi (bukan di workspace), maksimal
@@ -889,6 +898,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | SFTP tidak bisa dibuka padahal terminal jalan | server mungkin menonaktifkan subsistem SFTP (`Subsystem sftp` di `sshd_config`). Terminal tetap bisa dipakai |
 | Ikon awan merah di file remote / gagal simpan | koneksi SSH terputus. Ketuk ikon awan → **Buka sesi SSH**, tunggu tersambung, lalu **Simpan sekarang**. Perubahan tetap tersimpan di cache lokal, jadi tidak hilang |
 | File di server berubah saat tab remote dibuka | ikon awan berubah menjadi tanda sinkronisasi bermasalah. Ketuk ikon → pilih **Muat ulang dari server** untuk mengambil versi server, atau **Timpa versi server** untuk memakai isi editor |
+| Remote SSH menolak / "Profil SSH ... tidak cocok" | pastikan URL memakai host:port yang sama dengan profil SSH di menu SSH / SFTP dan kunci host sudah diverifikasi dengan membuka sesi ke host itu sekali. Profil dengan kunci privat harus berisi kunci + passphrase yang benar |
 | File remote tidak mau dibuka di editor | hanya file teks sampai 2 MB. File lebih besar atau biner silakan **Unduh ke proyek** lalu buka dari pohon proyek |
 | "Gagal membuka Git: Illegal argument in isolate message" | sudah diperbaiki di v1.23.2: operasi Git kini memakai `GitWorker` statis yang hanya mengirim argumen primitif ke isolate; perbarui APK |
 | Git tidak bisa diinisialisasi / error saat menekan Inisialisasi | mulai v1.21 inisialisasi berjalan langsung tanpa isolate dan bagian opsional yang gagal tidak lagi membatalkan seluruh layar; coba lagi setelah memastikan folder proyek bisa ditulis |

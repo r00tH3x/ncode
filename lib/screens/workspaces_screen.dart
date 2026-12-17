@@ -7,6 +7,7 @@ import '../core/i18n.dart';
 import '../core/workspace_registry.dart';
 import '../services/editor_session.dart';
 import '../services/git_credentials_service.dart';
+import '../services/ssh_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/import_progress_dialog.dart';
 import '../widgets/remote_form_dialog.dart';
@@ -154,8 +155,19 @@ class WorkspacesScreen extends StatelessWidget {
       return;
     }
     final service = context.read<WorkspaceService>();
+    final ssh = context.read<SshService>();
     final messenger = ScaffoldMessenger.of(context);
     try {
+      final sshProfile = result.sshProfileId.trim().isEmpty
+          ? null
+          : ssh.profileById(result.sshProfileId.trim());
+      if (result.sshProfileId.trim().isNotEmpty && sshProfile == null) {
+        throw const GitRemoteException(
+          'Profil SSH untuk remote ini tidak ditemukan. Atur ulang remote dan '
+          'pilih profil SSH.',
+        );
+      }
+      final knownHosts = Map<String, String>.of(ssh.knownHosts);
       final workspace = await ImportProgress.run<WorkspaceInfo>(
         context,
         context.tr('Meng-clone repositori…'),
@@ -165,7 +177,10 @@ class WorkspacesScreen extends StatelessWidget {
           credentials: GitRemoteCredentials(
             username: result.username,
             token: result.token,
+            sshProfileId: result.sshProfileId,
           ),
+          sshProfile: sshProfile,
+          knownHosts: knownHosts,
         ),
       );
       if (!context.mounted) {
@@ -175,6 +190,7 @@ class WorkspacesScreen extends StatelessWidget {
         result.url,
         username: result.username,
         token: result.token,
+        sshProfileId: result.sshProfileId,
       );
       final message = context.tr(
         'Proyek "{name}" di-clone dari remote',

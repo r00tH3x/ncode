@@ -292,15 +292,31 @@ void main() {
         normalizeGitRemoteUrl('http://127.0.0.1:8765/repo'),
         'http://127.0.0.1:8765/repo.git',
       );
+      expect(
+        normalizeGitRemoteUrl(' git@github.com:user/repo/ '),
+        'git@github.com:user/repo.git',
+      );
+      expect(
+        normalizeGitRemoteUrl('ssh://git@example.com:2222/team/app'),
+        'ssh://git@example.com:2222/team/app.git',
+      );
+      expect(
+        normalizeGitRemoteUrl('ssh://example.com/repo?x=1#bagian'),
+        'ssh://example.com/repo.git',
+      );
       expect(repoNameFromUrl('https://github.com/user/repo.git'), 'repo');
+      expect(repoNameFromUrl('git@github.com:user/repo.git'), 'repo');
+      expect(repoNameFromUrl('ssh://git@example.com/team/app'), 'app');
       expect(repoNameFromUrl('bukan url'), 'repo');
 
       final badUrls = <String>[
         '',
-        'git@github.com:user/repo.git',
         'ftp://example.com/repo.git',
         'https://user:pass@example.com/repo.git',
         'https://example.com/',
+        'ssh://user:pass@example.com/repo.git',
+        'ssh://example.com/',
+        'git@github.com:',
       ];
       for (final bad in badUrls) {
         expect(
@@ -313,12 +329,50 @@ void main() {
       const empty = GitRemoteCredentials();
       expect(empty.hasToken, isFalse);
       expect(empty.authorizationHeader, isNull);
+      expect(empty.sshProfileId, isEmpty);
       const creds = GitRemoteCredentials(token: 'rahasia');
       expect(creds.hasToken, isTrue);
       expect(creds.effectiveUsername, 'x-access-token');
       expect(
         creds.authorizationHeader,
         'Basic ${base64Encode(utf8.encode('x-access-token:rahasia'))}',
+      );
+    });
+
+    test('parse lokasi SSH, kutip argumen, dan deteksi skema', () {
+      expect(isGitSshRemote('git@github.com:user/repo.git'), isTrue);
+      expect(isGitSshRemote('ssh://git@example.com/repo.git'), isTrue);
+      expect(isGitSshRemote('https://github.com/user/repo.git'), isFalse);
+      expect(isGitSshRemote('bukan url'), isFalse);
+
+      final scp = parseGitSshLocation('git@github.com:user/repo.git');
+      expect(scp.host, 'github.com');
+      expect(scp.port, 22);
+      expect(scp.username, 'git');
+      expect(scp.path, 'user/repo.git');
+      expect(scp.relative, isTrue);
+
+      final url =
+          parseGitSshLocation('ssh://git@example.com:2222/team/app.git');
+      expect(url.host, 'example.com');
+      expect(url.port, 2222);
+      expect(url.username, 'git');
+      expect(url.path, '/team/app.git');
+      expect(url.relative, isFalse);
+
+      final noUser = parseGitSshLocation('example.com:repo.git');
+      expect(noUser.username, isEmpty);
+      expect(noUser.host, 'example.com');
+      expect(noUser.relative, isTrue);
+
+      expect(
+        shellQuoteGitArgument("repo 'baru'"),
+        "'repo '\\''baru'\\'''",
+      );
+      expect(shellQuoteGitArgument('/srv/repo.git'), "'/srv/repo.git'");
+      expect(
+        () => parseGitSshLocation('https://example.com/repo.git'),
+        throwsA(isA<GitRemoteException>()),
       );
     });
   });

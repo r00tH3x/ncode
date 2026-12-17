@@ -1214,4 +1214,60 @@ const Map<String, String> kEnglishText = <String, String>{
       'The SSH connection is inactive. Open SSH / SFTP to reconnect.',
   'Folder cache file remote belum siap.':
       'The remote file cache folder is not ready.',
+  'Atur URL repositori Git remote. Token atau profil SSH disimpan di perangkat, bukan di folder proyek.':
+      'Set the remote Git repository URL. Tokens or SSH profiles are stored on the device, not in the project folder.',
+  'Autentikasi remote SSH memakai profil yang dipilih.':
+      'SSH remote authentication uses the selected profile.',
+  'Belum ada profil SSH untuk {host}. Tambahkan dulu lewat menu SSH / SFTP.':
+      'No SSH profile for {host} yet. Add one first from the SSH / SFTP menu.',
+  'Clone repositori Git lewat HTTPS atau SSH lalu buka sebagai proyek baru.':
+      'Clone a Git repository over HTTPS or SSH and open it as a new project.',
+  'Contoh: https://github.com/user/repo atau git@github.com:user/repo.git':
+      'Example: https://github.com/user/repo or git@github.com:user/repo.git',
+  'Git lokal berjalan offline di dalam proyek. Stage file, buat commit, pindah branch, dan pulihkan versi lama tanpa akun atau server. Untuk sinkronisasi, atur remote HTTPS atau SSH setelah inisialisasi.':
+      'Local Git runs offline inside the project. Stage files, commit, switch branches, and restore old versions without an account or server. To sync, configure an HTTPS or SSH remote after initialization.',
+  'Pilih profil SSH untuk remote ini.':
+      'Select an SSH profile for this remote.',
+  'Profil SSH (autentikasi)': 'SSH profile (authentication)',
+  'Profil SSH: {name}': 'SSH profile: {name}',
+  'Tanpa kredensial': 'No credentials',
+  'URL remote (HTTPS atau SSH)': 'Remote URL (HTTPS or SSH)',
+  'Host remote tidak valid.': 'Invalid remote host.',
+  'Jangan menaruh kata sandi di URL SSH. Gunakan profil SSH.':
+      'Do not put a password in the SSH URL. Use an SSH profile.',
+  'Koneksi SSH ke remote gagal: {detail}':
+      'SSH connection to the remote failed: {detail}',
+  'Gagal menjalankan git di server SSH: {detail}':
+      'Failed to run git on the SSH server: {detail}',
+  'Kunci host {host} belum diverifikasi. Buka SSH / SFTP ke host itu dulu dan setujui kuncinya sebelum memakai remote SSH.':
+      'The host key for {host} has not been verified. Open SSH / SFTP to that host first and accept its key before using an SSH remote.',
+  'Kunci privat profil SSH "{profile}" kosong.':
+      'The SSH profile "{profile}" has an empty private key.',
+  'Kunci privat SSH tidak bisa dibaca: {detail}':
+      'The SSH private key cannot be read: {detail}',
+  'Perintah Git di server SSH gagal (kode {code}): {detail}':
+      'Git command on the SSH server failed (code {code}): {detail}',
+  'Profil SSH "{profile}" ({target}) tidak cocok dengan host remote {host}:{port}.':
+      'SSH profile "{profile}" ({target}) does not match the remote host {host}:{port}.',
+  'Profil SSH "{profile}" belum menyimpan kata sandi. Simpan ulang profil dengan kata sandi, atau gunakan kunci privat.':
+      'SSH profile "{profile}" has no saved password. Save the profile again with a password, or use a private key.',
+  'Profil SSH untuk remote ini tidak ditemukan. Atur ulang remote dan pilih profil SSH.':
+      'The SSH profile for this remote was not found. Reconfigure the remote and select an SSH profile.',
+  'Remote Git SSH gagal: {detail}': 'SSH Git remote failed: {detail}',
+  'Remote Git SSH menolak permintaan: {detail}':
+      'The SSH Git remote rejected the request: {detail}',
+  'Remote Git SSH tidak mengirim iklan ref.':
+      'The SSH Git remote did not send a ref advertisement.',
+  'Remote SSH butuh profil SSH. Atur remote lalu pilih profil SSH.':
+      'An SSH remote needs an SSH profile. Configure the remote and select an SSH profile.',
+  'Sesi SSH Git belum siap untuk permintaan ini.':
+      'The SSH Git session is not ready for this request.',
+  'Sesi SSH Git tidak sesuai dengan layanan remote.':
+      'The SSH Git session does not match the remote service.',
+  'URL remote SSH tidak lengkap.': 'Incomplete SSH remote URL.',
+  'URL remote bukan alamat SSH.': 'The remote URL is not an SSH address.',
+  'URL remote memuat karakter tidak valid.':
+      'The remote URL contains invalid characters.',
+  'URL remote harus diawali https://, ssh://, atau user@host:path':
+      'The remote URL must start with https://, ssh://, or user@host:path',
 };

@@ -9,11 +9,13 @@ import '../core/git_remote.dart';
 import '../core/git_repository.dart';
 import '../core/i18n.dart';
 import '../core/recent_files.dart';
+import '../core/ssh_profile.dart';
 import '../core/text_diff.dart';
 import '../core/workspace_registry.dart';
 import '../services/editor_session.dart';
 import '../services/git_credentials_service.dart';
 import '../services/git_worker.dart';
+import '../services/ssh_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/import_progress_dialog.dart';
 import '../widgets/remote_form_dialog.dart';
@@ -521,6 +523,23 @@ class _GitScreenState extends State<GitScreen> {
     }
   }
 
+  ({SshProfile? sshProfile, Map<String, String> knownHosts}) _remoteSsh() {
+    final ssh = context.read<SshService>();
+    final id = _credentials.sshProfileId.trim();
+    final knownHosts = Map<String, String>.of(ssh.knownHosts);
+    if (id.isEmpty) {
+      return (sshProfile: null, knownHosts: knownHosts);
+    }
+    final profile = ssh.profileById(id);
+    if (profile == null) {
+      throw const GitRemoteException(
+        'Profil SSH untuk remote ini tidak ditemukan. Atur ulang remote dan '
+        'pilih profil SSH.',
+      );
+    }
+    return (sshProfile: profile, knownHosts: knownHosts);
+  }
+
   Future<void> _editRemote() async {
     final result = await showRemoteFormDialog(
       context,
@@ -528,6 +547,7 @@ class _GitScreenState extends State<GitScreen> {
       initialUrl: _remoteUrl ?? '',
       initialUsername: _credentials.username,
       initialToken: _credentials.token,
+      initialSshProfileId: _credentials.sshProfileId,
     );
     if (result == null || !mounted) {
       return;
@@ -540,6 +560,7 @@ class _GitScreenState extends State<GitScreen> {
         result.url,
         username: result.username,
         token: result.token,
+        sshProfileId: result.sshProfileId,
       );
       if (!mounted) {
         return;
@@ -564,8 +585,14 @@ class _GitScreenState extends State<GitScreen> {
 
   Future<void> _fetch() async {
     try {
+      final ssh = _remoteSsh();
       final result = await _runRemote(
-        () => GitWorker.fetch(_rootPath!, _credentials),
+        () => GitWorker.fetch(
+          _rootPath!,
+          _credentials,
+          sshProfile: ssh.sshProfile,
+          knownHosts: ssh.knownHosts,
+        ),
         progressLabel: context.tr('Mengambil data dari remote…'),
       );
       if (result == null || !mounted) {
@@ -589,8 +616,14 @@ class _GitScreenState extends State<GitScreen> {
   Future<void> _pull() async {
     final session = context.read<EditorSession>();
     try {
+      final ssh = _remoteSsh();
       final result = await _runRemote(
-        () => GitWorker.pull(_rootPath!, _credentials),
+        () => GitWorker.pull(
+          _rootPath!,
+          _credentials,
+          sshProfile: ssh.sshProfile,
+          knownHosts: ssh.knownHosts,
+        ),
         progressLabel: context.tr('Menarik perubahan dari remote…'),
       );
       if (result == null || !mounted) {
@@ -638,9 +671,16 @@ class _GitScreenState extends State<GitScreen> {
   }
 
   Future<void> _push() async {
+    ({SshProfile? sshProfile, Map<String, String> knownHosts})? ssh;
     try {
+      ssh = _remoteSsh();
       final result = await _runRemote(
-        () => GitWorker.push(_rootPath!, _credentials),
+        () => GitWorker.push(
+          _rootPath!,
+          _credentials,
+          sshProfile: ssh!.sshProfile,
+          knownHosts: ssh.knownHosts,
+        ),
         progressLabel: context.tr('Mengirim commit ke remote…'),
       );
       if (result == null || !mounted) {
@@ -657,7 +697,13 @@ class _GitScreenState extends State<GitScreen> {
       }
       try {
         final result = await _runRemote(
-          () => GitWorker.push(_rootPath!, _credentials, force: true),
+          () => GitWorker.push(
+            _rootPath!,
+            _credentials,
+            sshProfile: ssh!.sshProfile,
+            knownHosts: ssh.knownHosts,
+            force: true,
+          ),
           progressLabel: context.tr('Push paksa ke remote…'),
         );
         if (result == null || !mounted) {
@@ -747,6 +793,17 @@ class _GitScreenState extends State<GitScreen> {
     final service = context.read<WorkspaceService>();
     final session = context.read<EditorSession>();
     try {
+      final ssh = context.read<SshService>();
+      final sshProfile = result.sshProfileId.trim().isEmpty
+          ? null
+          : ssh.profileById(result.sshProfileId.trim());
+      if (result.sshProfileId.trim().isNotEmpty && sshProfile == null) {
+        throw const GitRemoteException(
+          'Profil SSH untuk remote ini tidak ditemukan. Atur ulang remote dan '
+          'pilih profil SSH.',
+        );
+      }
+      final knownHosts = Map<String, String>.of(ssh.knownHosts);
       final workspace = await ImportProgress.run<WorkspaceInfo>(
         context,
         context.tr('Meng-clone repositori…'),
@@ -758,7 +815,10 @@ class _GitScreenState extends State<GitScreen> {
             credentials: GitRemoteCredentials(
               username: result.username,
               token: result.token,
+              sshProfileId: result.sshProfileId,
             ),
+            sshProfile: sshProfile,
+            knownHosts: knownHosts,
           );
         },
       );
@@ -769,6 +829,7 @@ class _GitScreenState extends State<GitScreen> {
         result.url,
         username: result.username,
         token: result.token,
+        sshProfileId: result.sshProfileId,
       );
       await _reload();
       if (!mounted) {
@@ -1614,6 +1675,12 @@ class _GitScreenState extends State<GitScreen> {
     final url = _remoteUrl;
     final scheme = Theme.of(context).colorScheme;
     final enabled = !_working && url != null;
+    final sshProfileName = _credentials.sshProfileId.trim().isEmpty
+        ? null
+        : context
+            .read<SshService>()
+            .profileById(_credentials.sshProfileId.trim())
+            ?.name;
     const buttonPadding = EdgeInsets.symmetric(horizontal: 8);
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -1649,7 +1716,11 @@ class _GitScreenState extends State<GitScreen> {
                         Text(
                           _credentials.hasToken
                               ? context.tr('Token tersimpan di perangkat')
-                              : context.tr('Tanpa token'),
+                              : sshProfileName != null
+                                  ? context.tr('Profil SSH: {name}', {
+                                      'name': sshProfileName,
+                                    })
+                                  : context.tr('Tanpa kredensial'),
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
                                     color: scheme.onSurfaceVariant,
@@ -2021,8 +2092,8 @@ class _GitIntro extends StatelessWidget {
               context.tr(
                 'Git lokal berjalan offline di dalam proyek. Stage file, buat '
                 'commit, pindah branch, dan pulihkan versi lama tanpa akun '
-                'atau server. Untuk sinkronisasi, atur remote HTTPS setelah '
-                'inisialisasi.',
+                'atau server. Untuk sinkronisasi, atur remote HTTPS atau SSH '
+                'setelah inisialisasi.',
               ),
               textAlign: TextAlign.center,
             ),

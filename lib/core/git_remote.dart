@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dartssh2/dartssh2.dart';
+
 import 'git_pack.dart';
 import 'git_remote_protocol.dart';
 import 'git_repository.dart';
+import 'ssh_profile.dart';
 
 export 'git_remote_protocol.dart';
 
@@ -83,22 +86,28 @@ class GitCloneResult {
   final int receivedObjects;
 }
 
-/// Operasi remote Git (origin) lewat smart HTTP v0.
+/// Operasi remote Git (origin) lewat smart HTTP v0 atau SSH.
 ///
 /// Token tidak pernah ditulis ke `.git/config` atau file proyek: URL remote
 /// disimpan di config, sedangkan [credentials] datang dari penyimpanan
-/// aplikasi dan hanya dipakai sebagai header HTTP.
+/// aplikasi dan hanya dipakai sebagai header HTTP. Untuk remote SSH,
+/// [sshProfile] menyediakan autentikasi dan [knownHosts] memverifikasi
+/// fingerprint host yang sudah dipercaya.
 class GitRemote {
   GitRemote(
     this.repository, {
     this.name = 'origin',
     this.credentials = const GitRemoteCredentials(),
+    this.sshProfile,
+    this.knownHosts = const <String, String>{},
     this.requestTimeout = const Duration(minutes: 5),
   });
 
   final GitRepository repository;
   final String name;
   final GitRemoteCredentials credentials;
+  final SshProfile? sshProfile;
+  final Map<String, String> knownHosts;
   final Duration requestTimeout;
 
   static const int _maxAdvertisementBytes = 8 * 1024 * 1024;
@@ -123,26 +132,140 @@ class GitRemote {
   }
 
   Future<T> _withSession<T>(
-    Future<T> Function(_GitHttpSession session) action,
+    String baseUrl,
+    Future<T> Function(_GitSession session) action,
   ) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 30);
-    final session = _GitHttpSession(
-      client: client,
-      credentials: credentials,
-      timeout: requestTimeout,
-    );
+    final _GitSession session;
+    if (isGitSshRemote(baseUrl)) {
+      session = await _openSshSession(baseUrl);
+    } else {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 30);
+      session = _GitHttpSession(
+        client: client,
+        credentials: credentials,
+        timeout: requestTimeout,
+      );
+    }
     try {
       return await action(session);
     } finally {
-      client.close(force: true);
+      session.close();
+    }
+  }
+
+  Future<_GitSshSession> _openSshSession(String baseUrl) async {
+    final location = parseGitSshLocation(baseUrl);
+    final profile = sshProfile;
+    if (profile == null) {
+      throw const GitRemoteException(
+        'Remote SSH butuh profil SSH. Atur remote lalu pilih profil SSH.',
+      );
+    }
+    if (profile.host.trim().toLowerCase() != location.host.toLowerCase() ||
+        profile.port != location.port) {
+      throw GitRemoteException(
+        'Profil SSH "{profile}" ({target}) tidak cocok dengan host remote '
+        '{host}:{port}.',
+        {
+          'profile': profile.name,
+          'target': profile.target,
+          'host': location.host,
+          'port': location.port,
+        },
+      );
+    }
+    final fingerprintKey = sshKnownHostKey(location.host, location.port);
+    final expectedFingerprint = knownHosts[fingerprintKey];
+    if (expectedFingerprint == null || expectedFingerprint.trim().isEmpty) {
+      throw GitRemoteException(
+        'Kunci host {host} belum diverifikasi. Buka SSH / SFTP ke host itu '
+        'dulu dan setujui kuncinya sebelum memakai remote SSH.',
+        {'host': '${location.host}:${location.port}'},
+      );
+    }
+
+    final identities = <SSHKeyPair>[];
+    if (profile.authMethod == SshAuthMethod.privateKey) {
+      if (profile.privateKey.trim().isEmpty) {
+        throw GitRemoteException(
+          'Kunci privat profil SSH "{profile}" kosong.',
+          {'profile': profile.name},
+        );
+      }
+      try {
+        identities.addAll(
+          SSHKeyPair.fromPem(
+            profile.privateKey,
+            profile.passphrase.trim().isEmpty ? null : profile.passphrase,
+          ),
+        );
+      } catch (error) {
+        throw GitRemoteException(
+            'Kunci privat SSH tidak bisa dibaca: {detail}', {
+          'detail': _shortSsh(error),
+        });
+      }
+    } else if (profile.password.trim().isEmpty) {
+      throw GitRemoteException(
+        'Profil SSH "{profile}" belum menyimpan kata sandi. Simpan ulang '
+        'profil dengan kata sandi, atau gunakan kunci privat.',
+        {'profile': profile.name},
+      );
+    }
+
+    final username = location.username.trim().isEmpty
+        ? profile.username
+        : location.username.trim();
+    SSHClient? client;
+    try {
+      final socket = await SSHSocket.connect(
+        location.host,
+        location.port,
+        timeout: const Duration(seconds: 20),
+      );
+      client = SSHClient(
+        socket,
+        username: username,
+        identities: identities.isEmpty ? null : identities,
+        onPasswordRequest: profile.authMethod == SshAuthMethod.password
+            ? () => profile.password
+            : null,
+        onUserInfoRequest: (request) async {
+          if (profile.authMethod != SshAuthMethod.password) {
+            return null;
+          }
+          return <String>[
+            for (final prompt in request.prompts)
+              prompt.echo ? username : profile.password,
+          ];
+        },
+        onVerifyHostKey: (type, rawFingerprint) async {
+          final fingerprint = utf8.decode(rawFingerprint, allowMalformed: true);
+          return fingerprint == expectedFingerprint;
+        },
+      );
+      await client.authenticated.timeout(const Duration(seconds: 30));
+      return _GitSshSession(
+        client: client,
+        location: location,
+        timeout: requestTimeout,
+      );
+    } catch (error) {
+      client?.close();
+      if (error is GitRemoteException) {
+        rethrow;
+      }
+      throw GitRemoteException('Koneksi SSH ke remote gagal: {detail}', {
+        'detail': _shortSsh(error),
+      });
     }
   }
 
   /// Mengambil objek dan ref dari remote tanpa mengubah branch lokal.
   Future<GitFetchResult> fetch() async {
     final baseUrl = await _requireUrl();
-    return _withSession<GitFetchResult>((session) async {
+    return _withSession<GitFetchResult>(baseUrl, (session) async {
       final advertisement = await session.advertisement(baseUrl, 'upload-pack');
       final branches = advertisement.branches;
       final wants = <String>[];
@@ -289,7 +412,7 @@ class GitRemote {
       throw const GitRemoteException('Buat commit pertama sebelum push.');
     }
     final ref = 'refs/heads/$branch';
-    return _withSession<GitPushResult>((session) async {
+    return _withSession<GitPushResult>(baseUrl, (session) async {
       final advertisement = await session.advertisement(
         baseUrl,
         'receive-pack',
@@ -433,6 +556,8 @@ Future<GitCloneResult> cloneRepository({
   required String targetPath,
   required String url,
   GitRemoteCredentials credentials = const GitRemoteCredentials(),
+  SshProfile? sshProfile,
+  Map<String, String> knownHosts = const <String, String>{},
   Duration requestTimeout = const Duration(minutes: 5),
 }) async {
   final normalized = normalizeGitRemoteUrl(url);
@@ -450,6 +575,8 @@ Future<GitCloneResult> cloneRepository({
   final remote = GitRemote(
     repository,
     credentials: credentials,
+    sshProfile: sshProfile,
+    knownHosts: knownHosts,
     requestTimeout: requestTimeout,
   );
   final fetched = await remote.fetch();
@@ -604,7 +731,20 @@ String _hex(List<int> bytes) {
   return buffer.toString();
 }
 
-class _GitHttpSession {
+abstract class _GitSession {
+  Future<GitRefAdvertisement> advertisement(String baseUrl, String service);
+
+  Future<Uint8List> post(
+    String baseUrl,
+    String service,
+    Uint8List body, {
+    required int maxResponseBytes,
+  });
+
+  void close();
+}
+
+class _GitHttpSession implements _GitSession {
   _GitHttpSession({
     required this.client,
     required this.credentials,
@@ -615,6 +755,12 @@ class _GitHttpSession {
   final GitRemoteCredentials credentials;
   final Duration timeout;
 
+  @override
+  void close() {
+    client.close(force: true);
+  }
+
+  @override
   Future<GitRefAdvertisement> advertisement(
     String baseUrl,
     String service,
@@ -633,6 +779,7 @@ class _GitHttpSession {
     return parseAdvertisement(bytes, expectedService: 'git-$service');
   }
 
+  @override
   Future<Uint8List> post(
     String baseUrl,
     String service,
@@ -668,7 +815,7 @@ class _GitHttpSession {
             .timeout(const Duration(seconds: 40));
         request.followRedirects = false;
         request.headers.set(HttpHeaders.acceptHeader, accept);
-        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.24.0');
+        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.25.0');
         final auth = credentials.authorizationHeader;
         if (allowAuth && auth != null) {
           request.headers.set(HttpHeaders.authorizationHeader, auth);
@@ -792,5 +939,269 @@ class _GitHttpSession {
       text = '${text.substring(0, 180)}…';
     }
     return text;
+  }
+}
+
+String _shortSsh(Object error) {
+  var text = error.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.length > 180) {
+    text = '${text.substring(0, 180)}…';
+  }
+  return text;
+}
+
+/// Sesi Git smart protocol v0 lewat satu kanal exec SSH.
+///
+/// Perintah `git-upload-pack` / `git-receive-pack` dijalankan di server, lalu
+/// iklan ref dibaca sampai pkt-line flush sebelum request dikirim ke stdin.
+class _GitSshSession implements _GitSession {
+  _GitSshSession({
+    required this.client,
+    required this.location,
+    required this.timeout,
+  });
+
+  final SSHClient client;
+  final GitSshLocation location;
+  final Duration timeout;
+
+  SSHSession? _session;
+  StreamIterator<Uint8List>? _stdout;
+  StreamSubscription<Uint8List>? _stderrSub;
+  final BytesBuilder _stderr = BytesBuilder(copy: false);
+  String? _service;
+  Uint8List _leftover = Uint8List(0);
+  bool _closed = false;
+
+  @override
+  Future<GitRefAdvertisement> advertisement(
+    String baseUrl,
+    String service,
+  ) async {
+    final session = await _start(service);
+    final builder = BytesBuilder(copy: false);
+    if (_leftover.isNotEmpty) {
+      builder.add(_leftover);
+      _leftover = Uint8List(0);
+    }
+    var buffer = builder.toBytes();
+    var end = _advertisementEnd(buffer);
+    while (end == null) {
+      final bool hasNext;
+      try {
+        hasNext = await _stdout!.moveNext().timeout(timeout);
+      } on TimeoutException {
+        throw const GitRemoteException(
+          'Koneksi ke remote habis waktu. Periksa jaringan lalu coba lagi.',
+        );
+      }
+      if (!hasNext) {
+        await _waitDone(session);
+        final detail = _stderrText();
+        if (detail.isNotEmpty) {
+          throw GitRemoteException(
+            'Remote Git SSH menolak permintaan: {detail}',
+            {'detail': detail},
+          );
+        }
+        throw const GitRemoteException(
+          'Remote Git SSH tidak mengirim iklan ref.',
+        );
+      }
+      builder.add(_stdout!.current);
+      if (builder.length > GitRemote._maxAdvertisementBytes) {
+        throw const GitRemoteException(
+          'Balasan remote terlalu besar untuk diproses.',
+        );
+      }
+      buffer = builder.toBytes();
+      end = _advertisementEnd(buffer);
+    }
+    final advertisement = Uint8List.sublistView(buffer, 0, end);
+    if (buffer.length > end) {
+      _leftover = Uint8List.fromList(buffer.sublist(end));
+    }
+    return parseAdvertisement(advertisement, expectedService: 'git-$service');
+  }
+
+  @override
+  Future<Uint8List> post(
+    String baseUrl,
+    String service,
+    Uint8List body, {
+    required int maxResponseBytes,
+  }) async {
+    final session = _session;
+    if (session == null || _service != service) {
+      throw const GitRemoteException(
+        'Sesi SSH Git belum siap untuk permintaan ini.',
+      );
+    }
+    final builder = BytesBuilder(copy: false);
+    if (_leftover.isNotEmpty) {
+      builder.add(_leftover);
+      _leftover = Uint8List(0);
+    }
+    var total = builder.length;
+    final reading = () async {
+      while (await _stdout!.moveNext()) {
+        final chunk = _stdout!.current;
+        total += chunk.length;
+        if (total > maxResponseBytes) {
+          throw const GitRemoteException(
+            'Balasan remote terlalu besar untuk diproses.',
+          );
+        }
+        builder.add(chunk);
+      }
+    }();
+    final writing = () async {
+      try {
+        session.stdin.add(body);
+        await session.stdin.close();
+      } catch (_) {
+        // Server bisa menutup kanal lebih dulu; error sebenarnya dibaca dari
+        // stdout/stderr di bawah.
+      }
+    }();
+    try {
+      await Future.wait<void>(
+        <Future<void>>[reading, writing],
+      ).timeout(timeout);
+    } on GitRemoteException {
+      rethrow;
+    } on TimeoutException {
+      throw const GitRemoteException(
+        'Koneksi ke remote habis waktu. Periksa jaringan lalu coba lagi.',
+      );
+    } catch (error) {
+      final detail = _stderrText();
+      throw GitRemoteException(
+        detail.isEmpty
+            ? 'Komunikasi dengan remote gagal: {detail}'
+            : 'Remote Git SSH gagal: {detail}',
+        {'detail': detail.isEmpty ? _shortSsh(error) : detail},
+      );
+    }
+    await _waitDone(session);
+    final stderrText = _stderrText();
+    final exitCode = session.exitCode;
+    if (exitCode != null && exitCode != 0) {
+      throw GitRemoteException(
+        'Perintah Git di server SSH gagal (kode {code}): {detail}',
+        {
+          'code': exitCode,
+          'detail': stderrText.isEmpty ? 'tanpa pesan' : stderrText,
+        },
+      );
+    }
+    if (builder.isEmpty && stderrText.isNotEmpty) {
+      throw GitRemoteException(
+        'Remote Git SSH gagal: {detail}',
+        {'detail': stderrText},
+      );
+    }
+    return builder.takeBytes();
+  }
+
+  Future<SSHSession> _start(String service) async {
+    final existing = _session;
+    if (existing != null) {
+      if (_service != service) {
+        throw const GitRemoteException(
+          'Sesi SSH Git tidak sesuai dengan layanan remote.',
+        );
+      }
+      return existing;
+    }
+    final command = 'git-$service ${shellQuoteGitArgument(location.path)}';
+    late SSHSession session;
+    try {
+      session = await client.execute(command).timeout(timeout);
+    } on TimeoutException {
+      throw const GitRemoteException(
+        'Koneksi ke remote habis waktu. Periksa jaringan lalu coba lagi.',
+      );
+    } catch (error) {
+      throw GitRemoteException(
+        'Gagal menjalankan git di server SSH: {detail}',
+        {'detail': _shortSsh(error)},
+      );
+    }
+    _session = session;
+    _service = service;
+    _stdout = StreamIterator<Uint8List>(session.stdout);
+    _stderrSub = session.stderr.listen(_stderr.add, onError: (_) {});
+    return session;
+  }
+
+  int? _advertisementEnd(Uint8List bytes) {
+    var offset = 0;
+    while (true) {
+      if (offset + 4 > bytes.length) {
+        return null;
+      }
+      var length = 0;
+      for (var index = 0; index < 4; index++) {
+        final byte = bytes[offset + index];
+        final digit = byte >= 0x30 && byte <= 0x39
+            ? byte - 0x30
+            : byte >= 0x61 && byte <= 0x66
+                ? byte - 0x61 + 10
+                : byte >= 0x41 && byte <= 0x46
+                    ? byte - 0x41 + 10
+                    : -1;
+        if (digit < 0) {
+          throw const GitProtocolException(
+            'Balasan Git tidak valid: {detail}',
+            {'detail': 'panjang pkt-line bukan hex'},
+          );
+        }
+        length = (length << 4) | digit;
+      }
+      if (length == 0) {
+        return offset + 4;
+      }
+      if (length == 1 || length == 2) {
+        offset += 4;
+        continue;
+      }
+      if (length < 4) {
+        throw const GitProtocolException(
+          'Balasan Git tidak valid: {detail}',
+          {'detail': 'panjang pkt-line tidak valid'},
+        );
+      }
+      if (offset + length > bytes.length) {
+        return null;
+      }
+      offset += length;
+    }
+  }
+
+  Future<void> _waitDone(SSHSession session) async {
+    try {
+      await session.done.timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Kanal akan ditutup oleh close(); jangan menahan hasil yang sudah ada.
+    }
+  }
+
+  String _stderrText() =>
+      utf8.decode(_stderr.toBytes(), allowMalformed: true).trim();
+
+  @override
+  void close() {
+    if (_closed) {
+      return;
+    }
+    _closed = true;
+    _stderrSub?.cancel();
+    final iterator = _stdout;
+    if (iterator != null) {
+      unawaited(iterator.cancel());
+    }
+    _session?.close();
+    client.close();
   }
 }

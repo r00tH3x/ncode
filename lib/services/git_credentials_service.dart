@@ -15,9 +15,19 @@ class GitCredentialsService {
 
   /// Kunci host/port dari URL remote, mis. `github.com` atau `git.local:8443`.
   static String hostKey(String url) {
-    final uri = Uri.tryParse(url.trim());
+    final trimmed = url.trim();
+    if (isGitSshRemote(trimmed)) {
+      try {
+        final location = parseGitSshLocation(trimmed);
+        final host = location.host.toLowerCase();
+        return location.port == 22 ? host : '$host:${location.port}';
+      } on GitRemoteException {
+        // Pakai cadangan di bawah.
+      }
+    }
+    final uri = Uri.tryParse(trimmed);
     if (uri == null || uri.host.isEmpty) {
-      return url.trim().toLowerCase();
+      return trimmed.toLowerCase();
     }
     final host = uri.host.toLowerCase();
     return uri.hasPort ? '$host:${uri.port}' : host;
@@ -34,6 +44,7 @@ class GitCredentialsService {
     return GitRemoteCredentials(
       username: entry['username'] ?? '',
       token: entry['token'] ?? '',
+      sshProfileId: entry['sshProfileId'] ?? '',
     );
   }
 
@@ -42,18 +53,21 @@ class GitCredentialsService {
     String url, {
     required String username,
     required String token,
+    String sshProfileId = '',
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final entries = _decode(prefs.getString(_key));
     final key = hostKey(url);
     final cleanUser = username.trim();
     final cleanToken = token.trim();
-    if (cleanUser.isEmpty && cleanToken.isEmpty) {
+    final cleanSsh = sshProfileId.trim();
+    if (cleanUser.isEmpty && cleanToken.isEmpty && cleanSsh.isEmpty) {
       entries.remove(key);
     } else {
       entries[key] = <String, String>{
         'username': cleanUser,
         'token': cleanToken,
+        'sshProfileId': cleanSsh,
       };
     }
     await prefs.setString(_key, jsonEncode(entries));
@@ -79,6 +93,7 @@ class GitCredentialsService {
           result[key] = <String, String>{
             'username': '${value['username'] ?? ''}',
             'token': '${value['token'] ?? ''}',
+            'sshProfileId': '${value['sshProfileId'] ?? ''}',
           };
         }
       });

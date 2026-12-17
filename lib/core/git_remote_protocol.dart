@@ -40,12 +40,20 @@ class GitNonFastForward extends GitRemoteException {
   const GitNonFastForward(super.message, [super.args]);
 }
 
-/// Kredensial remote. Token hanya disimpan di penyimpanan aplikasi.
+/// Kredensial remote. Token dan ID profil SSH hanya disimpan di penyimpanan
+/// aplikasi.
 class GitRemoteCredentials {
-  const GitRemoteCredentials({this.username = '', this.token = ''});
+  const GitRemoteCredentials({
+    this.username = '',
+    this.token = '',
+    this.sshProfileId = '',
+  });
 
   final String username;
   final String token;
+
+  /// Profil SSH yang dipakai untuk remote `ssh://` / `user@host:path`.
+  final String sshProfileId;
 
   bool get hasToken => token.trim().isNotEmpty;
 
@@ -539,49 +547,218 @@ void parseReceivePackReport(Uint8List bytes, {required String ref}) {
 /// - Akhiran `.git` ditambahkan kalau belum ada supaya URL web GitHub/GitLab
 ///   bisa langsung dipakai.
 /// - Query dan fragment dibuang.
+final RegExp _scpLikePattern = RegExp(
+  r'^(?:([^@\s/:]+)@)?([^:\s/]+):(.+)$',
+);
+
+final RegExp _windowsDrivePattern = RegExp(r'^[A-Za-z]:[\\/]');
+
+String? _scpLikeUser(String input) =>
+    _scpLikePattern.firstMatch(input)?.group(1);
+
+String? _scpLikeHost(String input) =>
+    _scpLikePattern.firstMatch(input)?.group(2);
+
+String? _scpLikePath(String input) =>
+    _scpLikePattern.firstMatch(input)?.group(3);
+
+bool _looksLikeScpRemote(String input) {
+  if (input.contains('://') ||
+      input.startsWith('/') ||
+      input.startsWith('.') ||
+      _windowsDrivePattern.hasMatch(input)) {
+    return false;
+  }
+  return _scpLikePattern.hasMatch(input);
+}
+
+/// Lokasi remote Git lewat SSH yang sudah dipisah menjadi bagian-bagian.
+class GitSshLocation {
+  const GitSshLocation({
+    required this.host,
+    required this.port,
+    required this.username,
+    required this.path,
+    required this.relative,
+  });
+
+  final String host;
+  final int port;
+
+  /// Kosong berarti pakai username dari profil SSH.
+  final String username;
+
+  /// Path repositori di server. Kalau [relative] `true` (gaya SCP
+  /// `git@host:repo.git`), path relatif terhadap home pengguna SSH.
+  final String path;
+  final bool relative;
+}
+
+/// Apakah [input] tampak seperti remote SSH (`ssh://...` atau `user@host:path`).
+bool isGitSshRemote(String input) {
+  final trimmed = input.trim();
+  if (trimmed.toLowerCase().startsWith('ssh://')) {
+    return true;
+  }
+  return _looksLikeScpRemote(trimmed);
+}
+
+void _validateRemotePath(String path) {
+  if (path.contains('\u0000') || path.contains('\n') || path.contains('\r')) {
+    throw const GitRemoteException('URL remote memuat karakter tidak valid.');
+  }
+}
+
+String _addGitSuffix(String path) {
+  var clean = path;
+  while (clean.length > 1 && clean.endsWith('/')) {
+    clean = clean.substring(0, clean.length - 1);
+  }
+  if (clean.isEmpty || clean == '/') {
+    throw const GitRemoteException(
+      'URL remote belum memuat nama repositori.',
+    );
+  }
+  _validateRemotePath(clean);
+  if (!clean.endsWith('.git')) {
+    clean = '$clean.git';
+  }
+  return clean;
+}
+
 String normalizeGitRemoteUrl(String input) {
   final trimmed = input.trim();
   if (trimmed.isEmpty) {
     throw const GitRemoteException('URL remote tidak boleh kosong');
   }
+
+  if (_looksLikeScpRemote(trimmed)) {
+    final user = _scpLikeUser(trimmed) ?? '';
+    final host = _scpLikeHost(trimmed)!;
+    if (host.startsWith('-') || host.contains(' ')) {
+      throw const GitRemoteException('Host remote tidak valid.');
+    }
+    final path = _addGitSuffix(_scpLikePath(trimmed)!);
+    return user.isEmpty ? '$host:$path' : '$user@$host:$path';
+  }
+
   final uri = Uri.tryParse(trimmed);
-  if (uri == null ||
-      uri.host.isEmpty ||
-      !(uri.scheme == 'http' || uri.scheme == 'https')) {
+  if (uri == null || uri.host.isEmpty) {
     throw const GitRemoteException(
-      'URL remote harus diawali https:// atau http://',
+      'URL remote harus diawali https://, ssh://, atau user@host:path',
     );
   }
-  if (uri.userInfo.isNotEmpty) {
-    throw const GitRemoteException(
-      'Jangan menaruh username atau token di URL. Gunakan kolom token.',
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme == 'http' || scheme == 'https') {
+    if (uri.userInfo.isNotEmpty) {
+      throw const GitRemoteException(
+        'Jangan menaruh username atau token di URL. Gunakan kolom token.',
+      );
+    }
+    final path = _addGitSuffix(uri.path);
+    final normalized = Uri(
+      scheme: scheme,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: path,
+    );
+    return normalized.toString();
+  }
+  if (scheme == 'ssh') {
+    if (uri.userInfo.contains(':')) {
+      throw const GitRemoteException(
+        'Jangan menaruh kata sandi di URL SSH. Gunakan profil SSH.',
+      );
+    }
+    final path = _addGitSuffix(uri.path);
+    final normalized = Uri(
+      scheme: 'ssh',
+      userInfo: uri.userInfo.isEmpty ? null : uri.userInfo,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: path,
+    );
+    return normalized.toString();
+  }
+  throw const GitRemoteException(
+    'URL remote harus diawali https://, ssh://, atau user@host:path',
+  );
+}
+
+/// Mengurai remote SSH yang sudah dinormalkan menjadi host/port/user/path.
+GitSshLocation parseGitSshLocation(String input) {
+  final trimmed = input.trim();
+  if (_looksLikeScpRemote(trimmed)) {
+    final user = _scpLikeUser(trimmed) ?? '';
+    final host = _scpLikeHost(trimmed)!;
+    var path = _scpLikePath(trimmed)!;
+    while (path.length > 1 && path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    if (path.isEmpty || host.isEmpty) {
+      throw const GitRemoteException('URL remote SSH tidak lengkap.');
+    }
+    _validateRemotePath(path);
+    return GitSshLocation(
+      host: host,
+      port: 22,
+      username: user,
+      path: path,
+      relative: true,
     );
   }
-  var path = uri.path;
-  while (path.length > 1 && path.endsWith('/')) {
-    path = path.substring(0, path.length - 1);
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null || uri.host.isEmpty || uri.scheme.toLowerCase() != 'ssh') {
+    throw const GitRemoteException('URL remote bukan alamat SSH.');
   }
+  if (uri.userInfo.contains(':')) {
+    throw const GitRemoteException(
+      'Jangan menaruh kata sandi di URL SSH. Gunakan profil SSH.',
+    );
+  }
+  final path = uri.path;
   if (path.isEmpty || path == '/') {
     throw const GitRemoteException(
       'URL remote belum memuat nama repositori.',
     );
   }
-  if (!path.endsWith('.git')) {
-    path = '$path.git';
-  }
-  final normalized = Uri(
-    scheme: uri.scheme.toLowerCase(),
+  _validateRemotePath(path);
+  return GitSshLocation(
     host: uri.host,
-    port: uri.hasPort ? uri.port : null,
+    port: uri.hasPort ? uri.port : 22,
+    username: uri.userInfo,
     path: path,
+    relative: false,
   );
-  return normalized.toString();
+}
+
+/// Mengutip satu argumen shell dengan aman untuk perintah SSH.
+String shellQuoteGitArgument(String value) {
+  return "'${value.replaceAll("'", "'\\''")}'";
 }
 
 /// Nama proyek bawaan dari URL remote, mis. `.../repo.git` → `repo`.
 String repoNameFromUrl(String input) {
+  final trimmed = input.trim();
   try {
-    final uri = Uri.parse(input.trim());
+    if (isGitSshRemote(trimmed)) {
+      final location = parseGitSshLocation(trimmed);
+      final segments = location.path
+          .split('/')
+          .where((segment) => segment.trim().isNotEmpty)
+          .toList();
+      if (segments.isNotEmpty) {
+        var name = segments.last.trim();
+        if (name.endsWith('.git')) {
+          name = name.substring(0, name.length - 4);
+        }
+        if (name.isNotEmpty && name != '~') {
+          return name;
+        }
+      }
+      return 'repo';
+    }
+    final uri = Uri.parse(trimmed);
     if (uri.host.isEmpty || !(uri.scheme == 'http' || uri.scheme == 'https')) {
       return 'repo';
     }

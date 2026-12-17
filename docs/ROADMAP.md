@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.24.0)
+## 1. Status sekarang (v1.25.0)
 
 Sudah jalan di source:
 
@@ -84,13 +84,16 @@ Sudah jalan di source:
   sisa impor yang terputus dibersihkan saat aplikasi dibuka lagi,
 - **duplikat proyek** — menyalin seluruh proyek ke proyek baru tanpa
   `.git`/`node_modules`/`build`, berguna untuk eksperimen atau cadangan cepat,
-- **Git lokal + remote HTTPS** — inisialisasi repositori, staging per file,
-  commit hanya yang di-stage, branch lokal, amend, undo commit, riwayat, diff,
-  restore proyek, dan identitas author. **Clone, fetch, pull (fast-forward),
-  dan push** lewat smart HTTP v0 (`git-upload-pack`/`git-receive-pack`) dengan
-  token Basic opsional; token disimpan per host di preferensi privat aplikasi,
-  tidak pernah ditulis ke `.git/config` atau file proyek. Branch remote bisa
-  diambil menjadi branch lokal dari lembar Branch. Inti Git ditulis murni di
+- **Git lokal + remote HTTPS/SSH** — inisialisasi repositori, staging per
+  file, commit hanya yang di-stage, branch lokal, amend, undo commit, riwayat,
+  diff, restore proyek, dan identitas author. **Clone, fetch, pull
+  (fast-forward), dan push** lewat smart HTTP v0
+  (`git-upload-pack`/`git-receive-pack`) dengan token Basic opsional, atau
+  lewat SSH (`ssh://user@host/path` dan `git@host:path`) memakai profil SSH
+  yang sudah ada beserta verifikasi fingerprint host-nya. Token dan ID profil
+  SSH disimpan per host di preferensi privat aplikasi, tidak pernah ditulis ke
+  `.git/config` atau file proyek. Branch remote bisa diambil menjadi branch
+  lokal dari lembar Branch. Inti Git ditulis murni di
   Dart (objek lepas + index v2) supaya operasi lokal tetap offline tanpa
   binary Git; aturan `.gitignore`/`.git/info/exclude`, symlink, mode
   executable, checkout file↔folder, proteksi collision, dan pembacaan pack
@@ -329,6 +332,19 @@ message").
       sudah sama dengan salinan cermin
 - [x] Tes murni untuk `RemoteFileStamp` / `remoteFileStampChanged`
 
+### v1.25 — Git over SSH (selesai)
+- [x] Normalisasi URL remote `ssh://user@host[:port]/path` dan gaya SCP
+      `user@host:path` (akhiran `.git` otomatis, path relatif dipertahankan)
+- [x] Transport smart protocol v0 lewat kanal exec SSH `git-upload-pack` /
+      `git-receive-pack`, dengan pembacaan iklan ref bertahap dan aliran
+      request/pack dua arah
+- [x] Autentikasi memakai profil SSH yang sudah ada (kata sandi atau kunci
+      privat); fingerprint host wajib sudah diverifikasi lewat menu SSH/SFTP
+- [x] Dialog remote/clone menampilkan pilihan profil SSH yang cocok dengan
+      host:port URL; ID profil disimpan per host di penyimpanan aplikasi
+- [x] Operasi SSH berjalan di `GitWorker` dengan argumen plain-data; tes murni
+      untuk parsing URL SSH, kutipan argumen shell, dan nama proyek
+
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
       preferensi privat aplikasi
@@ -522,9 +538,11 @@ memakainya.
     ke server, koneksi tetap hidup antar layar, dan pemulihan tab remote.
     **v1.24** menambahkan deteksi konflik lewat cap waktu/ukuran server dengan
     pilihan timpa atau muat ulang.
-24. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, SSH key, lalu
-    plugin deklaratif setelah ada pengguna aktif.
-25. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+24. **v1.25 "Git over SSH"** — clone/fetch/pull/push remote `git@host:path`
+    dan `ssh://` memakai profil SSH yang sudah ada, termasuk verifikasi host.
+25. **v2.0 "Git lanjutan & plugin"** — merge/konflik, tag, lalu plugin
+    deklaratif setelah ada pengguna aktif.
+26. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -539,7 +557,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.24.0+38` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.25.0+39` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

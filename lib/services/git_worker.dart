@@ -2,6 +2,7 @@ import 'dart:isolate';
 
 import '../core/git_remote.dart';
 import '../core/git_repository.dart';
+import '../core/ssh_profile.dart';
 
 /// Operasi Git yang dijalankan di isolate terpisah.
 ///
@@ -124,24 +125,32 @@ class GitWorker {
 
   static Future<GitFetchResult> fetch(
     String rootPath,
-    GitRemoteCredentials credentials,
-  ) {
+    GitRemoteCredentials credentials, {
+    SshProfile? sshProfile,
+    Map<String, String> knownHosts = const <String, String>{},
+  }) {
     return Isolate.run(
       () => GitRemote(
         GitRepository(rootPath),
         credentials: credentials,
+        sshProfile: sshProfile,
+        knownHosts: knownHosts,
       ).fetch(),
     );
   }
 
   static Future<GitPullResult> pull(
     String rootPath,
-    GitRemoteCredentials credentials,
-  ) {
+    GitRemoteCredentials credentials, {
+    SshProfile? sshProfile,
+    Map<String, String> knownHosts = const <String, String>{},
+  }) {
     return Isolate.run(
       () => GitRemote(
         GitRepository(rootPath),
         credentials: credentials,
+        sshProfile: sshProfile,
+        knownHosts: knownHosts,
       ).pull(),
     );
   }
@@ -149,12 +158,16 @@ class GitWorker {
   static Future<GitPushResult> push(
     String rootPath,
     GitRemoteCredentials credentials, {
+    SshProfile? sshProfile,
+    Map<String, String> knownHosts = const <String, String>{},
     bool force = false,
   }) {
     return Isolate.run(
       () => GitRemote(
         GitRepository(rootPath),
         credentials: credentials,
+        sshProfile: sshProfile,
+        knownHosts: knownHosts,
       ).push(force: force),
     );
   }
