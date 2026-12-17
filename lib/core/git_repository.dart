@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -5,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import 'git_ignore.dart';
+import 'git_merge.dart';
 import 'git_pack.dart';
 import 'git_remote_protocol.dart';
 
@@ -138,6 +140,89 @@ class GitTagInfo {
 
   String get shortHash =>
       targetHash.length > 7 ? targetHash.substring(0, 7) : targetHash;
+}
+
+/// Hasil merge branch/commit lain ke branch aktif.
+class GitMergeResult {
+  const GitMergeResult({
+    required this.alreadyUpToDate,
+    required this.fastForwarded,
+    required this.merged,
+    required this.conflicted,
+    this.commitHash,
+    this.conflicts = const <String>[],
+  });
+
+  final bool alreadyUpToDate;
+  final bool fastForwarded;
+
+  /// Merge commit berhasil dibuat otomatis tanpa konflik.
+  final bool merged;
+
+  /// Ada konflik yang perlu diselesaikan manual.
+  final bool conflicted;
+  final String? commitHash;
+  final List<String> conflicts;
+}
+
+/// Status merge yang sedang tertunda karena konflik.
+class GitMergeState {
+  const GitMergeState({
+    required this.head,
+    required this.mergeHead,
+    required this.base,
+    required this.message,
+    required this.otherLabel,
+    required this.conflicts,
+  });
+
+  factory GitMergeState.fromJson(Map<String, Object?> json) {
+    List<String> list(String key) {
+      final raw = json[key];
+      if (raw is! List) {
+        return const <String>[];
+      }
+      return raw.whereType<String>().toList();
+    }
+
+    return GitMergeState(
+      head: json['head']?.toString() ?? '',
+      mergeHead: json['mergeHead']?.toString() ?? '',
+      base: json['base']?.toString(),
+      message: json['message']?.toString() ?? '',
+      otherLabel: json['otherLabel']?.toString() ?? 'remote',
+      conflicts: list('conflicts'),
+    );
+  }
+
+  final String head;
+  final String mergeHead;
+  final String? base;
+  final String message;
+  final String otherLabel;
+  final List<String> conflicts;
+
+  bool get hasConflicts => conflicts.isNotEmpty;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'head': head,
+        'mergeHead': mergeHead,
+        'base': base,
+        'message': message,
+        'otherLabel': otherLabel,
+        'conflicts': conflicts,
+      };
+
+  GitMergeState copyWith({List<String>? conflicts}) {
+    return GitMergeState(
+      head: head,
+      mergeHead: mergeHead,
+      base: base,
+      message: message,
+      otherLabel: otherLabel,
+      conflicts: conflicts ?? this.conflicts,
+    );
+  }
 }
 
 /// Repositori Git lokal yang ditulis langsung dengan format objek Git.
@@ -485,6 +570,7 @@ class GitRepository {
       );
     }
     await _writeIndex(index);
+    await _clearConflictPath(path);
   }
 
   /// Menandai semua file di working tree, termasuk penghapusan.
@@ -498,6 +584,10 @@ class GitRepository {
       trackedPaths: tracked,
     );
     await _writeIndex(working);
+    final state = await mergeState();
+    if (state != null && state.conflicts.isNotEmpty) {
+      await _writeMergeState(state.copyWith(conflicts: const <String>[]));
+    }
   }
 
   /// Mengeluarkan satu file dari staging area (kembali ke versi HEAD).
@@ -554,28 +644,50 @@ class GitRepository {
   }
 
   /// Membuat commit dari isi staging area saja.
+  ///
+  /// Kalau ada merge tertunda tanpa konflik tersisa, commit yang dibuat
+  /// memakai dua parent (HEAD dan commit yang digabung) lalu status merge
+  /// dibersihkan.
   Future<GitCommitInfo> commitStaged(String message) async {
     final cleanMessage = message.trim();
     if (cleanMessage.isEmpty) {
       throw ArgumentError('Pesan commit tidak boleh kosong');
     }
+    final pending = await mergeState();
+    if (pending != null && pending.conflicts.isNotEmpty) {
+      throw GitMergeConflictPending(
+        'Masih ada {count} file konflik. Selesaikan lalu stage file tersebut dulu.',
+        <String, Object?>{'count': pending.conflicts.length},
+      );
+    }
     final head = await headCommit();
     final index = await _indexEntries();
     final rootTree = await _writeTree(index);
-    if (head != null && rootTree == (await readCommit(head)).tree) {
-      throw const GitNothingToCommit();
-    }
-    if (head == null && index.isEmpty) {
-      throw const GitNothingToCommit();
+    if (pending == null) {
+      if (head != null && rootTree == (await readCommit(head)).tree) {
+        throw const GitNothingToCommit();
+      }
+      if (head == null && index.isEmpty) {
+        throw const GitNothingToCommit();
+      }
     }
 
     final user = await _readUser();
     final now = DateTime.now();
     final offset = _formatOffset(now.timeZoneOffset);
     final seconds = now.millisecondsSinceEpoch ~/ 1000;
-    final buffer = StringBuffer()..write('tree $rootTree\n');
+    final parents = <String>[];
     if (head != null) {
-      buffer.write('parent $head\n');
+      parents.add(head);
+    }
+    if (pending != null &&
+        _validHash(pending.mergeHead) &&
+        !parents.contains(pending.mergeHead)) {
+      parents.add(pending.mergeHead);
+    }
+    final buffer = StringBuffer()..write('tree $rootTree\n');
+    for (final parent in parents) {
+      buffer.write('parent $parent\n');
     }
     buffer
       ..write('author ${user.name} <${user.email}> $seconds $offset\n')
@@ -586,6 +698,9 @@ class GitRepository {
     final hash = await _writeObject('commit', utf8.encode(buffer.toString()));
     await _writeHead(hash);
     await _writeIndex(index);
+    if (pending != null) {
+      await _deleteMergeState();
+    }
     return GitCommitInfo(
       hash: hash,
       tree: rootTree,
@@ -602,6 +717,11 @@ class GitRepository {
   /// [message] kosong berarti memakai pesan lama. Author dan waktunya
   /// dipertahankan; committer diperbarui seperti `git commit --amend`.
   Future<GitCommitInfo> amendCommit(String message) async {
+    if (await mergeState() != null) {
+      throw const GitMergeConflictPending(
+        'Selesaikan atau batalkan merge dulu sebelum amend commit.',
+      );
+    }
     final head = await headCommit();
     if (head == null) {
       throw const GitObjectException('Belum ada commit untuk di-amend');
@@ -650,6 +770,11 @@ class GitRepository {
   /// Membatalkan commit terakhir tetapi mempertahankan perubahannya di disk
   /// dan mengosongkan staging area (setara `git reset --mixed HEAD~1`).
   Future<void> undoLastCommit() async {
+    if (await mergeState() != null) {
+      throw const GitMergeConflictPending(
+        'Selesaikan atau batalkan merge dulu sebelum membatalkan commit.',
+      );
+    }
     final head = await headCommit();
     if (head == null) {
       throw const GitObjectException('Belum ada commit untuk dibatalkan');
@@ -1164,6 +1289,398 @@ class GitRepository {
     return _isAncestor(ancestor, descendant);
   }
 
+  /// Status merge yang tertunda, atau `null` kalau tidak ada.
+  Future<GitMergeState?> mergeState() async {
+    final file = File('$gitPath/NCODE_MERGE.json');
+    if (!await file.exists()) {
+      return null;
+    }
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, Object?>) {
+        throw const FormatException('bukan objek JSON');
+      }
+      return GitMergeState.fromJson(decoded);
+    } catch (error) {
+      throw const GitObjectException('Status merge Git rusak');
+    }
+  }
+
+  /// Daftar parent sebuah commit, urut sesuai yang tertulis di objek commit.
+  Future<List<String>> commitParents(String hash) async {
+    final object = await _readObject(hash);
+    if (object.type != 'commit') {
+      throw GitObjectException(
+        'Objek {hash} bukan commit',
+        <String, Object?>{'hash': hash},
+      );
+    }
+    return _commitParents(object.data);
+  }
+
+  /// Menggabungkan [otherHash] ke branch aktif dengan merge tiga arah.
+  ///
+  /// Bila tidak ada konflik, merge commit langsung dibuat. Bila ada konflik,
+  /// file konflik ditulis dengan penanda `<<<<<<<`/`=======`/`>>>>>>>`, status
+  /// merge disimpan supaya bisa dilanjutkan lewat [commitStaged] atau
+  /// dibatalkan lewat [abortMerge].
+  Future<GitMergeResult> merge(
+    String otherHash, {
+    String? message,
+    String otherLabel = 'remote',
+  }) async {
+    if (await mergeState() != null) {
+      throw const GitMergeConflictPending(
+        'Masih ada merge yang belum diselesaikan. Selesaikan konflik lalu '
+        'commit, atau batalkan merge dulu.',
+      );
+    }
+    if (!_validHash(otherHash)) {
+      throw GitObjectException(
+        'Hash tidak valid: {hash}',
+        <String, Object?>{'hash': otherHash},
+      );
+    }
+    final head = await headCommit();
+    if (head == null) {
+      throw const GitObjectException('Belum ada commit untuk digabung');
+    }
+    if (head == otherHash || await _isAncestor(otherHash, head)) {
+      return GitMergeResult(
+        alreadyUpToDate: true,
+        fastForwarded: false,
+        merged: false,
+        conflicted: false,
+        commitHash: head,
+      );
+    }
+    final otherCommit = await readCommit(otherHash);
+    if (await _isAncestor(head, otherHash)) {
+      await fastForwardTo(otherHash);
+      return GitMergeResult(
+        alreadyUpToDate: false,
+        fastForwarded: true,
+        merged: false,
+        conflicted: false,
+        commitHash: otherHash,
+      );
+    }
+
+    final baseHash = await _mergeBase(head, otherHash);
+    final baseEntries = baseHash == null
+        ? <String, _GitFileEntry>{}
+        : await _flattenEntries((await readCommit(baseHash)).tree);
+    final localEntries = await _flattenEntries((await readCommit(head)).tree);
+    final otherEntries = await _flattenEntries(otherCommit.tree);
+    final label = otherLabel.trim().isEmpty
+        ? otherCommit.shortHash
+        : _singleLineLabel(otherLabel.trim());
+    final branch = await currentBranch();
+    final cleanMessage = message?.trim().isNotEmpty == true
+        ? message!.trim()
+        : "Merge branch '$label' into $branch";
+
+    final merged = <String, _GitFileEntry>{};
+    final conflictPaths = <String>[];
+    final conflictWrites = <String, Uint8List>{};
+    final conflictModes = <String, String>{};
+    final checkTarget = <String, _GitFileEntry>{};
+    final paths = <String>{
+      ...baseEntries.keys,
+      ...localEntries.keys,
+      ...otherEntries.keys,
+    }.toList()
+      ..sort();
+
+    bool sameEntry(_GitFileEntry? a, _GitFileEntry? b) {
+      if (a == null && b == null) {
+        return true;
+      }
+      return a != null && b != null && a.sameAs(b);
+    }
+
+    for (final path in paths) {
+      final base = baseEntries[path];
+      final localEntry = localEntries[path];
+      final other = otherEntries[path];
+      if (sameEntry(localEntry, other)) {
+        if (localEntry != null) {
+          merged[path] = localEntry;
+        }
+        continue;
+      }
+      if (sameEntry(localEntry, base)) {
+        if (other != null) {
+          merged[path] = other;
+        }
+        continue;
+      }
+      if (sameEntry(other, base)) {
+        if (localEntry != null) {
+          merged[path] = localEntry;
+        }
+        continue;
+      }
+
+      // Konflik: default mempertahankan entri lokal di index.
+      if (localEntry != null) {
+        merged[path] = localEntry;
+        checkTarget[path] = localEntry;
+      } else {
+        checkTarget[path] = other!;
+      }
+      conflictPaths.add(path);
+      final localBytes =
+          localEntry == null ? null : (await _readObject(localEntry.hash)).data;
+      final otherBytes =
+          other == null ? null : (await _readObject(other.hash)).data;
+      final baseBytes =
+          base == null ? null : (await _readObject(base.hash)).data;
+      final mode = _pickMergeMode(base, localEntry, other);
+
+      if ((localEntry != null && localEntry.mode == '120000') ||
+          (other != null && other.mode == '120000')) {
+        final bytes = localBytes ?? otherBytes ?? Uint8List(0);
+        conflictWrites[path] = bytes;
+        conflictModes[path] = mode;
+        continue;
+      }
+      if (localEntry != null && other != null) {
+        final localText = _decodeMergeText(localBytes!);
+        final otherText = _decodeMergeText(otherBytes!);
+        final baseText =
+            base == null ? '' : _decodeMergeText(baseBytes ?? Uint8List(0));
+        if (localText != null && otherText != null && baseText != null) {
+          final textMerge = mergeTextThreeWay(
+            base: baseText,
+            local: localText,
+            remote: otherText,
+            localLabel: 'HEAD',
+            remoteLabel: label,
+          );
+          final bytes = Uint8List.fromList(utf8.encode(textMerge.text));
+          if (textMerge.conflicted) {
+            conflictWrites[path] = bytes;
+            conflictModes[path] = mode;
+          } else {
+            conflictPaths.remove(path);
+            final hash = await _writeObject('blob', bytes);
+            merged[path] = _GitFileEntry(hash: hash, mode: mode);
+          }
+        } else {
+          // File biner / terlalu besar: pertahankan versi lokal, tandai konflik.
+          conflictWrites[path] = localBytes;
+          conflictModes[path] = mode;
+        }
+      } else if (localEntry != null && other == null) {
+        // Remote menghapus, lokal mengubah: pertahankan file lokal.
+        conflictWrites[path] = localBytes!;
+        conflictModes[path] = mode;
+      } else {
+        // Lokal menghapus, remote mengubah: tulis versi remote untuk diperiksa.
+        conflictWrites[path] = otherBytes ?? Uint8List(0);
+        conflictModes[path] = mode;
+      }
+    }
+
+    await _ensureCheckoutSafe(checkTarget.isEmpty && merged.isEmpty
+        ? merged
+        : <String, _GitFileEntry>{...merged, ...checkTarget});
+    await _checkoutTree(merged);
+    await _writeIndex(merged);
+    for (final entry in conflictWrites.entries) {
+      final hash = await _writeObject('blob', entry.value);
+      await _writeWorkingEntry(
+        entry.key,
+        _GitFileEntry(
+          hash: hash,
+          mode: conflictModes[entry.key] ?? '100644',
+        ),
+      );
+    }
+
+    if (conflictPaths.isNotEmpty) {
+      conflictPaths.sort();
+      final state = GitMergeState(
+        head: head,
+        mergeHead: otherHash,
+        base: baseHash,
+        message: cleanMessage,
+        otherLabel: label,
+        conflicts: List<String>.unmodifiable(conflictPaths),
+      );
+      await _writeMergeState(state);
+      return GitMergeResult(
+        alreadyUpToDate: false,
+        fastForwarded: false,
+        merged: false,
+        conflicted: true,
+        conflicts: List<String>.unmodifiable(conflictPaths),
+      );
+    }
+
+    final commitHash = await _writeMergeCommit(
+      merged,
+      <String>[head, otherHash],
+      cleanMessage,
+    );
+    return GitMergeResult(
+      alreadyUpToDate: false,
+      fastForwarded: false,
+      merged: true,
+      conflicted: false,
+      commitHash: commitHash,
+    );
+  }
+
+  /// Membatalkan merge yang tertunda dan mengembalikan file ke commit terakhir.
+  Future<void> abortMerge() async {
+    final state = await mergeState();
+    if (state == null) {
+      throw const GitObjectException('Tidak ada merge yang sedang berjalan');
+    }
+    final headTree = await _headEntries();
+    await _checkoutTree(headTree, force: true);
+    for (final path in state.conflicts) {
+      if (!headTree.containsKey(path)) {
+        await _deleteWorkingPath(path);
+        await _removeEmptyParents(Directory('$rootPath/$path').parent);
+      }
+    }
+    await _writeIndex(headTree);
+    await _deleteMergeState();
+  }
+
+  Future<String> _writeMergeCommit(
+    Map<String, _GitFileEntry> tree,
+    List<String> parents,
+    String message,
+  ) async {
+    final rootTree = await _writeTree(tree);
+    final user = await _readUser();
+    final now = DateTime.now();
+    final offset = _formatOffset(now.timeZoneOffset);
+    final seconds = now.millisecondsSinceEpoch ~/ 1000;
+    final buffer = StringBuffer()..write('tree $rootTree\n');
+    for (final parent in parents) {
+      buffer.write('parent $parent\n');
+    }
+    buffer
+      ..write('author ${user.name} <${user.email}> $seconds $offset\n')
+      ..write('committer ${user.name} <${user.email}> $seconds $offset\n')
+      ..write('\n')
+      ..write(message)
+      ..write('\n');
+    final hash = await _writeObject('commit', utf8.encode(buffer.toString()));
+    await _writeHead(hash);
+    await _writeIndex(tree);
+    return hash;
+  }
+
+  Future<void> _writeMergeState(GitMergeState state) async {
+    await File('$gitPath/NCODE_MERGE.json')
+        .writeAsString(jsonEncode(state.toJson()), flush: true);
+  }
+
+  Future<void> _deleteMergeState() async {
+    final file = File('$gitPath/NCODE_MERGE.json');
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
+
+  Future<void> _clearConflictPath(String path) async {
+    final state = await mergeState();
+    if (state == null || !state.conflicts.contains(path)) {
+      return;
+    }
+    await _writeMergeState(
+      state.copyWith(
+        conflicts: state.conflicts.where((item) => item != path).toList(),
+      ),
+    );
+  }
+
+  static String _singleLineLabel(String value) {
+    return value.replaceAll(RegExp(r'[\r\n]+'), ' ').trim();
+  }
+
+  static String _pickMergeMode(
+    _GitFileEntry? base,
+    _GitFileEntry? local,
+    _GitFileEntry? other,
+  ) {
+    if (local == null) {
+      return other?.mode ?? '100644';
+    }
+    if (other == null) {
+      return local.mode;
+    }
+    if (local.mode == other.mode) {
+      return local.mode;
+    }
+    if (base != null && local.mode == base.mode) {
+      return other.mode;
+    }
+    if (base != null && other.mode == base.mode) {
+      return local.mode;
+    }
+    return local.mode;
+  }
+
+  static String? _decodeMergeText(Uint8List bytes) {
+    if (bytes.length > 2 * 1024 * 1024 || bytes.contains(0)) {
+      return null;
+    }
+    try {
+      return utf8.decode(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _mergeBase(String a, String b) async {
+    final distA = await _ancestorDistances(a);
+    final distB = await _ancestorDistances(b);
+    String? best;
+    var bestScore = 1 << 60;
+    for (final entry in distA.entries) {
+      final other = distB[entry.key];
+      if (other == null) {
+        continue;
+      }
+      final da = entry.value;
+      final db = other;
+      final maxDepth = da > db ? da : db;
+      final score = maxDepth * 1000000 + da + db;
+      if (score < bestScore) {
+        bestScore = score;
+        best = entry.key;
+      }
+    }
+    return best;
+  }
+
+  Future<Map<String, int>> _ancestorDistances(String start) async {
+    final distances = <String, int>{start: 0};
+    final queue = ListQueue<String>()..add(start);
+    while (queue.isNotEmpty) {
+      final current = queue.removeFirst();
+      final distance = distances[current]!;
+      final object = await _readObject(current);
+      if (object.type != 'commit') {
+        continue;
+      }
+      for (final parent in _commitParents(object.data)) {
+        if (!distances.containsKey(parent)) {
+          distances[parent] = distance + 1;
+          queue.add(parent);
+        }
+      }
+    }
+    return distances;
+  }
+
   /// Memajukan branch aktif ke [hash] (fast-forward pull).
   ///
   /// Perubahan pada file terlacak dan file untracked yang akan tertimpa
@@ -1578,6 +2095,12 @@ class GitRepository {
   Future<void> _ensureCheckoutSafe(
     Map<String, _GitFileEntry> target,
   ) async {
+    if (await mergeState() != null) {
+      throw const GitMergeConflictPending(
+        'Masih ada merge yang belum diselesaikan. Selesaikan konflik lalu '
+        'commit, atau batalkan merge dulu.',
+      );
+    }
     final status = await this.status();
     final trackedChanges = status.entries.where((entry) => !entry.isUntracked);
     if (trackedChanges.isNotEmpty) {
@@ -1670,7 +2193,10 @@ class GitRepository {
     return a == b || a.startsWith('$b/') || b.startsWith('$a/');
   }
 
-  Future<void> _checkoutTree(Map<String, _GitFileEntry> tree) async {
+  Future<void> _checkoutTree(
+    Map<String, _GitFileEntry> tree, {
+    bool force = false,
+  }) async {
     final current = await _indexEntries();
     // Hapus file yang tidak ada di tree tujuan lebih dulu supaya transisi
     // file ↔ folder (mis. `a` menjadi `a/b`) tidak gagal di filesystem.
@@ -1683,7 +2209,7 @@ class GitRepository {
     }
     for (final entry in tree.entries) {
       final previous = current[entry.key];
-      if (previous != null && previous.sameAs(entry.value)) {
+      if (!force && previous != null && previous.sameAs(entry.value)) {
         continue;
       }
       await _writeWorkingEntry(entry.key, entry.value);
@@ -2275,6 +2801,17 @@ String _formatGitErrorMessage(
 /// Working tree masih punya perubahan yang bisa hilang.
 class GitWorkingTreeDirty implements Exception {
   const GitWorkingTreeDirty(this.message, [this.args]);
+
+  final String message;
+  final Map<String, Object?>? args;
+
+  @override
+  String toString() => _formatGitErrorMessage(message, args);
+}
+
+/// Merge masih punya konflik atau belum diselesaikan.
+class GitMergeConflictPending implements Exception {
+  const GitMergeConflictPending(this.message, [this.args]);
 
   final String message;
   final Map<String, Object?>? args;

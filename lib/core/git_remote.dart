@@ -66,6 +66,10 @@ class GitPullResult {
     required this.fastForwarded,
     required this.alreadyUpToDate,
     required this.localAhead,
+    this.merged = false,
+    this.conflicted = false,
+    this.conflicts = const <String>[],
+    this.commitHash,
   });
 
   final GitFetchResult fetch;
@@ -77,6 +81,14 @@ class GitPullResult {
 
   /// Branch lokal sudah lebih maju dari remote (tidak ada yang perlu ditarik).
   final bool localAhead;
+
+  /// Pull divergen berhasil digabung otomatis lewat merge commit.
+  final bool merged;
+
+  /// Pull divergen menghasilkan konflik yang perlu diselesaikan manual.
+  final bool conflicted;
+  final List<String> conflicts;
+  final String? commitHash;
 }
 
 /// Hasil push branch aktif ke remote.
@@ -389,11 +401,18 @@ class GitRemote {
     });
   }
 
-  /// Menarik perubahan remote ke branch aktif dengan fast-forward aman.
+  /// Menarik perubahan remote ke branch aktif.
   ///
-  /// Kalau branch lokal dan remote sudah berbeda (diverged), operasi ditolak
-  /// dengan pesan jelas; belum ada merge otomatis di versi ini.
+  /// Fast-forward dipakai kalau memungkinkan. Kalau branch lokal dan remote
+  /// divergen, perubahan digabung dengan merge tiga arah; konflik dikembalikan
+  /// di [GitPullResult.conflicts] untuk diselesaikan manual.
   Future<GitPullResult> pull() async {
+    if (await repository.mergeState() != null) {
+      throw const GitRemoteException(
+        'Masih ada merge yang belum diselesaikan. Selesaikan konflik lalu '
+        'commit, atau batalkan merge dulu sebelum pull.',
+      );
+    }
     final fetched = await fetch();
     final branch = await repository.currentBranch();
     if (branch == 'HEAD terlepas') {
@@ -443,15 +462,34 @@ class GitRemote {
         localAhead: true,
       );
     }
-    throw GitRemoteException(
-      'Branch {branch} berbeda dari remote {remote}: ada commit di kedua sisi. '
-      'Pull cepat tidak bisa; selesaikan manual atau push branch lain.',
-      {'branch': branch, 'remote': name},
+    final mergeResult = await repository.merge(
+      remoteHash,
+      message: "Merge remote-tracking branch '$name/$branch'",
+      otherLabel: '$name/$branch',
+    );
+    return GitPullResult(
+      fetch: fetched,
+      branch: branch,
+      oldHash: local,
+      newHash: mergeResult.commitHash ?? local,
+      fastForwarded: false,
+      alreadyUpToDate: mergeResult.alreadyUpToDate,
+      localAhead: false,
+      merged: mergeResult.merged,
+      conflicted: mergeResult.conflicted,
+      conflicts: mergeResult.conflicts,
+      commitHash: mergeResult.commitHash,
     );
   }
 
   /// Mengirim commit branch aktif ke remote lalu memperbarui ref tracking.
   Future<GitPushResult> push({bool force = false}) async {
+    if (await repository.mergeState() != null) {
+      throw const GitRemoteException(
+        'Masih ada merge yang belum diselesaikan. Selesaikan konflik lalu '
+        'commit, atau batalkan merge dulu sebelum push.',
+      );
+    }
     final baseUrl = await _requireUrl();
     final branch = await repository.currentBranch();
     if (branch == 'HEAD terlepas') {
@@ -947,7 +985,7 @@ class _GitHttpSession implements _GitSession {
             .timeout(const Duration(seconds: 40));
         request.followRedirects = false;
         request.headers.set(HttpHeaders.acceptHeader, accept);
-        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.27.0');
+        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.28.0');
         final auth = credentials.authorizationHeader;
         if (allowAuth && auth != null) {
           request.headers.set(HttpHeaders.authorizationHeader, auth);

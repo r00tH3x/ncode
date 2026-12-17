@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.27.0)
+## 1. Status sekarang (v1.28.0)
 
 Sudah jalan di source:
 
@@ -87,7 +87,7 @@ Sudah jalan di source:
 - **Git lokal + remote HTTPS/SSH** — inisialisasi repositori, staging per
   file, commit hanya yang di-stage, branch lokal, amend, undo commit, riwayat,
   diff, restore proyek, dan identitas author. **Clone, fetch, pull
-  (fast-forward), dan push** lewat smart HTTP v0
+  (fast-forward atau merge tiga arah), dan push** lewat smart HTTP v0
   (`git-upload-pack`/`git-receive-pack`) dengan token Basic opsional, atau
   lewat SSH (`ssh://user@host/path` dan `git@host:path`) memakai profil SSH
   yang sudah ada beserta verifikasi fingerprint host-nya. Token dan ID profil
@@ -96,7 +96,9 @@ Sudah jalan di source:
   lokal dari lembar Branch. Tag lokal (ringan/beranotasi) bisa dibuat,
   dilihat, dihapus, dan di-push dari lembar Branch atau detail commit; fetch
   dan clone otomatis mengambil tag baru dari remote tanpa menimpa tag lokal.
-  Inti Git ditulis murni di
+  Branch lain bisa digabung ke branch aktif; merge tanpa konflik membuat commit
+  dua parent, konflik ditulis dengan penanda `<<<<<<<`/`=======`/`>>>>>>>`
+  untuk diselesaikan lalu di-commit atau dibatalkan. Inti Git ditulis murni di
   Dart (objek lepas + index v2) supaya operasi lokal tetap offline tanpa
   binary Git; aturan `.gitignore`/`.git/info/exclude`, symlink, mode
   executable, checkout file↔folder, proteksi collision, dan pembacaan pack
@@ -121,7 +123,7 @@ Sudah jalan di source:
   dari kartu status tanpa harus berhenti dulu.
 
 Belum ada: keystore Play Store, kebijakan privasi, in-app purchase, telemetri,
-pemilih folder eksternal, merge/konflik Git, dan runtime PHP.
+pemilih folder eksternal, deteksi rename/Git LFS pada merge, dan runtime PHP.
 
 ---
 
@@ -168,7 +170,7 @@ Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
 - multi-workspace + impor folder SAF native
 - **ganti massal di seluruh proyek** (bukan cuma cari)
 - **rapikan seluruh proyek** dan dukungan format JSX/TSX
-- Git remote lanjutan (merge/konflik, tag, dan dukungan SSH)
+- Integrasi Git lanjutan (Git LFS, shallow clone, SSH agent, alur PR)
 - plugin deklaratif (tema/snippet/template)
 
 ### Pro+ / Langganan (fitur server)
@@ -247,14 +249,15 @@ biaya server; langganan hanya untuk yang malas setting.
 - [x] Clone/fetch/pull fast-forward/push via HTTPS + token
 - [x] Tracking ref `refs/remotes/origin/*` dan symref `origin/HEAD`
 - [x] Pack decoder dengan delta (`OFS_DELTA`/`REF_DELTA`) dan thin pack
-- [ ] Konflik/merge: minimal tampilkan penanda dan selesaikan manual
+- [x] Konflik/merge: minimal tampilkan penanda dan selesaikan manual (v1.28)
 - [x] Tag local UI (lightweight & annotated, create/delete, tampil di riwayat)
 - [x] Tag remote sync (fetch mengambil tag baru; push per tag dari UI)
 
 Catatan: tidak memakai shell `git` (Android tidak menyediakannya). Protokol
 smart HTTP v0 dan packfile diimplementasikan langsung di Dart; operasi lokal
-memakai objek lepas + index v2. Pull sengaja fast-forward saja supaya tidak
-pernah menimpa commit lokal tanpa persetujuan.
+memakai objek lepas + index v2. Pull memakai fast-forward bila memungkinkan;
+kalau divergen, perubahan digabung dengan merge tiga arah dan konflik
+diselesaikan manual (v1.28).
 
 ### v1.19 — Workbench HTTP & Git lebih andal (selesai)
 - [x] Composer HTTP bergaya Postman (method/URL, Params/Headers/Body/Auth,
@@ -275,7 +278,7 @@ pernah menimpa commit lokal tanpa persetujuan.
       `http_history`, dan exception ber-placeholder
 - [x] UI tag lokal (ringan/beranotasi)
 - [x] Sinkronisasi tag remote (fetch + push per tag)
-- [ ] Konflik/merge (dilanjutkan di v2.0)
+- [x] Konflik/merge (selesai di v1.28)
 
 ### v1.20 — Dynamic Dev Server (selesai)
 - [x] Serve file statis + MIME, HEAD, redirect folder, dan proteksi
@@ -375,6 +378,26 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       Branch; pesan fetch menyebut tag baru yang terambil
 - [x] Tes protokol, fetch tag, konflik tag lokal, push tag ringan/beranotasi,
       dan push paksa
+
+### v1.28 — Merge & konflik Git (selesai)
+- [x] `mergeTextThreeWay` berbasis baris (diff3) menggabungkan perubahan tidak
+      tumpang tindih dan menulis penanda `<<<<<<< HEAD` / `=======` /
+      `>>>>>>>` untuk bagian yang bertabrakan, termasuk konflik seluruh file
+- [x] `GitRepository.merge()`: deteksi merge-base, fast-forward bila mungkin,
+      merge commit dua parent untuk merge bersih, simpan status merge di
+      `.git/NCODE_MERGE.json`, `commitParents()`, `mergeState()`, dan
+      `abortMerge()` yang mengembalikan file/index ke HEAD
+- [x] Konflik hapus/ubah, symlink, biner, dan file >2 MB ditandai agar
+      diselesaikan manual; `commitStaged()` ditolak selama konflik tersisa,
+      lalu membuat commit dua parent setelah semua konflik di-stage
+- [x] Pull divergen memakai merge tiga arah (mengembalikan `merged`,
+      `conflicted`, `conflicts`), dan pull/push ditolak saat merge tertunda
+- [x] UI: kartu merge dengan daftar konflik dan tombol **Tandai selesai**,
+      tombol **Selesaikan merge** / **Batalkan merge**, penanda konflik di
+      daftar perubahan, pesan commit terisi otomatis, serta ikon merge branch
+      di lembar Branch
+- [x] Tes murni: merge teks, merge repo bersih/konflik/abort/hapus-ubah/dirty/
+      fast-forward, dan pull remote divergen bersih maupun berkonflik
 
 ### v1.22 — SSH/SFTP client (selesai)
 - [x] Profil koneksi (kata sandi / kunci privat PEM + passphrase), tersimpan di
@@ -504,7 +527,7 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Console preview** | Debug JS tanpa buka browser desktop | Sedang | ✅ |
 | **Formatter (HTML/CSS/JSON/JS/TS)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ (JSX menyusul) |
 | **HTTP/API client (.http)** | Workbench ala Postman: edit kode + uji endpoint + environment + riwayat di satu app | Sedang-tinggi | ✅ |
-| **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS/SSH, branch remote, tag lokal + sinkronisasi tag, ignore/pack; merge/konflik menyusul | Tinggi | ✅ / lanjut |
+| **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS/SSH, branch remote, tag lokal + sinkronisasi tag, merge tiga arah + konflik/abort, ignore/pack | Tinggi | ✅ |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
 | **Tema & ikon marketplace** | Monetisasi konten, bukan cuma fitur | Sedang | Ide |
 | **FTP/WebDAV/SFTP** | Ceruk hosting statis; sedikit pesaing | Tinggi | Ide |
@@ -573,9 +596,10 @@ memakainya.
     dan `ssh://` memakai profil SSH yang sudah ada, termasuk verifikasi host.
     **v1.26** menambah tag lokal (ringan/beranotasi) di lembar Branch dan
     detail commit. **v1.27** menyinkronkan tag remote saat fetch/clone dan
-    menambah push tag dari UI.
-25. **v2.0 "Git lanjutan & plugin"** — merge/konflik, lalu plugin deklaratif
-    setelah ada pengguna aktif.
+    menambah push tag dari UI. **v1.28** menambah merge tiga arah, penanda
+    konflik, penyelesaian manual, dan pembatalan merge.
+25. **v2.0 "Git lanjutan & plugin"** — deteksi rename/Git LFS/shallow clone,
+    SSH agent, lalu plugin deklaratif setelah ada pengguna aktif.
 26. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
@@ -591,7 +615,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.27.0+42` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.28.0+43` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
@@ -624,8 +648,8 @@ memakainya.
 6. Kumpulkan feedback, baru tentukan fitur Pro.
 
 Kalau sudah ada 100+ penguji aktif, baru masuk AI/plugin dan Git lanjutan
-(merge/konflik). Membangun plugin system sebelum ada pengguna biasanya
-membuang waktu.
+(deteksi rename, Git LFS, shallow clone). Membangun plugin system sebelum ada
+pengguna biasanya membuang waktu.
 
 ---
 

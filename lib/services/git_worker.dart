@@ -38,6 +38,51 @@ class GitWorker {
     return Isolate.run(() => GitRepository(rootPath).tags());
   }
 
+  static Future<GitMergeState?> mergeState(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).mergeState());
+  }
+
+  static Future<GitMergeResult> merge(
+    String rootPath,
+    String otherHash, {
+    String? message,
+    String otherLabel = 'remote',
+  }) {
+    return Isolate.run(
+      () => GitRepository(rootPath).merge(
+        otherHash,
+        message: message,
+        otherLabel: otherLabel,
+      ),
+    );
+  }
+
+  static Future<GitMergeResult> mergeBranch(
+    String rootPath,
+    String branchName,
+  ) {
+    return Isolate.run(() async {
+      final repository = GitRepository(rootPath);
+      final hash = await repository.refHash('refs/heads/$branchName');
+      if (hash == null) {
+        throw GitObjectException(
+          'Branch "{name}" tidak ditemukan',
+          <String, Object?>{'name': branchName},
+        );
+      }
+      final current = await repository.currentBranch();
+      return repository.merge(
+        hash,
+        message: "Merge branch '$branchName' into $current",
+        otherLabel: branchName,
+      );
+    });
+  }
+
+  static Future<void> abortMerge(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).abortMerge());
+  }
+
   static Future<GitTagInfo> createTag(
     String rootPath,
     String name, {

@@ -1303,4 +1303,51 @@ const Map<String, String> kEnglishText = <String, String>{
   'Tag {name} berhasil di-push ({count} objek)':
       'Tag {name} pushed ({count} objects)',
   'Tag {name} sudah ada di remote': 'Tag {name} already exists on the remote',
+  'Batalkan merge': 'Abort merge',
+  'Batalkan merge?': 'Abort merge?',
+  'Branch "{name}" akan digabung ke branch aktif. Konflik (bila ada) ditandai agar bisa diselesaikan manual.':
+      'Branch "{name}" will be merged into the active branch. Conflicts (if any) will be marked so they can be resolved manually.',
+  'Branch {name} digabung ke branch aktif ({hash})':
+      'Branch {name} merged into the active branch ({hash})',
+  'Branch {name} sudah tergabung': 'Branch {name} is already merged',
+  'Gabungkan': 'Merge',
+  'Gabungkan branch?': 'Merge branch?',
+  'Gabungkan ke branch aktif': 'Merge into active branch',
+  'Konflik — selesaikan lalu stage': 'Conflict — resolve then stage',
+  'Masih ada merge yang belum diselesaikan. Selesaikan konflik lalu commit, atau batalkan merge dulu.':
+      'A merge is still in progress. Resolve the conflicts and commit, or abort the merge first.',
+  'Masih ada merge yang belum diselesaikan. Selesaikan konflik lalu commit, atau batalkan merge dulu sebelum pull.':
+      'A merge is still in progress. Resolve the conflicts and commit, or abort the merge before pulling.',
+  'Masih ada merge yang belum diselesaikan. Selesaikan konflik lalu commit, atau batalkan merge dulu sebelum push.':
+      'A merge is still in progress. Resolve the conflicts and commit, or abort the merge before pushing.',
+  'Masih ada {count} file konflik. Selesaikan lalu stage file tersebut dulu.':
+      'There are still {count} conflicted files. Resolve them and stage those files first.',
+  'Menggabungkan branch {name}…': 'Merging branch {name}…',
+  'Merge belum selesai': 'Merge not finished',
+  'Merge menunggu diselesaikan': 'Merge waiting to be finished',
+  'Merge dibatalkan': 'Merge aborted',
+  'Merge menghasilkan konflik di {count} file. Selesaikan penanda konflik lalu commit.':
+      'Merge produced conflicts in {count} files. Resolve the conflict markers then commit.',
+  'Pull menghasilkan konflik di {count} file. Selesaikan penanda konflik lalu commit.':
+      'Pull produced conflicts in {count} files. Resolve the conflict markers then commit.',
+  'Pull selesai: merge commit {hash} dibuat':
+      'Pull complete: merge commit {hash} created',
+  'Selesaikan merge': 'Finish merge',
+  'Selesaikan atau batalkan merge dulu sebelum amend commit.':
+      'Finish or abort the merge before amending a commit.',
+  'Selesaikan atau batalkan merge dulu sebelum membatalkan commit.':
+      'Finish or abort the merge before undoing a commit.',
+  'Semua konflik sudah di-stage. Commit untuk menyelesaikan merge.':
+      'All conflicts are staged. Commit to finish the merge.',
+  'Semua perubahan hasil merge dan konflik akan dibuang. File kembali ke commit terakhir.':
+      'All merge changes and conflicts will be discarded. Files return to the last commit.',
+  'Stage semua & tandai selesai': 'Stage all & mark resolved',
+  'Status merge Git rusak': 'Git merge state is corrupted',
+  'Tandai selesai': 'Mark resolved',
+  'Tarik perubahan; konflik ditandai untuk diselesaikan':
+      'Pull changes; conflicts are marked for resolution',
+  'Tidak': 'No',
+  'Tidak ada merge yang sedang berjalan': 'No merge is in progress',
+  '{count} file konflik perlu diselesaikan. Edit file bertanda <<<<<<< / ======= / >>>>>>>, lalu stage file tersebut.':
+      '{count} conflicted files need resolution. Edit files with <<<<<<< / ======= / >>>>>>> markers, then stage them.',
 };

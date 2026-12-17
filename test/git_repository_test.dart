@@ -641,6 +641,179 @@ void main() {
     );
   });
 
+  test('merge branch non-overlap membuat commit dua parent', () async {
+    await write('catatan.txt', 'satu\ndua\ntiga\nempat\n');
+    await repo.commitAll('Awal');
+    await repo.createBranch('fitur', checkout: true);
+    await write('catatan.txt', 'satu\nDUA\ntiga\nempat\n');
+    await write('fitur.txt', 'dari fitur\n');
+    final feature = await repo.commitAll('Fitur');
+    await repo.switchBranch('main');
+    await write('catatan.txt', 'satu\ndua\ntiga\nEMPAT\n');
+    final main = await repo.commitAll('Main');
+
+    final result = await repo.merge(feature.hash, otherLabel: 'fitur');
+    expect(result.merged, isTrue);
+    expect(result.conflicted, isFalse);
+    expect(result.fastForwarded, isFalse);
+    expect(result.commitHash, isNotNull);
+    expect(await repo.headCommit(), result.commitHash);
+    expect(await repo.commitParents(result.commitHash!), <String>[
+      main.hash,
+      feature.hash,
+    ]);
+    expect(
+      await File('${temp.path}/catatan.txt').readAsString(),
+      'satu\nDUA\ntiga\nEMPAT\n',
+    );
+    expect(
+      await File('${temp.path}/fitur.txt').readAsString(),
+      'dari fitur\n',
+    );
+    expect((await repo.status()).isClean, isTrue);
+    expect(await repo.mergeState(), isNull);
+  });
+
+  test('merge konflik menulis penanda, menolak commit, lalu bisa diselesaikan',
+      () async {
+    await write('konflik.txt', 'baris satu\nbaris dua\nbaris tiga\n');
+    await repo.commitAll('Awal');
+    await repo.createBranch('fitur', checkout: true);
+    await write('konflik.txt', 'baris satu\nversi fitur\nbaris tiga\n');
+    final feature = await repo.commitAll('Fitur');
+    await repo.switchBranch('main');
+    await write('konflik.txt', 'baris satu\nversi main\nbaris tiga\n');
+    final main = await repo.commitAll('Main');
+
+    final result = await repo.merge(feature.hash, otherLabel: 'fitur');
+    expect(result.conflicted, isTrue);
+    expect(result.merged, isFalse);
+    expect(result.conflicts, <String>['konflik.txt']);
+    expect(result.commitHash, isNull);
+    final state = await repo.mergeState();
+    expect(state, isNotNull);
+    expect(state!.conflicts, <String>['konflik.txt']);
+    final conflicted = await File('${temp.path}/konflik.txt').readAsString();
+    expect(conflicted, contains('<<<<<<< HEAD'));
+    expect(conflicted, contains('======='));
+    expect(conflicted, contains('>>>>>>> fitur'));
+
+    await expectLater(
+      repo.commitStaged('Belum selesai'),
+      throwsA(isA<GitMergeConflictPending>()),
+    );
+
+    await write(
+      'konflik.txt',
+      'baris satu\nversi gabungan\nbaris tiga\n',
+    );
+    await repo.stageFile('konflik.txt');
+    expect((await repo.mergeState())!.conflicts, isEmpty);
+    final commit = await repo.commitStaged('Gabung fitur');
+    expect(await repo.commitParents(commit.hash), <String>[
+      main.hash,
+      feature.hash,
+    ]);
+    expect(await repo.mergeState(), isNull);
+    expect(
+      await File('${temp.path}/konflik.txt').readAsString(),
+      'baris satu\nversi gabungan\nbaris tiga\n',
+    );
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('abort merge mengembalikan HEAD, file, dan index', () async {
+    await write('a.txt', 'awal\n');
+    await repo.commitAll('Awal');
+    await repo.createBranch('fitur', checkout: true);
+    await write('a.txt', 'fitur\n');
+    await write('fitur.txt', 'baru dari fitur\n');
+    final feature = await repo.commitAll('Fitur');
+    await repo.switchBranch('main');
+    await write('a.txt', 'main\n');
+    await write('main.txt', 'baru dari main\n');
+    final main = await repo.commitAll('Main');
+
+    final result = await repo.merge(feature.hash, otherLabel: 'fitur');
+    expect(result.conflicted, isTrue);
+    expect(await File('${temp.path}/fitur.txt').exists(), isTrue);
+
+    await repo.abortMerge();
+    expect(await repo.headCommit(), main.hash);
+    expect(await repo.mergeState(), isNull);
+    expect(await File('${temp.path}/a.txt').readAsString(), 'main\n');
+    expect(await File('${temp.path}/fitur.txt').exists(), isFalse);
+    expect(await File('${temp.path}/main.txt').exists(), isTrue);
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('konflik hapus/ubah bisa diselesaikan dengan versi remote', () async {
+    await write('hapus.txt', 'awal\n');
+    await repo.commitAll('Awal');
+    await repo.createBranch('fitur', checkout: true);
+    await write('hapus.txt', 'versi fitur\n');
+    final feature = await repo.commitAll('Fitur mengubah');
+    await repo.switchBranch('main');
+    await File('${temp.path}/hapus.txt').delete();
+    final main = await repo.commitAll('Main menghapus');
+
+    final result = await repo.merge(feature.hash, otherLabel: 'fitur');
+    expect(result.conflicted, isTrue);
+    expect(result.conflicts, <String>['hapus.txt']);
+    expect(
+        await File('${temp.path}/hapus.txt').readAsString(), 'versi fitur\n');
+
+    await repo.stageFile('hapus.txt');
+    final commit = await repo.commitStaged('Pertahankan versi fitur');
+    expect(await repo.commitParents(commit.hash), <String>[
+      main.hash,
+      feature.hash,
+    ]);
+    expect(
+        await File('${temp.path}/hapus.txt').readAsString(), 'versi fitur\n');
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('merge ditolak saat working tree punya perubahan terlacak', () async {
+    await write('a.txt', 'awal\n');
+    await repo.commitAll('Awal');
+    await repo.createBranch('fitur', checkout: true);
+    await write('a.txt', 'fitur\n');
+    final feature = await repo.commitAll('Fitur');
+    await repo.switchBranch('main');
+    await write('a.txt', 'belum di-commit\n');
+    final before = await repo.headCommit();
+
+    await expectLater(
+      repo.merge(feature.hash),
+      throwsA(isA<GitWorkingTreeDirty>()),
+    );
+    expect(await repo.headCommit(), before);
+    expect(await repo.mergeState(), isNull);
+    expect(
+      await File('${temp.path}/a.txt').readAsString(),
+      'belum di-commit\n',
+    );
+  });
+
+  test('merge yang bisa fast-forward tidak membuat commit baru', () async {
+    await write('a.txt', 'awal\n');
+    final base = await repo.commitAll('Awal');
+    await repo.createBranch('fitur', checkout: true);
+    await write('a.txt', 'fitur\n');
+    final feature = await repo.commitAll('Fitur');
+    await repo.switchBranch('main');
+
+    final result = await repo.merge(feature.hash);
+    expect(result.fastForwarded, isTrue);
+    expect(result.merged, isFalse);
+    expect(result.conflicted, isFalse);
+    expect(result.commitHash, feature.hash);
+    expect(await repo.headCommit(), feature.hash);
+    expect(await repo.commitParents(feature.hash), <String>[base.hash]);
+    expect((await repo.status()).isClean, isTrue);
+  });
+
   test('exception Git mengisi placeholder argumen', () {
     const error = GitObjectException(
       'Objek {hash} tidak ditemukan',

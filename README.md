@@ -21,7 +21,8 @@ sendiri).
 > offline autocomplete, Emmet, find & replace, project-wide search, project
 > templates, custom snippets, local file history, live preview, an HTTP/API
 > client, large-file viewer, and an Indonesian/English UI. Local Git plus
-> clone/fetch/pull/push over HTTPS are built in. Files stay on your device; the
+> clone/fetch/pull/push, branches, tags, and merge/conflict handling over HTTPS
+> or SSH are built in. Files stay on your device; the
 > app only uses the network for the local `127.0.0.1` preview, the optional
 > Dev Server you start yourself (including LAN access and reverse proxy),
 > requests you send yourself from the HTTP client, and remote Git operations
@@ -124,14 +125,18 @@ sendiri).
 - **Git lokal + remote HTTPS/SSH** — inisialisasi repositori di dalam proyek,
   **stage per file**, commit hanya yang di-stage, branch lokal, amend, batalkan
   commit terakhir, riwayat, diff, dan pulihkan proyek ke commit lama.
-  **Clone, fetch, pull (fast-forward), dan push** lewat smart HTTP dengan token
-  opsional, atau lewat SSH (`git@host:path` / `ssh://user@host/path`) memakai
-  profil SSH yang sudah tersimpan beserta verifikasi fingerprint host; token
-  dan ID profil SSH disimpan di penyimpanan privat aplikasi (per host), tidak
-  pernah ditulis ke `.git/config` atau file proyek. Tag baru ikut terambil saat
-  fetch/clone dan tag lokal bisa di-push ke remote. Branch remote yang
-  sudah di-fetch muncul di lembar Branch dan bisa diambil menjadi branch lokal
-  sekali ketuk. Berjalan offline untuk operasi lokal tanpa binary Git; aturan
+  **Clone, fetch, pull (fast-forward atau merge tiga arah), dan push** lewat
+  smart HTTP dengan token opsional, atau lewat SSH (`git@host:path` /
+  `ssh://user@host/path`) memakai profil SSH yang sudah tersimpan beserta
+  verifikasi fingerprint host; token dan ID profil SSH disimpan di penyimpanan
+  privat aplikasi (per host), tidak pernah ditulis ke `.git/config` atau file
+  proyek. Branch lain bisa digabung dari lembar Branch; merge tanpa konflik
+  otomatis membuat commit dua parent, sedangkan konflik ditulis dengan penanda
+  `<<<<<<<`/`=======`/`>>>>>>>` untuk diselesaikan lalu di-stage dan
+  di-commit, atau dibatalkan. Tag baru ikut terambil saat fetch/clone dan tag
+  lokal bisa di-push ke remote. Branch remote yang sudah di-fetch muncul di
+  lembar Branch dan bisa diambil menjadi branch lokal sekali ketuk. Berjalan
+  offline untuk operasi lokal tanpa binary Git; aturan
   `.gitignore`/`.git/info/exclude`, symlink, mode executable, dan objek pack
   lokal (`git gc`) ikut didukung, sehingga commit tetap kompatibel dengan Git
   biasa. Nama/email author bisa diatur dari layar Git.
@@ -379,13 +384,24 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   Fitur lanjutan:
 
   - Ketuk nama branch di judul (atau ikon cabang) untuk **pindah branch**,
-    **buat branch**, dan **hapus branch**. Branch yang belum digabung butuh
-    konfirmasi hapus paksa. Checkout aman: perubahan pada file terlacak
-    diblokir, file untracked boleh ikut selama tidak bentrok, file yang
-    diabaikan tidak tertimpa, dan perpindahan file ↔ folder ditangani dengan
-    benar. **Branch remote** yang sudah di-fetch tampil di lembar yang sama;
-    ketuk untuk membuat branch lokal lalu berpindah ke sana (tab editor
-    ditutup supaya tidak menimpa file baru).
+    **buat branch**, **gabungkan branch lain ke branch aktif** (ikon merge),
+    dan **hapus branch**. Branch yang belum digabung butuh konfirmasi hapus
+    paksa. Checkout aman: perubahan pada file terlacak diblokir, file
+    untracked boleh ikut selama tidak bentrok, file yang diabaikan tidak
+    tertimpa, dan perpindahan file ↔ folder ditangani dengan benar.
+    **Branch remote** yang sudah di-fetch tampil di lembar yang sama; ketuk
+    untuk membuat branch lokal lalu berpindah ke sana (tab editor ditutup
+    supaya tidak menimpa file baru).
+  - **Merge & konflik**: branch yang digabung tanpa konflik langsung menjadi
+    merge commit dua parent. Kalau ada konflik, kartu **Merge belum selesai**
+    muncul di tab Perubahan, file teks berkonflik ditulis dengan penanda Git
+    standar (`<<<<<<< HEAD`, `=======`, `>>>>>>> nama-branch`), dan pesan
+    commit terisi otomatis. Edit file lewat menu file/editor, kembali ke Git,
+    lalu ketuk **Tandai selesai** pada file tersebut (atau **Stage semua**);
+    ulangi untuk semua konflik sampai tombol **Selesaikan merge** aktif, lalu
+    commit untuk membuat merge commit. **Batalkan merge** mengembalikan file
+    dan index ke commit terakhir. Tab editor ditutup saat merge mengubah file
+    supaya isi lama tidak menimpa hasil merge.
   - Di lembar yang sama ada bagian **Tag** untuk melihat tag lokal, membuat
     **tag ringan** atau **tag beranotasi** (dengan pesan), serta menghapus tag.
     Tag juga bisa dibuat langsung dari commit tertentu di tab **Riwayat**;
@@ -426,13 +442,17 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
     `refs/remotes/origin/*` serta symref `origin/HEAD` tanpa mengubah file
     proyek. Branch remote yang belum ada secara lokal muncul di lembar
     **Branch**; ketuk untuk mengambilnya sebagai branch lokal dan berpindah.
-    **Pull** menjalankan fetch lalu memajukan branch aktif hanya kalau
-    bisa **fast-forward**; perubahan pada file terlacak atau file untracked
-    yang bentrok memblokir pull, dan tab editor ditutup setelah berhasil.
-    Kalau branch lokal dan remote sudah berbeda (ada commit di kedua sisi),
-    pull ditolak dengan pesan jelas. **Push** mengirim commit branch aktif ke
-    remote; kalau remote punya commit yang belum digabung, push ditolak dan
-    aplikasi menawarkan **Push paksa** dengan peringatan.
+    **Pull** menjalankan fetch lalu memajukan branch aktif dengan
+    **fast-forward** bila bisa. Kalau branch lokal dan remote sudah berbeda
+    (ada commit di kedua sisi), pull menggabungkannya dengan **merge tiga
+    arah**: perubahan yang tidak bentrok digabung otomatis dan merge commit
+    dibuat; konflik ditandai di file dan ditampilkan di kartu merge untuk
+    diselesaikan manual. Perubahan pada file terlacak atau file untracked
+    yang bentrok memblokir pull, dan tab editor ditutup setelah file berubah.
+    **Push** mengirim commit branch aktif ke remote; kalau remote punya commit
+    yang belum digabung, push ditolak dan aplikasi menawarkan **Push paksa**
+    dengan peringatan. Pull dan push ditolak selama merge yang tertunda belum
+    diselesaikan atau dibatalkan.
   - Remote memakai protokol smart v0 (`git-upload-pack` dan
     `git-receive-pack`): lewat `dart:io HttpClient` untuk HTTP(S), atau kanal
     exec `dartssh2` untuk SSH. Dengan begitu clone dari GitHub/GitLab (yang
@@ -712,6 +732,7 @@ lib/
 │   ├── ssh_profile.dart         # profil SSH, known-hosts, validasi
 │   ├── sftp_path.dart           # normalisasi path remote SFTP
 │   ├── remote_file.dart         # referensi file remote + path cache
+│   ├── git_merge.dart           # merge teks tiga arah + penanda konflik
 │   ├── large_file.dart          # batas ukuran + heuristik file berat
 │   └── file_utils.dart          # helper nama file, ukuran, indentasi
 ├── models/
@@ -817,11 +838,15 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
 - Belum ada terminal atau reorder tab. Git sudah mendukung staging, branch,
   amend, undo, restore, pemilih branch remote, **tag lokal (ringan dan
-  beranotasi) beserta sinkronisasi tag remote**, serta **clone/fetch/pull/push
-  remote HTTPS dan SSH**; pull masih **fast-forward saja** (belum ada merge
-  atau penanganan konflik).
-  Commit baru ditulis sebagai objek lepas (objek pack lokal dari `git gc`
-  tetap bisa dibaca), dan submodule dilewati saat checkout.
+  beranotasi) beserta sinkronisasi tag remote**, **merge tiga arah dengan
+  penanda konflik dan pembatalan merge**, serta **clone/fetch/pull/push remote
+  HTTPS dan SSH**. Merge teks berbasis baris untuk file UTF-8 sampai 2 MB;
+  file biner/lebih besar dan konflik hapus/ubah dipertahankan salah satu
+  sisinya dan tetap ditandai konflik untuk dipilih manual. Deteksi rename
+  belum ada (rename dapat menjadi konflik hapus/ubah), dan riwayat mengikuti
+  jalur utama (first-parent) setelah merge. Commit baru ditulis sebagai objek
+  lepas (objek pack lokal dari `git gc` tetap bisa dibaca), dan submodule
+  dilewati saat checkout.
 - Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
   menyalin folder pilihan (bukan menautkannya), jadi perubahan pada folder
   asli tidak otomatis masuk ke proyek. Untuk memindahkan proyek, gunakan
@@ -859,13 +884,12 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   hemat baterai ekstrem; notifikasi Android 13+ butuh izin.
 - **Remote Git** mendukung HTTP(S) dengan token Basic (disarankan HTTPS; HTTP
   hanya untuk server lokal/tepercaya) dan SSH memakai profil SSH aplikasi yang
-  host:port-nya cocok; belum ada shallow clone atau penanganan konflik merge.
-  Tag yang sudah ada di remote dengan nama sama tetapi isi berbeda tidak
-  ditimpa otomatis saat fetch; hapus ubah manual atau push paksa lewat alur
-  terpisah. Pull hanya fast-forward; bila branch berbeda dari remote, selesaikan
-  manual di komputer atau push branch lain. Token dan ID profil SSH disimpan
-  di preferensi aplikasi per host, jadi jangan gunakan perangkat bersama untuk
-  repositori privat.
+  host:port-nya cocok; belum ada shallow clone, Git LFS, atau SSH agent.
+  Konflik merge diselesaikan manual di layar Git (lihat keterbatasan merge di
+  atas). Tag yang sudah ada di remote dengan nama sama tetapi isi berbeda
+  tidak ditimpa otomatis saat fetch; hapus ubah manual atau push paksa lewat
+  alur terpisah. Token dan ID profil SSH disimpan di preferensi aplikasi per
+  host, jadi jangan gunakan perangkat bersama untuk repositori privat.
 - Riwayat file disimpan di penyimpanan aplikasi (bukan di workspace), maksimal
   20 snapshot per file, dan tidak ikut saat ekspor ZIP.
 - APK release memakai **development signing key tetap** di
@@ -885,7 +909,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Dukungan format JSX/TSX dan **rapikan seluruh proyek** sekaligus.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
-- Git remote lanjutan (merge/konflik, SSH key).
+- Git lanjutan (deteksi rename, Git LFS, shallow clone, SSH agent).
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin deklaratif untuk tema/snippet/template.
 
@@ -911,6 +935,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | File di server berubah saat tab remote dibuka | ikon awan berubah menjadi tanda sinkronisasi bermasalah. Ketuk ikon → pilih **Muat ulang dari server** untuk mengambil versi server, atau **Timpa versi server** untuk memakai isi editor |
 | Remote SSH menolak / "Profil SSH ... tidak cocok" | pastikan URL memakai host:port yang sama dengan profil SSH di menu SSH / SFTP dan kunci host sudah diverifikasi dengan membuka sesi ke host itu sekali. Profil dengan kunci privat harus berisi kunci + passphrase yang benar |
 | File remote tidak mau dibuka di editor | hanya file teks sampai 2 MB. File lebih besar atau biner silakan **Unduh ke proyek** lalu buka dari pohon proyek |
+| Pull atau merge menghasilkan konflik | buka file yang ditandai di kartu **Merge belum selesai**, selesaikan bagian `<<<<<<<` / `=======` / `>>>>>>>`, lalu ketuk **Tandai selesai** (atau **Stage semua**). Setelah semua konflik ditandai selesai, tekan **Selesaikan merge** untuk membuat merge commit. Untuk membatalkan seluruh merge, tekan **Batalkan merge** |
+| Tombol Selesaikan merge tidak aktif | masih ada file konflik yang belum di-stage/ditandai selesai. Selesaikan semuanya lalu ketuk **Tandai selesai** pada tiap file atau **Stage semua**. File biner/file >2 MB tidak punya penanda: pilih versi yang diinginkan di file, atau hapus file untuk memilih sisi yang menghapus, lalu stage |
+| Pull/push ditolak karena merge belum selesai | selesaikan konflik lalu commit, atau tekan **Batalkan merge**, sebelum pull/push berikutnya |
 | "Gagal membuka Git: Illegal argument in isolate message" | sudah diperbaiki di v1.23.2: operasi Git kini memakai `GitWorker` statis yang hanya mengirim argumen primitif ke isolate; perbarui APK |
 | Git tidak bisa diinisialisasi / error saat menekan Inisialisasi | mulai v1.21 inisialisasi berjalan langsung tanpa isolate dan bagian opsional yang gagal tidak lagi membatalkan seluruh layar; coba lagi setelah memastikan folder proyek bisa ditulis |
 | Update APK ditolak "App not installed" | signature APK lama berbeda. Ekspor ZIP proyek, uninstall sekali, install APK baru, lalu impor. Mulai v1.20.1 signing key stabil sehingga update berikutnya tidak perlu uninstall |

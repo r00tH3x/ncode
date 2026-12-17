@@ -739,7 +739,7 @@ void main() {
       expect(server.errors, isEmpty);
     });
 
-    test('pull divergen ditolak, push non-fast-forward butuh paksa', () async {
+    test('pull divergen menggabungkan otomatis lalu push berhasil', () async {
       await _writeRepoFile(seed, 'a.txt', 'satu\n');
       await seed.commitAll('Awal');
       final clone = await cloneRepository(
@@ -752,26 +752,101 @@ void main() {
       await _writeRepoFile(repo, 'lokal.txt', 'lokal\n');
       final localCommit = await repo.commitAll('Lokal');
       await _writeRepoFile(seed, 'remote.txt', 'remote\n');
-      await seed.commitAll('Remote');
+      final remoteCommit = await seed.commitAll('Remote');
+
+      await expectLater(
+        remote.push(),
+        throwsA(isA<GitNonFastForward>()),
+      );
+      expect(await repo.headCommit(), localCommit.hash);
+
+      final pull = await remote.pull();
+      expect(pull.fastForwarded, isFalse);
+      expect(pull.merged, isTrue);
+      expect(pull.conflicted, isFalse);
+      expect(pull.conflicts, isEmpty);
+      expect(pull.localAhead, isFalse);
+      expect(pull.commitHash, isNotNull);
+      expect(await repo.headCommit(), pull.commitHash);
+      expect(
+        await repo.commitParents(pull.commitHash!),
+        <String>[localCommit.hash, remoteCommit.hash],
+      );
+      expect(
+        await File('${repo.rootPath}/lokal.txt').readAsString(),
+        'lokal\n',
+      );
+      expect(
+        await File('${repo.rootPath}/remote.txt').readAsString(),
+        'remote\n',
+      );
+      expect((await repo.status()).isClean, isTrue);
+
+      final pushed = await remote.push();
+      expect(pushed.alreadyUpToDate, isFalse);
+      expect(pushed.newHash, pull.commitHash);
+      expect(await seed.headCommit(), pull.commitHash);
+      expect(
+        await repo.refHash('refs/remotes/origin/main'),
+        pull.commitHash,
+      );
+      expect(server.errors, isEmpty);
+    });
+
+    test('pull divergen dengan konflik ditandai lalu bisa diselesaikan',
+        () async {
+      await _writeRepoFile(seed, 'konflik.txt', 'awal\n');
+      await seed.commitAll('Awal');
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/clone',
+        url: server.remoteUrl,
+      );
+      final repo = clone.repository;
+      final remote = GitRemote(repo);
+
+      await _writeRepoFile(repo, 'konflik.txt', 'versi lokal\n');
+      final localCommit = await repo.commitAll('Lokal');
+      await _writeRepoFile(seed, 'konflik.txt', 'versi remote\n');
+      final remoteCommit = await seed.commitAll('Remote');
+
+      final pull = await remote.pull();
+      expect(pull.merged, isFalse);
+      expect(pull.conflicted, isTrue);
+      expect(pull.conflicts, <String>['konflik.txt']);
+      expect(pull.commitHash, isNull);
+      expect(pull.newHash, localCommit.hash);
+      expect(await repo.headCommit(), localCommit.hash);
+      final state = await repo.mergeState();
+      expect(state, isNotNull);
+      expect(state!.conflicts, <String>['konflik.txt']);
+      final marked = await File('${repo.rootPath}/konflik.txt').readAsString();
+      expect(marked, contains('<<<<<<< HEAD'));
+      expect(marked, contains('>>>>>>> origin/main'));
 
       await expectLater(
         remote.pull(),
         throwsA(isA<GitRemoteException>()),
       );
-      expect(await repo.headCommit(), localCommit.hash);
       await expectLater(
         remote.push(),
-        throwsA(isA<GitNonFastForward>()),
+        throwsA(isA<GitRemoteException>()),
       );
 
-      final forced = await remote.push(force: true);
-      expect(forced.alreadyUpToDate, isFalse);
-      expect(forced.createdBranch, isFalse);
-      expect(forced.sentObjects, greaterThan(0));
-      expect(await seed.headCommit(), localCommit.hash);
+      await _writeRepoFile(repo, 'konflik.txt', 'hasil gabungan\n');
+      await repo.stageFile('konflik.txt');
+      final mergeCommit = await repo.commitStaged('Gabung remote');
       expect(
-        await repo.refHash('refs/remotes/origin/main'),
-        localCommit.hash,
+        await repo.commitParents(mergeCommit.hash),
+        <String>[localCommit.hash, remoteCommit.hash],
+      );
+      expect(await repo.mergeState(), isNull);
+      expect((await repo.status()).isClean, isTrue);
+      final pushed = await remote.push();
+      expect(pushed.newHash, mergeCommit.hash);
+      expect(await seed.headCommit(), mergeCommit.hash);
+      expect(
+        await seed.fileAtHead('konflik.txt'),
+        utf8.encode('hasil gabungan\n'),
       );
       expect(server.errors, isEmpty);
     });

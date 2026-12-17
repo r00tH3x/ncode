@@ -35,6 +35,7 @@ class _GitScreenState extends State<GitScreen> {
   List<GitBranchInfo> _branches = const <GitBranchInfo>[];
   List<GitTagInfo> _tags = const <GitTagInfo>[];
   Map<String, String> _remoteBranches = const <String, String>{};
+  GitMergeState? _mergeState;
   ({String name, String email})? _user;
   bool _loading = true;
   bool _working = false;
@@ -82,6 +83,7 @@ class _GitScreenState extends State<GitScreen> {
       List<GitBranchInfo> branches = const <GitBranchInfo>[];
       List<GitTagInfo> tags = const <GitTagInfo>[];
       Map<String, String> remoteBranches = const <String, String>{};
+      GitMergeState? mergeState;
       ({String name, String email})? user;
       String? remoteUrl;
       var credentials = const GitRemoteCredentials();
@@ -99,6 +101,10 @@ class _GitScreenState extends State<GitScreen> {
           () => GitWorker.tags(path),
           const <GitTagInfo>[],
         );
+        mergeState = await _optional<GitMergeState?>(
+          () => GitWorker.mergeState(path),
+          null,
+        );
         remoteBranches = await _optional(
           () => GitWorker.remoteBranches(path),
           const <String, String>{},
@@ -115,6 +121,9 @@ class _GitScreenState extends State<GitScreen> {
       if (!mounted) {
         return;
       }
+      if (mergeState != null && _message.text.trim().isEmpty) {
+        _message.text = mergeState.message;
+      }
       setState(() {
         _initialized = initialized;
         _status = status;
@@ -122,6 +131,7 @@ class _GitScreenState extends State<GitScreen> {
         _branches = branches;
         _tags = tags;
         _remoteBranches = remoteBranches;
+        _mergeState = mergeState;
         _user = user;
         _remoteUrl = remoteUrl;
         _credentials = credentials;
@@ -225,6 +235,9 @@ class _GitScreenState extends State<GitScreen> {
     if (error is GitBranchNotMerged) {
       return context.tr(error.message, error.args);
     }
+    if (error is GitMergeConflictPending) {
+      return context.tr(error.message, error.args);
+    }
     if (error is GitObjectException) {
       return context.tr(error.message, error.args);
     }
@@ -234,9 +247,11 @@ class _GitScreenState extends State<GitScreen> {
     return '$error';
   }
 
-  Future<void> _stage(GitStatusEntry entry) async {
+  Future<void> _stage(GitStatusEntry entry) => _stagePath(entry.path);
+
+  Future<void> _stagePath(String entryPath) async {
     final path = _rootPath!;
-    await _run(() => GitWorker.stageFile(path, entry.path));
+    await _run(() => GitWorker.stageFile(path, entryPath));
   }
 
   Future<void> _unstage(GitStatusEntry entry) async {
@@ -305,8 +320,17 @@ class _GitScreenState extends State<GitScreen> {
       _showError(context.tr('Pesan commit masih kosong'));
       return;
     }
+    if (_mergeState?.conflicts.isNotEmpty == true) {
+      _showError(
+        context.tr(
+          'Masih ada {count} file konflik. Selesaikan lalu stage file tersebut dulu.',
+          {'count': _mergeState!.conflicts.length},
+        ),
+      );
+      return;
+    }
     final staged = _status?.staged.length ?? 0;
-    if (staged == 0) {
+    if (staged == 0 && _mergeState == null) {
       _showError(context.tr('Stage dulu file yang ingin di-commit'));
       return;
     }
@@ -580,6 +604,136 @@ class _GitScreenState extends State<GitScreen> {
     }
   }
 
+  Future<void> _mergeBranch(String branchName) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Gabungkan branch?')),
+        content: Text(
+          dialogContext.tr(
+            'Branch "{name}" akan digabung ke branch aktif. Konflik (bila ada) ditandai agar bisa diselesaikan manual.',
+            {'name': branchName},
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Gabungkan')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final session = context.read<EditorSession>();
+    final result = await _run(
+      () => GitWorker.mergeBranch(_rootPath!, branchName),
+      progress: true,
+      progressLabel: context.tr('Menggabungkan branch {name}…', {
+        'name': branchName,
+      }),
+    );
+    if (result == null || !mounted) {
+      return;
+    }
+    if (result.conflicted) {
+      await session.closeAll();
+      if (!mounted) {
+        return;
+      }
+      await _reload(silent: true);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              'Merge menghasilkan konflik di {count} file. Selesaikan penanda konflik lalu commit.',
+              {'count': result.conflicts.length},
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (result.merged || result.fastForwarded) {
+      await session.closeAll();
+      if (!mounted) {
+        return;
+      }
+      await _reload(silent: true);
+      if (!mounted) {
+        return;
+      }
+      final hash = (result.commitHash ?? '').length >= 7
+          ? result.commitHash!.substring(0, 7)
+          : result.commitHash ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Branch {name} digabung ke branch aktif ({hash})', {
+              'name': branchName,
+              'hash': hash,
+            }),
+          ),
+        ),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.tr('Branch {name} sudah tergabung', {'name': branchName}),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _abortMerge() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Batalkan merge?')),
+        content: Text(
+          dialogContext.tr(
+            'Semua perubahan hasil merge dan konflik akan dibuang. File kembali ke commit terakhir.',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Tidak')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Batalkan merge')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    await context.read<EditorSession>().closeAll();
+    final path = _rootPath!;
+    final aborted = await _run<bool>(() async {
+      await GitWorker.abortMerge(path);
+      return true;
+    });
+    if (aborted == true && mounted) {
+      _message.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('Merge dibatalkan'))),
+      );
+    }
+  }
+
   Future<void> _editRemote() async {
     final result = await showRemoteFormDialog(
       context,
@@ -682,7 +836,46 @@ class _GitScreenState extends State<GitScreen> {
       if (result == null || !mounted) {
         return;
       }
-      if (result.fastForwarded) {
+      if (result.conflicted) {
+        await session.closeAll();
+        if (!mounted) {
+          return;
+        }
+        await _reload(silent: true);
+        if (!mounted) {
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr(
+                'Pull menghasilkan konflik di {count} file. Selesaikan penanda konflik lalu commit.',
+                {'count': result.conflicts.length},
+              ),
+            ),
+          ),
+        );
+      } else if (result.merged) {
+        await session.closeAll();
+        if (!mounted) {
+          return;
+        }
+        await _reload(silent: true);
+        if (!mounted) {
+          return;
+        }
+        final mergedHash =
+            (result.commitHash ?? result.newHash).substring(0, 7);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('Pull selesai: merge commit {hash} dibuat', {
+                'hash': mergedHash,
+              }),
+            ),
+          ),
+        );
+      } else if (result.fastForwarded) {
         await session.closeAll();
         if (!mounted) {
           return;
@@ -1085,13 +1278,26 @@ class _GitScreenState extends State<GitScreen> {
                         },
                   trailing: branch.isCurrent
                       ? null
-                      : IconButton(
-                          tooltip: context.tr('Hapus branch'),
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () {
-                            Navigator.of(sheetContext).pop();
-                            _deleteBranch(branch.name);
-                          },
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            IconButton(
+                              tooltip: context.tr('Gabungkan ke branch aktif'),
+                              icon: const Icon(Icons.merge_type),
+                              onPressed: () {
+                                Navigator.of(sheetContext).pop();
+                                _mergeBranch(branch.name);
+                              },
+                            ),
+                            IconButton(
+                              tooltip: context.tr('Hapus branch'),
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () {
+                                Navigator.of(sheetContext).pop();
+                                _deleteBranch(branch.name);
+                              },
+                            ),
+                          ],
                         ),
                 ),
               const Divider(height: 1),
@@ -1184,7 +1390,9 @@ class _GitScreenState extends State<GitScreen> {
                   leading: const Icon(Icons.call_received),
                   title: Text(context.tr('Pull dari remote')),
                   subtitle: Text(
-                    context.tr('Tarik perubahan dengan fast-forward aman'),
+                    context.tr(
+                      'Tarik perubahan; konflik ditandai untuk diselesaikan',
+                    ),
                   ),
                   onTap: _working
                       ? null
@@ -1853,12 +2061,12 @@ class _GitScreenState extends State<GitScreen> {
                   const PopupMenuDivider(),
                   PopupMenuItem<String>(
                     value: 'amend',
-                    enabled: _log.isNotEmpty,
+                    enabled: _log.isNotEmpty && _mergeState == null,
                     child: Text(menuContext.tr('Amend commit terakhir')),
                   ),
                   PopupMenuItem<String>(
                     value: 'undo',
-                    enabled: _log.isNotEmpty,
+                    enabled: _log.isNotEmpty && _mergeState == null,
                     child: Text(menuContext.tr('Batalkan commit terakhir')),
                   ),
                   const PopupMenuDivider(),
@@ -2027,16 +2235,105 @@ class _GitScreenState extends State<GitScreen> {
     );
   }
 
+  Widget _buildMergeCard(BuildContext context, GitMergeState state) {
+    final scheme = Theme.of(context).colorScheme;
+    final conflicts = state.conflicts;
+    final hasConflicts = conflicts.isNotEmpty;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.merge_type,
+                  color: hasConflicts ? scheme.error : scheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.tr('Merge belum selesai'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              conflicts.isEmpty
+                  ? context.tr(
+                      'Semua konflik sudah di-stage. Commit untuk menyelesaikan merge.',
+                    )
+                  : context.tr(
+                      '{count} file konflik perlu diselesaikan. Edit file bertanda <<<<<<< / ======= / >>>>>>>, lalu stage file tersebut.',
+                      {'count': conflicts.length},
+                    ),
+            ),
+            if (hasConflicts) ...<Widget>[
+              const SizedBox(height: 6),
+              for (final path in conflicts)
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        '• $path',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: _working ? null : () => _stagePath(path),
+                      icon: const Icon(Icons.done, size: 16),
+                      label: Text(context.tr('Tandai selesai')),
+                    ),
+                  ],
+                ),
+            ],
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: <Widget>[
+                if (conflicts.isNotEmpty)
+                  OutlinedButton.icon(
+                    onPressed: _working ? null : _stageAll,
+                    icon: const Icon(Icons.done_all),
+                    label: Text(
+                      context.tr('Stage semua & tandai selesai'),
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _working ? null : _abortMerge,
+                  icon: const Icon(Icons.close),
+                  label: Text(context.tr('Batalkan merge')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildChanges(BuildContext context, GitStatus status) {
     final staged = status.staged;
     final unstaged = status.unstaged;
     final untracked = status.untracked;
+    final mergeState = _mergeState;
+    final conflictPaths = mergeState?.conflicts.toSet() ?? const <String>{};
     return RefreshIndicator(
       onRefresh: () => _reload(silent: true),
       child: ListView(
         padding: const EdgeInsets.only(bottom: 28),
         children: <Widget>[
           _buildRemoteCard(context),
+          if (mergeState != null) _buildMergeCard(context, mergeState),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Row(
@@ -2051,7 +2348,9 @@ class _GitScreenState extends State<GitScreen> {
                 Expanded(
                   child: Text(
                     status.isClean
-                        ? context.tr('Tidak ada perubahan')
+                        ? mergeState != null
+                            ? context.tr('Merge menunggu diselesaikan')
+                            : context.tr('Tidak ada perubahan')
                         : context.tr('{count} file berubah', {
                             'count': status.entries.length,
                           }),
@@ -2081,14 +2380,20 @@ class _GitScreenState extends State<GitScreen> {
               children: <Widget>[
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: _working || staged.isEmpty ? null : _commit,
+                    onPressed: _working ||
+                            (_mergeState?.conflicts.isNotEmpty == true) ||
+                            (staged.isEmpty && _mergeState == null)
+                        ? null
+                        : _commit,
                     icon: const Icon(Icons.commit),
                     label: Text(
-                      staged.isEmpty
-                          ? context.tr('Commit file ter-stage')
-                          : context.tr('Commit {count} file', {
-                              'count': staged.length,
-                            }),
+                      _mergeState != null && staged.isEmpty
+                          ? context.tr('Selesaikan merge')
+                          : staged.isEmpty
+                              ? context.tr('Commit file ter-stage')
+                              : context.tr('Commit {count} file', {
+                                  'count': staged.length,
+                                }),
                     ),
                   ),
                 ),
@@ -2135,9 +2440,18 @@ class _GitScreenState extends State<GitScreen> {
             ),
             for (final entry in unstaged)
               ListTile(
-                leading: _changeIcon(entry.unstaged!),
+                leading: conflictPaths.contains(entry.path)
+                    ? Icon(
+                        Icons.warning_amber,
+                        color: Theme.of(context).colorScheme.error,
+                      )
+                    : _changeIcon(entry.unstaged!),
                 title: Text(entry.path),
-                subtitle: Text(_changeLabel(context, entry.unstaged!)),
+                subtitle: Text(
+                  conflictPaths.contains(entry.path)
+                      ? context.tr('Konflik — selesaikan lalu stage')
+                      : _changeLabel(context, entry.unstaged!),
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
@@ -2163,9 +2477,18 @@ class _GitScreenState extends State<GitScreen> {
             ),
             for (final entry in untracked)
               ListTile(
-                leading: _changeIcon(GitChangeKind.added),
+                leading: conflictPaths.contains(entry.path)
+                    ? Icon(
+                        Icons.warning_amber,
+                        color: Theme.of(context).colorScheme.error,
+                      )
+                    : _changeIcon(GitChangeKind.added),
                 title: Text(entry.path),
-                subtitle: Text(context.tr('File baru')),
+                subtitle: Text(
+                  conflictPaths.contains(entry.path)
+                      ? context.tr('Konflik — selesaikan lalu stage')
+                      : context.tr('File baru'),
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
@@ -2184,7 +2507,7 @@ class _GitScreenState extends State<GitScreen> {
                 onTap: () => _showStatusDiff(entry, staged: false),
               ),
           ],
-          if (status.isClean)
+          if (status.isClean && mergeState == null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
               child: Text(
