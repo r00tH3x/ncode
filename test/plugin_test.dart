@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ncode/core/builtin_plugins.dart';
 import 'package:ncode/core/plugin.dart';
+import 'package:ncode/core/plugin_script.dart';
 
 Uint8List buildZip(Map<String, String> files) {
   final archive = Archive();
@@ -533,6 +535,67 @@ void main() {
         () => parsePluginFiles(files),
         throwsA(isA<PluginFormatException>()),
       );
+    });
+  });
+  group('plugin bawaan', () {
+    test('katalog berisi plugin resmi yang valid dan unik', () {
+      expect(kBuiltinPlugins, isNotEmpty);
+      final ids = <String>{};
+      for (final decoded in kBuiltinPlugins) {
+        final plugin = decoded.definition;
+        expect(ids.add(plugin.id), isTrue, reason: plugin.id);
+        expect(plugin.name, isNotEmpty);
+        expect(plugin.isEmpty, isFalse);
+        expect(decoded.files.containsKey('plugin.json'), isTrue);
+      }
+      expect(
+        isBuiltinPluginId('ncode.tema.resmi'),
+        isTrue,
+      );
+      expect(builtinPluginById('ncode.tema.resmi')?.definition.themes,
+          hasLength(3));
+      expect(builtinPluginById('ncode.snippet.web')?.definition.snippets,
+          isNotEmpty);
+      expect(builtinPluginById('ncode.template.pro')?.definition.templates,
+          hasLength(2));
+      expect(builtinPluginById('ncode.perintah.teks')?.definition.commands,
+          hasLength(8));
+      expect(builtinPluginById('tidak.ada'), isNull);
+      expect(isBuiltinPluginId('tidak.ada'), isFalse);
+    });
+
+    test('semua perintah bawaan berjalan di sandbox', () {
+      final plugin = builtinPluginById('ncode.perintah.teks')!;
+      PluginCommandDefinition command(String id) =>
+          plugin.definition.commands.firstWhere((item) => item.id == id);
+
+      PluginScriptOutcome run(String id, String text) {
+        return runPluginScript(
+          command(id).source,
+          environment: PluginScriptEnvironment(text: text),
+        );
+      }
+
+      expect(run('urutkan-baris', 'c\na\nb').text, 'a\nb\nc');
+      expect(run('balik-baris', 'a\nb\nc').text, 'c\nb\na');
+      expect(run('hapus-baris-kosong', 'a\n\n \nc').text, 'a\nc');
+      expect(run('hapus-duplikat', 'a\nb\na\nc\nb').text, 'a\nb\nc');
+      expect(run('rapikan-spasi', '  a  b  \n c ').text, 'a b\nc');
+      expect(run('nomor-baris', 'a\nb').text, '1. a\n2. b');
+      expect(run('huruf-besar', 'Halo').text, 'HALO');
+      expect(run('huruf-kecil', 'Halo').text, 'halo');
+    });
+
+    test('template bawaan memakai path file yang aman', () {
+      final plugin = builtinPluginById('ncode.template.pro')!;
+      for (final template in plugin.definition.templates) {
+        expect(template.files, isNotEmpty);
+        for (final file in template.files) {
+          expect(file.path.startsWith('/'), isFalse);
+          expect(file.path.contains('..'), isFalse);
+          expect(file.content, isNotEmpty);
+        }
+      }
     });
   });
 }

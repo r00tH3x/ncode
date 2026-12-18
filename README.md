@@ -5,8 +5,8 @@ offline**, **Emmet**, **find & replace**, **quick open**, **pencarian seluruh
 proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **riwayat file**, **live preview**, **pohon proyek di dalam editor**,
 **dukungan JSX/TSX**, **formatter seluruh proyek**, **terminal lokal**,
-**plugin deklaratif**, **SQLite Studio**, **SSH/SFTP client**, dan
-**antarmuka dua bahasa** (Indonesia / English).
+**plugin deklaratif** (bawaan maupun impor ZIP sendiri), **SQLite Studio**,
+**SSH/SFTP client**, dan **antarmuka dua bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
@@ -70,8 +70,8 @@ sendiri).
   JavaScript, TypeScript, **JSX, dan TSX**. Indentasi + pemecahan baris
   dirapikan, isi string/komentar/template/regex, `<pre>`/`<script>`, tag dan
   ekspresi JSX (`{...}`) tetap aman, dan hasilnya bisa di-undo.
-- **Rapikan seluruh proyek** — menu **⋮ → Rapikan seluruh proyek** di beranda
-  atau editor menampilkan konfirmasi, menyimpan perubahan yang tertunda,
+- **Rapikan seluruh proyek** — **Pengaturan → Workspace → Rapikan seluruh
+  proyek** menampilkan konfirmasi, menyimpan perubahan yang tertunda,
   merapikan semua file yang didukung (maks. 512 KB per file), menulis tiap file
   lewat file sementara yang aman, lalu menampilkan ringkasan file yang
   dirapikan, sudah rapi, dilewati, atau gagal. File biner dan bahasa yang belum
@@ -159,7 +159,9 @@ sendiri).
   offline untuk operasi lokal tanpa binary Git; aturan
   `.gitignore`/`.git/info/exclude`, symlink, mode executable, dan objek pack
   lokal (`git gc`) ikut didukung, sehingga commit tetap kompatibel dengan Git
-  biasa. Nama/email author bisa diatur dari layar Git.
+  biasa. **Deteksi rename** menampilkan file yang dipindah/diganti nama sebagai
+  satu perubahan (`Renamed · from ...`) di status, staging, dan riwayat commit.
+  Nama/email author bisa diatur dari layar Git.
 - **Environment HTTP** — simpan base URL, token, dan variabel lain untuk
   **Development / Staging / Production**. Pilih environment dari layar HTTP
   client; nilainya menimpa variabel file tanpa mengedit `.http`. Variabel
@@ -170,12 +172,16 @@ sendiri).
   file yang sudah ada.
 - **Snippet buatan sendiri** — simpan potongan kode dengan kata kunci, bahasa,
   dan penanda kursor `$0`. Snippet muncul di autocomplete bersama saran bawaan.
-- **Plugin + perintah sandbox** — impor ZIP berisi `plugin.json` untuk
-  menambah tema editor, snippet, template proyek, dan perintah **Ncode
-  Script** (`.ncs`). Plugin bisa diaktifkan, dinonaktifkan, ditimpa, atau
-  dihapus dari **Pengaturan → Plugin**. Script berjalan di sandbox murni
-  Dart tanpa akses file, jaringan, atau proses; plugin tidak menyentuh file
-  proyek sampai kamu memilih template plugin atau menjalankan perintahnya.
+- **Plugin + perintah sandbox** — **Pengaturan → Plugin** punya katalog
+  **Plugin tersedia** berisi plugin resmi bawaan Ncode (tema, snippet web,
+  template proyek, perintah teks sandbox) yang bisa dipasang dan dihapus
+  kapan saja untuk dikembalikan ke katalog. Kamu juga tetap bisa **Impor
+  plugin sendiri** berupa ZIP berisi `plugin.json` untuk menambah tema editor,
+  snippet, template proyek, dan perintah **Ncode Script** (`.ncs`), atau
+  mencampur keduanya. Plugin terpasang bisa dinonaktifkan, ditimpa, atau
+  dihapus. Script berjalan di sandbox murni Dart tanpa akses file, jaringan,
+  atau proses; plugin tidak menyentuh file proyek sampai kamu memilih template
+  plugin atau menjalankan perintahnya.
 - **Riwayat file lokal** — snapshot otomatis setiap kali file disimpan
   (maksimal tiap 45 detik, 20 snapshot per file). Menu **Riwayat file**
   menampilkan **diff** antara snapshot dan isi editor, lengkap dengan jumlah
@@ -244,8 +250,7 @@ sendiri).
   **Komentari / buka komentar baris**. Komentar mengikuti sintaks bahasa
   (`//`, `#`, `--`, atau `<!-- -->`), baris kosong dilewati, dan perubahan
   tetap bisa di-undo.
-- **Ukuran font:** menu **⋮ → Perbesar/Perkecil font editor** (atau atur di
-  Pengaturan).
+- **Ukuran font:** atur lewat slider **Pengaturan → Editor**.
 - **Find & replace:** ikon `search` di toolbar editor. Ketik kata kunci, lalu
   gunakan panah atas/bawah, **Ganti**, atau **Semua**. Tombol **Aa** untuk
   case-sensitive dan **.*** untuk regex.
@@ -333,8 +338,17 @@ sendiri).
 
 ### Proyek, template, impor, snippet, dan plugin
 
-Semua ada di menu **⋮** pada app bar beranda maupun editor:
+Menu **⋮** di beranda dan editor sekarang ringkas: aksi yang sering dipakai
+untuk konteks saja (ganti proyek, cari di proyek, terminal lokal, riwayat file,
+lompat ke baris, duplikat/komentar baris, perintah plugin, pintasan keyboard,
+pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
+**Pengaturan**:
 
+- **Alat proyek** di **Pengaturan → Alat proyek**: Git lokal, SQLite Studio,
+  SSH / SFTP, Snippet saya, dan daftar file HTTP.
+- **Aksi proyek** di **Pengaturan → Workspace**: Proyek (ganti proyek), Proyek
+  dari template, Impor folder/file/ZIP, Ekspor ZIP, Rapikan seluruh proyek,
+  dan Buat proyek contoh.
 - **Cari di proyek** — ketik kata kunci; aktifkan **Aa** untuk case-sensitive
   atau ikon regex untuk pola. Ketuk hasil untuk langsung membuka file.
 - **Ganti di proyek** — setelah hasil muncul, ketuk ikon **find_replace** di
@@ -344,12 +358,19 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   file/hasil yang akan diubah; hasil pencarian yang dipotong akan diberi
   peringatan. File yang sedang terbuka disimpan dulu, lalu dimuat ulang dari
   disk agar isinya tidak menimpa hasil penggantian.
-- **Proyek dari template** — pilih template; folder baru dibuat di workspace.
-- **Snippet saya** — buka untuk menambah, mengedit, atau menghapus snippet.
-  Contoh: kata kunci `logx`, isi `console.log($0);`.
-- **Kelola plugin** — ada di **⋮ → Kelola plugin** atau
-  **Pengaturan → Plugin**. Ketuk **Impor plugin**, pilih file ZIP yang berisi
-  `plugin.json` di akar atau di dalam satu folder pembungkus. Format singkat:
+- **Proyek dari template** — **Pengaturan → Workspace → Proyek dari
+  template**; pilih template; folder baru dibuat di workspace.
+- **Snippet saya** — **Pengaturan → Alat proyek → Snippet saya** untuk
+  menambah, mengedit, atau menghapus snippet. Contoh: kata kunci `logx`, isi
+  `console.log($0);`.
+- **Kelola plugin** — **Pengaturan → Plugin → Kelola plugin**. Di layar plugin
+  ada bagian **Plugin tersedia** (plugin resmi bawaan Ncode: tema, snippet,
+  template, perintah teks) dengan tombol **Pasang**, serta bagian **Plugin
+  terpasang** untuk menonaktifkan, menghapus/uninstal, atau melihat detail.
+  Plugin bawaan yang dihapus akan kembali muncul di daftar tersedia tanpa perlu
+  internet. Ketuk **Impor plugin** untuk memakai ZIP buatan sendiri yang
+  berisi `plugin.json` di akar atau di dalam satu folder pembungkus. Format
+  singkat:
 
   ```json
   {
@@ -505,7 +526,7 @@ Semua ada di menu **⋮** pada app bar beranda maupun editor:
   proyek juga ditolak, dan URL traversal `..` diblokir. Ini bukan pengganti
   server produksi: jangan memakai Basic auth dengan password yang sama
   seperti akun penting, dan jangan membuka server ke internet publik.
-- **Git lokal** — buka **⋮ → Git lokal**. Tekan **Inisialisasi Git** sekali
+- **Git lokal** — buka **Pengaturan → Alat proyek → Git lokal**. Tekan **Inisialisasi Git** sekali
   per proyek; Ncode membuat `.git` dengan branch `main` dan `.gitignore`
   awal.
 
@@ -1074,7 +1095,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Breadcrumb file, go to line, dan drag untuk reorder tab.
-- Git lanjutan (deteksi rename, Git LFS, shallow clone, SSH agent).
+- Git lanjutan: Git LFS, shallow clone, dan SSH agent (deteksi rename sudah
+  hadir di v1.34).
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin tahap 3: dukungan QuickJS/WASM atau API editor yang lebih kaya.
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/builtin_plugins.dart';
 import '../core/editor_theme.dart';
 import '../core/plugin.dart';
 
@@ -73,6 +74,11 @@ class PluginService extends ChangeNotifier {
 
   List<PluginDefinition> get enabledPlugins => _plugins
       .where((plugin) => isPluginEnabled(plugin))
+      .toList(growable: false);
+
+  /// Plugin bawaan yang belum terpasang, siap ditawarkan di katalog.
+  List<DecodedPlugin> get availableBuiltins => kBuiltinPlugins
+      .where((plugin) => !hasPlugin(plugin.definition.id))
       .toList(growable: false);
 
   bool hasPlugin(String id) => _plugins.any((plugin) => plugin.id == id);
@@ -157,7 +163,25 @@ class PluginService extends ChangeNotifier {
     Uint8List bytes, {
     bool replace = false,
   }) async {
-    final decoded = decodePluginArchive(bytes);
+    return _install(decodePluginArchive(bytes), replace: replace);
+  }
+
+  /// Memasang plugin bawaan Ncode tanpa jaringan atau file ZIP.
+  Future<PluginDefinition> installBuiltin(
+    String id, {
+    bool replace = false,
+  }) async {
+    final decoded = builtinPluginById(id);
+    if (decoded == null) {
+      throw PluginFormatException('Plugin tidak bisa dibaca.', id);
+    }
+    return _install(decoded, replace: replace);
+  }
+
+  Future<PluginDefinition> _install(
+    DecodedPlugin decoded, {
+    required bool replace,
+  }) async {
     final id = decoded.definition.id;
     if (!replace && hasPlugin(id)) {
       throw PluginFormatException('ID plugin sudah dipakai.', id);

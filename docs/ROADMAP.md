@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.33.2)
+## 1. Status sekarang (v1.34.0)
 
 Sudah jalan di source:
 
@@ -40,10 +40,11 @@ Sudah jalan di source:
   quick open, cari proyek, duplikat baris, komentar, format, pindah tab) dan
   terminal (`Tab`, panah riwayat, `Ctrl+C/L/U`), lengkap dengan dialog daftar
   pintasan,
-- **plugin deklaratif + sandbox script** — impor ZIP berisi `plugin.json`
-  untuk menambah tema, snippet, template proyek, dan perintah **Ncode Script**
-  (`.ncs`) yang berjalan di sandbox tanpa akses file/jaringan/proses; plugin
-  bisa diaktifkan/nonaktifkan/dihapus,
+- **plugin deklaratif + sandbox script** — katalog plugin resmi bawaan Ncode
+  yang bisa dipasang/uninstal kembali ke daftar tersedia, plus impor ZIP
+  `plugin.json` sendiri untuk menambah tema, snippet, template proyek, dan
+  perintah **Ncode Script** (`.ncs`) yang berjalan di sandbox tanpa akses
+  file/jaringan/proses; plugin bisa diaktifkan/nonaktifkan/dihapus,
 - tema editor dan preferensi,
 - **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
 - **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
@@ -52,7 +53,8 @@ Sudah jalan di source:
   izin "semua file",
 - **terakhir dibuka** (20 file terakhir, dengan waktu relatif) dan
   **pemulihan tab** otomatis saat aplikasi dibuka kembali,
-- **lompat ke baris** dan ubah **ukuran font editor** langsung dari menu ⋮,
+- **lompat ke baris** dari menu ⋮ dan ubah **ukuran font editor** lewat
+  slider di Pengaturan,
 - **ganti teks di file raksasa** dari penampil halaman: pencarian dan
   penggantian dilakukan per potongan tanpa memuat seluruh file, hasil ditulis
   ke file sementara lalu ditukar dengan aman,
@@ -745,8 +747,12 @@ memakainya.
 28. **v1.33 "Pintasan keyboard & terminal persisten"** — pintasan keyboard
     fisik untuk editor dan terminal, riwayat terminal persisten per proyek,
     dan pelengkapan perintah/path dengan `Tab`.
-29. **v2.0 "Git lanjutan"** — deteksi rename/Git LFS/shallow clone, SSH agent.
-30. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+29. **v1.34 "Menu rapi, plugin bawaan, rename Git"** — menu ⋮ dirampingkan
+    dengan memindahkan alat/aksi proyek ke Pengaturan, katalog plugin resmi
+    bawaan yang bisa dipasang/uninstal di samping impor ZIP sendiri, dan
+    deteksi rename di status/staging/riwayat Git.
+30. **v2.0 "Git lanjutan"** — Git LFS, shallow clone, SSH agent.
+31. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -761,7 +767,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.33.2+51` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.34.0+52` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

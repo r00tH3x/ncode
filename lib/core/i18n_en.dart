@@ -1539,4 +1539,82 @@ const Map<String, String> kEnglishText = <String, String>{
   'ID plugin sudah dipakai.': 'Plugin ID is already in use.',
   'Folder plugin belum siap.': 'Plugin folder is not ready.',
   'Plugin tidak bisa dibaca.': 'Plugin cannot be read.',
+  // Alat & pengaturan baru
+  'Daftar file HTTP': 'HTTP files',
+  'Buka dan jalankan file .http di proyek':
+      'Open and run .http files in the project',
+  'Alat proyek': 'Project tools',
+  'Lihat dan ubah database SQLite di proyek':
+      'Browse and edit SQLite databases in the project',
+  'Kelola koneksi dan profil SSH / SFTP':
+      'Manage SSH / SFTP connections and profiles',
+  'Kelola snippet pribadi untuk autocomplete':
+      'Manage personal snippets for autocomplete',
+  'Buat proyek baru dari template bawaan atau plugin':
+      'Create a new project from a built-in or plugin template',
+  'Format file proyek yang didukung sekaligus':
+      'Format supported project files at once',
+  // Katalog plugin bawaan
+  'Bawaan': 'Built-in',
+  'Uninstal': 'Uninstall',
+  'Pasang': 'Install',
+  'Belum ada plugin terpasang': 'No plugins installed yet',
+  'Impor plugin sendiri': 'Import your own plugin',
+  'Plugin tersedia': 'Available plugins',
+  'Plugin resmi Ncode. Pasang yang kamu butuhkan, lalu hapus kapan saja untuk mengembalikannya ke daftar tersedia.':
+      'Official Ncode plugins. Install what you need, then remove it any '
+          'time to return it to the available list.',
+  'Pilih plugin bawaan di bawah, atau impor ZIP plugin buatan sendiri. Semua plugin bisa dinonaktifkan dan dihapus tanpa mengubah file proyek.':
+      'Pick a built-in plugin below, or import your own plugin ZIP. Every '
+          'plugin can be disabled and removed without touching project files.',
+  'Tema Resmi Ncode': 'Ncode Official Themes',
+  'Tiga tema editor tambahan: Senja, Samudra, dan Hutan.':
+      'Three extra editor themes: Senja, Samudra, and Hutan.',
+  'Snippet Web Ncode': 'Ncode Web Snippets',
+  'Snippet HTML, CSS, JavaScript, Python, SQL, dan Dart untuk mengetik lebih cepat.':
+      'HTML, CSS, JavaScript, Python, SQL, and Dart snippets for faster typing.',
+  'Template Proyek Ncode': 'Ncode Project Templates',
+  'Dua template siap pakai: portofolio pribadi dan dashboard admin.':
+      'Two ready-to-use templates: a personal portfolio and an admin dashboard.',
+  'Perintah Teks Ncode': 'Ncode Text Commands',
+  'Perintah sandbox untuk merapikan teks: urutkan baris, hapus duplikat, nomor baris, dan lainnya.':
+      'Sandbox commands to tidy text: sort lines, remove duplicates, number '
+          'lines, and more.',
+  'Urutkan baris A-Z': 'Sort lines A-Z',
+  'Urutkan seluruh baris dokumen dari A ke Z':
+      'Sort every line in the document from A to Z',
+  'Baris diurutkan A-Z.': 'Lines sorted A-Z.',
+  'Balik urutan baris': 'Reverse line order',
+  'Balik urutan baris dari bawah ke atas': 'Reverse lines from bottom to top',
+  'Urutan baris dibalik.': 'Line order reversed.',
+  'Hapus baris kosong': 'Remove blank lines',
+  'Buang baris yang hanya berisi spasi': 'Drop lines that contain only spaces',
+  'Baris kosong dihapus.': 'Blank lines removed.',
+  'Hapus baris duplikat': 'Remove duplicate lines',
+  'Simpan hanya kemunculan pertama setiap baris':
+      'Keep only the first occurrence of each line',
+  'Baris duplikat dihapus.': 'Duplicate lines removed.',
+  'Rapikan spasi': 'Tidy whitespace',
+  'Potong spasi tepi dan ganti spasi ganda menjadi satu':
+      'Trim edge spaces and collapse double spaces into one',
+  'Spasi baris dirapikan.': 'Line whitespace tidied.',
+  'Beri nomor baris': 'Number lines',
+  'Tambahkan nomor urut di awal setiap baris':
+      'Add a sequence number at the start of every line',
+  'Nomor baris ditambahkan.': 'Line numbers added.',
+  'Ubah ke huruf besar': 'Convert to uppercase',
+  'Ubah seluruh teks menjadi huruf besar': 'Convert all text to uppercase',
+  'Teks diubah ke huruf besar.': 'Text converted to uppercase.',
+  'Ubah ke huruf kecil': 'Convert to lowercase',
+  'Ubah seluruh teks menjadi huruf kecil': 'Convert all text to lowercase',
+  'Teks diubah ke huruf kecil.': 'Text converted to lowercase.',
+  'Portofolio Pribadi': 'Personal Portfolio',
+  'Halaman portofolio satu layar dengan proyek dan kontak':
+      'A one-page portfolio with projects and contact details',
+  'Dashboard Admin': 'Admin Dashboard',
+  'Dashboard gelap dengan kartu statistik dan tabel':
+      'A dark dashboard with stat cards and a table',
+  // Git rename
+  'Diganti nama': 'Renamed',
+  '{state} · dari {path}': '{state} · from {path}',
 };

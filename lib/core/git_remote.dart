@@ -985,7 +985,7 @@ class _GitHttpSession implements _GitSession {
             .timeout(const Duration(seconds: 40));
         request.followRedirects = false;
         request.headers.set(HttpHeaders.acceptHeader, accept);
-        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.33.2');
+        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.34.0');
         final auth = credentials.authorizationHeader;
         if (allowAuth && auth != null) {
           request.headers.set(HttpHeaders.authorizationHeader, auth);

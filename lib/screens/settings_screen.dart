@@ -9,8 +9,15 @@ import '../services/plugin_service.dart';
 import '../services/settings_service.dart';
 import '../services/workspace_service.dart';
 import 'dev_server_screen.dart';
+import 'git_screen.dart';
 import 'http_environments_screen.dart';
+import 'http_files_screen.dart';
 import 'plugin_manager_screen.dart';
+import 'project_actions.dart';
+import 'project_format_action.dart';
+import 'snippet_manager_screen.dart';
+import 'sqlite_studio_screen.dart';
+import 'ssh_connections_screen.dart';
 import 'workspaces_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -71,6 +78,80 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const HttpEnvironmentsScreen(),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.http_outlined),
+            title: Text(context.tr('Daftar file HTTP')),
+            subtitle: Text(
+              context.tr('Buka dan jalankan file .http di proyek'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const HttpFilesScreen(),
+              ),
+            ),
+          ),
+          const Divider(),
+          _SectionTitle(context.tr('Alat proyek')),
+          ListTile(
+            leading: const Icon(Icons.account_tree_outlined),
+            title: Text(context.tr('Git lokal')),
+            subtitle: Text(
+              context.tr(
+                'Git lokal berjalan sepenuhnya offline di dalam proyek. Buat commit untuk menyimpan titik pulih, lihat diff, dan kembalikan file ke versi sebelumnya. Tidak perlu akun.',
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const GitScreen(),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: Text(context.tr('SQLite Studio')),
+            subtitle: Text(
+              context.tr('Lihat dan ubah database SQLite di proyek'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SqliteStudioScreen(
+                  projectRoot: workspace.rootPath,
+                  projectName: workspace.activeWorkspaceName,
+                ),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.terminal_outlined),
+            title: Text(context.tr('SSH / SFTP')),
+            subtitle: Text(
+              context.tr('Kelola koneksi dan profil SSH / SFTP'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const SshConnectionsScreen(),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.code_outlined),
+            title: Text(context.tr('Snippet saya')),
+            subtitle: Text(
+              context.tr('Kelola snippet pribadi untuk autocomplete'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const SnippetManagerScreen(),
               ),
             ),
           ),
@@ -171,7 +252,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              title: Text(option.label),
+              title: Text(context.tr(option.label)),
               subtitle: Text(
                 option.id.startsWith(kPluginThemeIdPrefix)
                     ? '${context.tr(option.isDark ? 'Tema gelap' : 'Tema terang')} · ${context.tr('Plugin')}'
@@ -215,6 +296,48 @@ class SettingsScreen extends StatelessWidget {
                 builder: (_) => const WorkspacesScreen(),
               ),
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.auto_awesome_mosaic_outlined),
+            title: Text(context.tr('Proyek dari template')),
+            subtitle: Text(
+              context.tr('Buat proyek baru dari template bawaan atau plugin'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => newProjectFromTemplate(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.drive_folder_upload_outlined),
+            title: Text(context.tr('Impor folder')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => importProjectFolder(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.note_add_outlined),
+            title: Text(context.tr('Impor file')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => importProjectFiles(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_zip_outlined),
+            title: Text(context.tr('Impor ZIP')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => importProjectZip(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.archive_outlined),
+            title: Text(context.tr('Ekspor ZIP')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => exportProjectZip(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.auto_fix_high_outlined),
+            title: Text(context.tr('Rapikan seluruh proyek')),
+            subtitle: Text(
+              context.tr('Format file proyek yang didukung sekaligus'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => formatProjectWithConfirmation(context),
           ),
           ListTile(
             leading: const Icon(Icons.create_new_folder_outlined),

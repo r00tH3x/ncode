@@ -53,16 +53,18 @@ Future<PluginCommandEntry?> showPluginCommandsSheet(
                         itemBuilder: (context, index) {
                           final entry = commands[index];
                           final command = entry.command;
-                          final details = command.description.isEmpty
-                              ? entry.pluginName
-                              : '${entry.pluginName} · ${command.description}';
+                          final pluginName = context.tr(entry.pluginName);
+                          final description = context.tr(command.description);
+                          final details = description.isEmpty
+                              ? pluginName
+                              : '$pluginName · $description';
                           return ListTile(
                             leading: CircleAvatar(
                               backgroundColor: scheme.primaryContainer,
                               foregroundColor: scheme.onPrimaryContainer,
                               child: const Icon(Icons.code),
                             ),
-                            title: Text(command.name),
+                            title: Text(context.tr(command.name)),
                             subtitle: Text(
                               details,
                               maxLines: 2,

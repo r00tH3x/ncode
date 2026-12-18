@@ -247,7 +247,12 @@ class _GitScreenState extends State<GitScreen> {
     return '$error';
   }
 
-  Future<void> _stage(GitStatusEntry entry) => _stagePath(entry.path);
+  Future<void> _stage(GitStatusEntry entry) async {
+    if (entry.unstaged == GitChangeKind.renamed && entry.oldPath != null) {
+      await _stagePath(entry.oldPath!);
+    }
+    await _stagePath(entry.path);
+  }
 
   Future<void> _stagePath(String entryPath) async {
     final path = _rootPath!;
@@ -256,6 +261,9 @@ class _GitScreenState extends State<GitScreen> {
 
   Future<void> _unstage(GitStatusEntry entry) async {
     final path = _rootPath!;
+    if (entry.staged == GitChangeKind.renamed && entry.oldPath != null) {
+      await _run(() => GitWorker.unstageFile(path, entry.oldPath!));
+    }
     await _run(() => GitWorker.unstageFile(path, entry.path));
   }
 
@@ -311,6 +319,11 @@ class _GitScreenState extends State<GitScreen> {
       return;
     }
     final path = _rootPath!;
+    if (entry.unstaged == GitChangeKind.renamed && entry.oldPath != null) {
+      await _run(
+        () => GitWorker.discardWorkingFile(path, entry.oldPath!),
+      );
+    }
     await _run(() => GitWorker.discardWorkingFile(path, entry.path));
   }
 
@@ -1719,13 +1732,14 @@ class _GitScreenState extends State<GitScreen> {
     try {
       Uint8List? before;
       Uint8List? after;
+      final beforePath = entry.oldPath ?? entry.path;
       if (staged) {
         final head = await repo.headCommit();
         before =
-            head == null ? null : await repo.fileAtCommit(head, entry.path);
+            head == null ? null : await repo.fileAtCommit(head, beforePath);
         after = await repo.fileAtIndex(entry.path);
       } else {
-        before = await repo.fileAtIndex(entry.path);
+        before = await repo.fileAtIndex(beforePath);
         final file = File('${repo.rootPath}/${entry.path}');
         if (await file.exists() && await file.length() > _maxDiffBytes) {
           _showError(context.tr('File terlalu besar untuk diff teks'));
@@ -1833,13 +1847,22 @@ class _GitScreenState extends State<GitScreen> {
                 ListTile(
                   leading: _changeIcon(change.kind),
                   title: Text(change.path),
-                  subtitle: Text(_changeLabel(context, change.kind)),
+                  subtitle: Text(
+                    _statusLabel(
+                      context,
+                      change.kind,
+                      oldPath: change.oldPath,
+                    ),
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
                     final parent = commit.parent;
                     final before = parent == null
                         ? null
-                        : await repo.fileAtCommit(parent, change.path);
+                        : await repo.fileAtCommit(
+                            parent,
+                            change.oldPath ?? change.path,
+                          );
                     final after = await repo.fileAtCommit(
                       commit.hash,
                       change.path,
@@ -2422,7 +2445,11 @@ class _GitScreenState extends State<GitScreen> {
                 title: Text(entry.path),
                 subtitle: Text(
                   context.tr('Ter-stage: {state}', {
-                    'state': _changeLabel(context, entry.staged!),
+                    'state': _statusLabel(
+                      context,
+                      entry.staged!,
+                      oldPath: entry.oldPath,
+                    ),
                   }),
                 ),
                 trailing: IconButton(
@@ -2450,7 +2477,11 @@ class _GitScreenState extends State<GitScreen> {
                 subtitle: Text(
                   conflictPaths.contains(entry.path)
                       ? context.tr('Konflik — selesaikan lalu stage')
-                      : _changeLabel(context, entry.unstaged!),
+                      : _statusLabel(
+                          context,
+                          entry.unstaged!,
+                          oldPath: entry.oldPath,
+                        ),
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -2591,6 +2622,8 @@ class _GitScreenState extends State<GitScreen> {
         return const Icon(Icons.edit_outlined, color: Colors.orange);
       case GitChangeKind.deleted:
         return const Icon(Icons.delete_outline, color: Colors.red);
+      case GitChangeKind.renamed:
+        return const Icon(Icons.drive_file_rename_outline, color: Colors.blue);
     }
   }
 
@@ -2602,7 +2635,24 @@ class _GitScreenState extends State<GitScreen> {
         return context.tr('Diubah');
       case GitChangeKind.deleted:
         return context.tr('Dihapus');
+      case GitChangeKind.renamed:
+        return context.tr('Diganti nama');
     }
+  }
+
+  String _statusLabel(
+    BuildContext context,
+    GitChangeKind kind, {
+    String? oldPath,
+  }) {
+    final label = _changeLabel(context, kind);
+    if (oldPath == null) {
+      return label;
+    }
+    return context.tr('{state} · dari {path}', {
+      'state': label,
+      'path': oldPath,
+    });
   }
 }
 

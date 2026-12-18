@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/builtin_plugins.dart';
 import '../core/i18n.dart';
 import '../core/plugin.dart';
 import '../services/plugin_service.dart';
@@ -25,9 +26,9 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
   Widget build(BuildContext context) {
     final service = context.watch<PluginService>();
     final plugins = service.plugins;
+    final available = service.availableBuiltins;
     final errors = service.errors;
     final scheme = Theme.of(context).colorScheme;
-    final isEmpty = plugins.isEmpty && errors.isEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -40,93 +41,163 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
           ),
         ],
       ),
-      floatingActionButton: isEmpty
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: _busy ? null : _importPlugin,
-              icon: const Icon(Icons.file_upload_outlined),
-              label: Text(context.tr('Impor plugin')),
-            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _busy ? null : _importPlugin,
+        icon: const Icon(Icons.file_upload_outlined),
+        label: Text(context.tr('Impor plugin')),
+      ),
       body: Column(
         children: [
           if (_busy) const LinearProgressIndicator(minHeight: 2),
           Expanded(
-            child: isEmpty
-                ? _buildEmpty(context)
-                : ListView(
-                    padding: const EdgeInsets.only(bottom: 96),
-                    children: [
-                      if (errors.isNotEmpty) ...[
-                        _sectionTitle(context, 'Plugin bermasalah'),
-                        for (final error in errors)
-                          ListTile(
-                            leading: Icon(
-                              Icons.error_outline,
-                              color: scheme.error,
-                            ),
-                            title: Text(error.folder),
-                            subtitle: Text(
-                              error.detail == null || error.detail!.isEmpty
-                                  ? context.tr(error.message)
-                                  : '${context.tr(error.message)}\n${error.detail}',
-                            ),
-                            trailing: IconButton(
-                              tooltip: context.tr('Hapus'),
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () => _removeErrorFolder(error),
-                            ),
-                          ),
-                      ],
-                      if (plugins.isNotEmpty) ...[
-                        _sectionTitle(context, 'Plugin terpasang'),
-                        for (final plugin in plugins)
-                          _buildPluginTile(context, service, plugin),
-                      ],
-                    ],
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 96),
+              children: [
+                if (plugins.isEmpty) _buildIntro(context),
+                if (errors.isNotEmpty) ...[
+                  _sectionTitle(context, 'Plugin bermasalah'),
+                  for (final error in errors)
+                    ListTile(
+                      leading: Icon(
+                        Icons.error_outline,
+                        color: scheme.error,
+                      ),
+                      title: Text(error.folder),
+                      subtitle: Text(
+                        error.detail == null || error.detail!.isEmpty
+                            ? context.tr(error.message)
+                            : '${context.tr(error.message)}\n${error.detail}',
+                      ),
+                      trailing: IconButton(
+                        tooltip: context.tr('Hapus'),
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => _removeErrorFolder(error),
+                      ),
+                    ),
+                ],
+                if (available.isNotEmpty) ...[
+                  _sectionTitle(context, 'Plugin tersedia'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text(
+                      context.tr(
+                        'Plugin resmi Ncode. Pasang yang kamu butuhkan, '
+                        'lalu hapus kapan saja untuk mengembalikannya ke '
+                        'daftar tersedia.',
+                      ),
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
+                    ),
                   ),
+                  for (final decoded in available)
+                    _buildAvailableTile(context, service, decoded),
+                ],
+                if (plugins.isNotEmpty) ...[
+                  _sectionTitle(context, 'Plugin terpasang'),
+                  for (final plugin in plugins)
+                    _buildPluginTile(context, service, plugin),
+                ],
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildEmpty(BuildContext context) {
+  Widget _buildIntro(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.extension_outlined, size: 56, color: scheme.primary),
-            const SizedBox(height: 12),
-            Text(
-              context.tr('Belum ada plugin'),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              context.tr(
-                'Impor ZIP berisi tema, snippet, template, atau perintah '
-                'script sandbox untuk menambah isi Ncode.',
-              ),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: _busy ? null : _importPlugin,
-              icon: const Icon(Icons.file_upload_outlined),
-              label: Text(context.tr('Impor plugin')),
-            ),
-            const SizedBox(height: 4),
-            TextButton(
-              onPressed: _showFormatHelp,
-              child: Text(context.tr('Lihat format plugin')),
-            ),
-          ],
-        ),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(16),
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.extension_outlined,
+                color: scheme.onSecondaryContainer,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  context.tr('Belum ada plugin terpasang'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: scheme.onSecondaryContainer,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            context.tr(
+              'Pilih plugin bawaan di bawah, atau impor ZIP plugin buatan '
+              'sendiri. Semua plugin bisa dinonaktifkan dan dihapus tanpa '
+              'mengubah file proyek.',
+            ),
+            style: TextStyle(color: scheme.onSecondaryContainer),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              FilledButton.icon(
+                onPressed: _busy ? null : _importPlugin,
+                icon: const Icon(Icons.file_upload_outlined),
+                label: Text(context.tr('Impor plugin sendiri')),
+              ),
+              TextButton(
+                onPressed: _showFormatHelp,
+                child: Text(context.tr('Lihat format plugin')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAvailableTile(
+    BuildContext context,
+    PluginService service,
+    DecodedPlugin decoded,
+  ) {
+    final plugin = decoded.definition;
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: scheme.primaryContainer,
+        foregroundColor: scheme.onPrimaryContainer,
+        child: const Icon(Icons.download_outlined),
+      ),
+      title: Text(context.tr(plugin.name)),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_versionLine(context, plugin)),
+          Text(
+            plugin.description.isEmpty
+                ? _summary(context, plugin)
+                : context.tr(plugin.description),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+      trailing: FilledButton.tonal(
+        onPressed: _busy ? null : () => _installBuiltin(plugin),
+        child: Text(context.tr('Pasang')),
+      ),
+      onTap: () => _showDetail(plugin),
     );
   }
 
@@ -153,9 +224,6 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
   ) {
     final scheme = Theme.of(context).colorScheme;
     final enabled = service.isPluginEnabled(plugin);
-    final versionLine = plugin.author.isEmpty
-        ? 'v${plugin.version}'
-        : 'v${plugin.version} · ${plugin.author}';
     return ListTile(
       leading: CircleAvatar(
         child: Icon(
@@ -164,13 +232,17 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
         ),
       ),
       title: Text(
-        plugin.name,
+        context.tr(plugin.name),
         style: enabled ? null : TextStyle(color: scheme.onSurfaceVariant),
       ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(versionLine, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(
+            _versionLine(context, plugin),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           Text(
             _summary(context, plugin),
             maxLines: 2,
@@ -209,7 +281,11 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
               ),
               PopupMenuItem<String>(
                 value: 'delete',
-                child: Text(menuContext.tr('Hapus')),
+                child: Text(
+                  menuContext.tr(
+                    isBuiltinPluginId(plugin.id) ? 'Uninstal' : 'Hapus',
+                  ),
+                ),
               ),
             ],
           ),
@@ -217,6 +293,17 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
       ),
       onTap: () => _showDetail(plugin),
     );
+  }
+
+  String _versionLine(BuildContext context, PluginDefinition plugin) {
+    final parts = <String>['v${plugin.version}'];
+    if (plugin.author.isNotEmpty) {
+      parts.add(plugin.author);
+    }
+    if (isBuiltinPluginId(plugin.id)) {
+      parts.add(context.tr('Bawaan'));
+    }
+    return parts.join(' · ');
   }
 
   String _summary(BuildContext context, PluginDefinition plugin) {
@@ -244,6 +331,38 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
       );
     }
     return parts.join(' · ');
+  }
+
+  Future<void> _installBuiltin(PluginDefinition plugin) async {
+    if (_busy) {
+      return;
+    }
+    final service = context.read<PluginService>();
+    setState(() => _busy = true);
+    try {
+      final installed = await service.installBuiltin(plugin.id);
+      if (mounted) {
+        _snack(
+          context.tr('Plugin "{name}" terpasang.', {
+            'name': context.tr(installed.name),
+          }),
+        );
+      }
+    } on PluginFormatException catch (error) {
+      if (mounted) {
+        _showFormatError(error);
+      }
+    } catch (error) {
+      if (mounted) {
+        _snack(
+          context.tr('Gagal memasang plugin: {error}', {'error': error}),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
   }
 
   Future<void> _importPlugin() async {
@@ -303,7 +422,9 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
       final plugin = await service.installArchive(bytes, replace: true);
       if (mounted) {
         _snack(
-          context.tr('Plugin "{name}" terpasang.', {'name': plugin.name}),
+          context.tr('Plugin "{name}" terpasang.', {
+            'name': context.tr(plugin.name),
+          }),
         );
       }
     } on PluginFormatException catch (error) {
@@ -375,7 +496,9 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
-          dialogContext.tr('Hapus plugin "{name}"?', {'name': plugin.name}),
+          dialogContext.tr('Hapus plugin "{name}"?', {
+            'name': dialogContext.tr(plugin.name),
+          }),
         ),
         content: Text(
           dialogContext.tr(
@@ -405,7 +528,11 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
       await settings.setEditorTheme('monokai-sublime');
     }
     if (mounted) {
-      _snack(context.tr('Plugin "{name}" dihapus.', {'name': plugin.name}));
+      _snack(
+        context.tr('Plugin "{name}" dihapus.', {
+          'name': context.tr(plugin.name),
+        }),
+      );
     }
   }
 
@@ -475,7 +602,7 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
         }
 
         return AlertDialog(
-          title: Text(plugin.name),
+          title: Text(dialogContext.tr(plugin.name)),
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

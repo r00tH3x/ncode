@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,35 +23,24 @@ import '../services/editor_session.dart';
 import '../services/file_open_service.dart';
 import '../services/outline_service.dart';
 import '../services/plugin_service.dart';
-import '../services/project_io_service.dart';
 import '../services/settings_service.dart';
 import '../services/snippet_service.dart';
-import '../services/template_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/completion_bar.dart';
 import '../widgets/file_explorer.dart';
 import '../widgets/find_replace_bar.dart';
 import '../widgets/history_sheet.dart';
-import '../widgets/import_progress_dialog.dart';
 import '../widgets/outline_sheet.dart';
 import '../widgets/plugin_commands_sheet.dart';
 import '../widgets/quick_open_sheet.dart';
 import '../widgets/remote_status_button.dart';
 import '../widgets/shortcuts_dialog.dart';
-import '../widgets/zip_export_dialog.dart';
-import 'git_screen.dart';
 import 'http_client_screen.dart';
 import 'local_terminal_screen.dart';
-import 'plugin_manager_screen.dart';
 import 'preview_screen.dart';
-import 'project_format_action.dart';
 import 'project_search_screen.dart';
 import 'settings_screen.dart';
-import 'sqlite_studio_screen.dart';
-import 'ssh_connections_screen.dart';
 import 'workspaces_screen.dart';
-import 'snippet_manager_screen.dart';
-import 'template_picker_screen.dart';
 
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key});
@@ -276,8 +264,6 @@ class _EditorScreenState extends State<EditorScreen> {
                     }
                   } else if (value == 'find_project') {
                     await _openProjectSearch();
-                  } else if (value == 'format_project') {
-                    await formatProjectWithConfirmation(context);
                   } else if (value == 'terminal') {
                     final workspace = context.read<WorkspaceService>();
                     await Navigator.of(context).push(
@@ -288,20 +274,6 @@ class _EditorScreenState extends State<EditorScreen> {
                         ),
                       ),
                     );
-                  } else if (value == 'template') {
-                    await _newFromTemplate();
-                  } else if (value == 'snippets') {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const SnippetManagerScreen(),
-                      ),
-                    );
-                  } else if (value == 'plugins') {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const PluginManagerScreen(),
-                      ),
-                    );
                   } else if (value == 'plugin_commands') {
                     await _runPluginCommand();
                   } else if (value == 'go_to_line') {
@@ -309,12 +281,6 @@ class _EditorScreenState extends State<EditorScreen> {
                     if (active != null) {
                       await _goToLine(active);
                     }
-                  } else if (value == 'font_bigger') {
-                    final settings = context.read<SettingsService>();
-                    await settings.setFontSize(settings.fontSize + 1);
-                  } else if (value == 'font_smaller') {
-                    final settings = context.read<SettingsService>();
-                    await settings.setFontSize(settings.fontSize - 1);
                   } else if (value == 'history') {
                     final active = context.read<EditorSession>().active;
                     if (active != null) {
@@ -325,38 +291,8 @@ class _EditorScreenState extends State<EditorScreen> {
                         controller: active.controller,
                       );
                     }
-                  } else if (value == 'import_folder') {
-                    await _importFolder();
-                  } else if (value == 'import_files') {
-                    await _importFiles();
-                  } else if (value == 'import_zip') {
-                    await _importZip();
-                  } else if (value == 'export_zip') {
-                    await _exportZip();
                   } else if (value == 'http_request') {
                     await _openHttpClient();
-                  } else if (value == 'sqlite_studio') {
-                    final workspace = context.read<WorkspaceService>();
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SqliteStudioScreen(
-                          projectRoot: workspace.rootPath,
-                          projectName: workspace.activeWorkspaceName,
-                        ),
-                      ),
-                    );
-                  } else if (value == 'ssh_client') {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const SshConnectionsScreen(),
-                      ),
-                    );
-                  } else if (value == 'git_local') {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const GitScreen(),
-                      ),
-                    );
                   } else if (value == 'duplicate_line') {
                     final active = context.read<EditorSession>().active;
                     if (active != null) {
@@ -386,10 +322,6 @@ class _EditorScreenState extends State<EditorScreen> {
                     child: Text(menuContext.tr('Cari di proyek')),
                   ),
                   PopupMenuItem<String>(
-                    value: 'format_project',
-                    child: Text(menuContext.tr('Rapikan seluruh proyek')),
-                  ),
-                  PopupMenuItem<String>(
                     value: 'terminal',
                     child: Text(menuContext.tr('Terminal lokal')),
                   ),
@@ -398,35 +330,12 @@ class _EditorScreenState extends State<EditorScreen> {
                       value: 'http_request',
                       child: Text(menuContext.tr('HTTP request')),
                     ),
-                  PopupMenuItem<String>(
-                    value: 'sqlite_studio',
-                    child: Text(menuContext.tr('SQLite Studio')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'ssh_client',
-                    child: Text(menuContext.tr('SSH / SFTP')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'git_local',
-                    child: Text(menuContext.tr('Git lokal')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'template',
-                    child: Text(menuContext.tr('Proyek dari template')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'snippets',
-                    child: Text(menuContext.tr('Snippet saya')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'plugins',
-                    child: Text(menuContext.tr('Kelola plugin')),
-                  ),
                   if (menuContext.read<PluginService>().commands.isNotEmpty)
                     PopupMenuItem<String>(
                       value: 'plugin_commands',
                       child: Text(menuContext.tr('Perintah plugin')),
                     ),
+                  const PopupMenuDivider(),
                   PopupMenuItem<String>(
                     value: 'history',
                     child: Text(menuContext.tr('Riwayat file')),
@@ -443,32 +352,6 @@ class _EditorScreenState extends State<EditorScreen> {
                     value: 'toggle_comment',
                     child:
                         Text(menuContext.tr('Komentari / buka komentar baris')),
-                  ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem<String>(
-                    value: 'font_bigger',
-                    child: Text(menuContext.tr('Perbesar font editor')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'font_smaller',
-                    child: Text(menuContext.tr('Perkecil font editor')),
-                  ),
-                  const PopupMenuDivider(),
-                  PopupMenuItem<String>(
-                    value: 'import_folder',
-                    child: Text(menuContext.tr('Impor folder')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'import_files',
-                    child: Text(menuContext.tr('Impor file')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'import_zip',
-                    child: Text(menuContext.tr('Impor ZIP')),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'export_zip',
-                    child: Text(menuContext.tr('Ekspor ZIP')),
                   ),
                   const PopupMenuDivider(),
                   PopupMenuItem<String>(
@@ -647,149 +530,6 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Future<void> _newFromTemplate() async {
-    final template = await showTemplatePicker(context);
-    if (template == null || !mounted) {
-      return;
-    }
-    final workspace = context.read<WorkspaceService>();
-    try {
-      final path = await applyTemplate(workspace, template);
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr('Folder "{name}" dibuat dari template', {
-              'name': baseNameOf(path),
-            }),
-          ),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr('Gagal membuat template: {error}', {'error': error}),
-          ),
-        ),
-      );
-    }
-  }
-
-  Future<void> _importFolder() async {
-    final workspace = context.read<WorkspaceService>();
-    try {
-      final summary = await ImportProgress.run(
-        context,
-        context.tr('Mengimpor folder…'),
-        () => ProjectIoService.importFolder(workspace),
-      );
-      if (summary == null || !mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            summary.fileCount == 1
-                ? context.tr('1 file diimpor ke "{folder}"', {
-                    'folder': summary.folderName,
-                  })
-                : context.tr('{count} file diimpor ke "{folder}"', {
-                    'count': summary.fileCount,
-                    'folder': summary.folderName,
-                  }),
-          ),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr('Gagal mengimpor folder: {error}', {'error': error}),
-          ),
-        ),
-      );
-    }
-  }
-
-  Future<void> _importFiles() async {
-    final workspace = context.read<WorkspaceService>();
-    try {
-      final summary = await ProjectIoService.importFiles(workspace);
-      if (summary == null || !mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            summary.fileCount == 1
-                ? context.tr('1 file diimpor ke "{folder}"', {
-                    'folder': summary.folderName,
-                  })
-                : context.tr('{count} file diimpor ke "{folder}"', {
-                    'count': summary.fileCount,
-                    'folder': summary.folderName,
-                  }),
-          ),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr('Gagal mengimpor file: {error}', {'error': error}),
-          ),
-        ),
-      );
-    }
-  }
-
-  Future<void> _importZip() async {
-    final workspace = context.read<WorkspaceService>();
-    try {
-      final summary = await ProjectIoService.importZip(workspace);
-      if (summary == null || !mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            summary.fileCount == 1
-                ? context.tr('1 file diimpor ke "{folder}"', {
-                    'folder': summary.folderName,
-                  })
-                : context.tr('{count} file diimpor ke "{folder}"', {
-                    'count': summary.fileCount,
-                    'folder': summary.folderName,
-                  }),
-          ),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr('Gagal mengimpor ZIP: {error}', {'error': error}),
-          ),
-        ),
-      );
-    }
-  }
-
   Future<void> _openHttpClient() async {
     final session = context.read<EditorSession>();
     final doc = session.active;
@@ -816,54 +556,6 @@ class _EditorScreenState extends State<EditorScreen> {
     }
     // Muat ulang kalau composer menyimpan perubahan request ke file .http.
     await session.reloadFromDisk(doc.path);
-  }
-
-  Future<void> _exportZip() async {
-    final workspace = context.read<WorkspaceService>();
-    try {
-      final task = await ProjectIoService.startExportZip(workspace);
-      if (task == null || !mounted) {
-        return;
-      }
-      final outcome = await ZipExportDialog.run(context, task);
-      if (!mounted) {
-        return;
-      }
-      if (outcome.cancelled) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('Ekspor ZIP dibatalkan'))),
-        );
-        return;
-      }
-      final result = outcome.result;
-      if (result == null) {
-        throw outcome.error ?? 'Ekspor ZIP gagal';
-      }
-      await ProjectIoService.shareFile(File(result.path));
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr('ZIP proyek siap dibagikan ({name})', {
-              'name': baseNameOf(result.path),
-            }),
-          ),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr('Gagal mengekspor ZIP: {error}', {'error': error}),
-          ),
-        ),
-      );
-    }
   }
 
   void _expandEmmet(EditorDocument doc) {
@@ -1221,7 +913,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _notify(
       message == null || message.isEmpty
           ? context.tr('Perintah plugin dijalankan.')
-          : message,
+          : context.tr(message),
     );
   }
 

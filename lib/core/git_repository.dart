@@ -24,15 +24,18 @@ const Set<String> kGitIgnoredNames = <String>{
 /// Jenis perubahan sebuah file.
 ///
 /// Untuk status yang belum di-stage, [added] berarti file belum dilacak.
-enum GitChangeKind { added, modified, deleted }
+enum GitChangeKind { added, modified, deleted, renamed }
 
 /// Satu file yang berbeda pada sebuah perbandingan tree.
 class GitChange {
-  const GitChange({required this.path, required this.kind});
+  const GitChange({required this.path, required this.kind, this.oldPath});
 
   /// Path relatif terhadap akar proyek, memakai `/` sebagai pemisah.
   final String path;
   final GitChangeKind kind;
+
+  /// Path lama ketika [kind] bernilai [GitChangeKind.renamed].
+  final String? oldPath;
 }
 
 /// Satu baris status: perubahan ter-stage dan/atau perubahan di working tree.
@@ -41,9 +44,13 @@ class GitStatusEntry {
     required this.path,
     this.staged,
     this.unstaged,
+    this.oldPath,
   });
 
   final String path;
+
+  /// Path lama ketika perubahan ini berupa rename.
+  final String? oldPath;
 
   /// Perubahan index dibanding commit terakhir.
   final GitChangeKind? staged;
@@ -533,6 +540,12 @@ class GitRepository {
         );
       }
     }
+    _pairStatusRenames(
+      entries,
+      committed: committed,
+      index: index,
+      working: working,
+    );
     entries.sort((a, b) => a.path.compareTo(b.path));
     return GitStatus(
       branch: branch,
@@ -2329,8 +2342,112 @@ class GitRepository {
         changes.add(GitChange(path: path, kind: GitChangeKind.deleted));
       }
     }
+    final added = changes
+        .where((change) => change.kind == GitChangeKind.added)
+        .toList(growable: false);
+    final deleted = changes
+        .where((change) => change.kind == GitChangeKind.deleted)
+        .toList(growable: false);
+    for (final addition in added) {
+      final newEntry = newTree[addition.path];
+      if (newEntry == null) {
+        continue;
+      }
+      for (final deletion in deleted) {
+        final oldEntry = oldTree[deletion.path];
+        if (oldEntry == null || !oldEntry.sameAs(newEntry)) {
+          continue;
+        }
+        changes.remove(addition);
+        changes.remove(deletion);
+        changes.add(
+          GitChange(
+            path: addition.path,
+            kind: GitChangeKind.renamed,
+            oldPath: deletion.path,
+          ),
+        );
+        break;
+      }
+    }
     changes.sort((a, b) => a.path.compareTo(b.path));
     return changes;
+  }
+
+  /// Memasangkan file yang dihapus dan ditambahkan dengan isi sama sebagai
+  /// rename, baik di index maupun di working tree.
+  void _pairStatusRenames(
+    List<GitStatusEntry> entries, {
+    required Map<String, _GitFileEntry> committed,
+    required Map<String, _GitFileEntry> index,
+    required Map<String, _GitFileEntry> working,
+  }) {
+    bool same(_GitFileEntry? a, _GitFileEntry? b) =>
+        a != null && b != null && a.sameAs(b);
+
+    // Rename yang sudah masuk staging area.
+    final stagedAdditions = entries
+        .where((entry) => entry.staged == GitChangeKind.added)
+        .toList(growable: false);
+    final stagedDeletions = entries
+        .where(
+          (entry) =>
+              entry.staged == GitChangeKind.deleted && entry.unstaged == null,
+        )
+        .toList(growable: false);
+    for (final addition in stagedAdditions) {
+      final newEntry = index[addition.path];
+      for (final deletion in stagedDeletions) {
+        if (!entries.contains(deletion)) {
+          continue;
+        }
+        if (!same(newEntry, committed[deletion.path])) {
+          continue;
+        }
+        entries.remove(addition);
+        entries.remove(deletion);
+        entries.add(
+          GitStatusEntry(
+            path: addition.path,
+            oldPath: deletion.path,
+            staged: GitChangeKind.renamed,
+            unstaged: addition.unstaged,
+          ),
+        );
+        break;
+      }
+    }
+
+    // Rename di working tree yang belum di-stage.
+    final untracked =
+        entries.where((entry) => entry.isUntracked).toList(growable: false);
+    final unstagedDeletions = entries
+        .where(
+          (entry) =>
+              entry.staged == null && entry.unstaged == GitChangeKind.deleted,
+        )
+        .toList(growable: false);
+    for (final addition in untracked) {
+      final newEntry = working[addition.path];
+      for (final deletion in unstagedDeletions) {
+        if (!entries.contains(deletion)) {
+          continue;
+        }
+        if (!same(index[deletion.path], newEntry)) {
+          continue;
+        }
+        entries.remove(addition);
+        entries.remove(deletion);
+        entries.add(
+          GitStatusEntry(
+            path: addition.path,
+            oldPath: deletion.path,
+            unstaged: GitChangeKind.renamed,
+          ),
+        );
+        break;
+      }
+    }
   }
 
   Future<void> _flatten(

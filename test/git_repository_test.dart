@@ -93,6 +93,51 @@ void main() {
     expect(unstagedOf(status)['a.txt'], GitChangeKind.added);
   });
 
+  test('rename ter-stage dikenali sebagai satu perubahan', () async {
+    await write('lama.txt', 'isi yang sama\n');
+    await repo.commitAll('Awal');
+
+    await File('${temp.path}/lama.txt').rename('${temp.path}/baru.txt');
+    await repo.stageAll();
+    final status = await repo.status();
+
+    expect(status.entries, hasLength(1));
+    final entry = status.entries.single;
+    expect(entry.path, 'baru.txt');
+    expect(entry.oldPath, 'lama.txt');
+    expect(entry.staged, GitChangeKind.renamed);
+    expect(entry.unstaged, isNull);
+  });
+
+  test('rename di working tree terdeteksi sebelum di-stage', () async {
+    await write('lama.txt', 'isi yang sama\n');
+    await repo.commitAll('Awal');
+
+    await File('${temp.path}/lama.txt').rename('${temp.path}/baru.txt');
+    final status = await repo.status();
+
+    expect(status.entries, hasLength(1));
+    final entry = status.entries.single;
+    expect(entry.path, 'baru.txt');
+    expect(entry.oldPath, 'lama.txt');
+    expect(entry.staged, isNull);
+    expect(entry.unstaged, GitChangeKind.renamed);
+  });
+
+  test('changesInCommit mendeteksi rename dari isi yang sama', () async {
+    await write('lama.txt', 'isi yang sama\n');
+    await repo.commitAll('Awal');
+    await File('${temp.path}/lama.txt').rename('${temp.path}/baru.txt');
+    final commit = await repo.commitAll('Rename');
+
+    final changes = await repo.changesInCommit(commit.hash);
+    final renamed =
+        changes.firstWhere((change) => change.kind == GitChangeKind.renamed);
+    expect(renamed.path, 'baru.txt');
+    expect(renamed.oldPath, 'lama.txt');
+    expect(changes.where((change) => change.path == 'lama.txt'), isEmpty);
+  });
+
   test('commit hanya menyimpan file yang di-stage', () async {
     await write('a.txt', 'versi satu\n');
     await write('b.txt', 'versi satu\n');
