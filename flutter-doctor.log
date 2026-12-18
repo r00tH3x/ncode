@@ -1,0 +1,40 @@
+[✓] Flutter (Channel stable, 3.24.5, on Ubuntu 26.04.1 LTS 7.0.0-1021-aws, locale C.UTF-8)
+    • Flutter version 3.24.5 on channel stable at /opt/hostedtoolcache/flutter/stable-3.24.5-x64/flutter
+    • Upstream repository https://github.com/flutter/flutter.git
+    • Framework revision dec2ee5c1f (2 years, 1 month ago), 2024-11-13 11:13:06 -0800
+    • Engine revision a18df97ca5
+    • Dart version 3.5.4
+    • DevTools version 2.37.3
+
+[✓] Android toolchain - develop for Android devices (Android SDK version 37.0.0)
+    • Android SDK at /usr/local/lib/android/sdk
+    • Platform android-37.2-beta2, build-tools 37.0.0
+    • ANDROID_HOME = /usr/local/lib/android/sdk
+    • ANDROID_SDK_ROOT = /usr/local/lib/android/sdk
+    • Java binary at: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64/bin/java
+    • Java version OpenJDK Runtime Environment Temurin-17.0.21.1+2 (build 17.0.21.1+2)
+    • All Android licenses accepted.
+
+[✓] Chrome - develop for the web
+    • Chrome at google-chrome
+
+[✗] Linux toolchain - develop for Linux desktop
+    • Ubuntu clang version 21.1.8 (6ubuntu1)
+    • cmake version 4.5.1
+    • ninja version 1.13.2
+    • pkg-config version 2.5.1
+    ✗ GTK 3.0 development libraries are required for Linux development.
+      They are likely available from your distribution (e.g.: apt install libgtk-3-dev)
+
+[!] Android Studio (not installed)
+    • Android Studio not found; download from https://developer.android.com/studio/index.html
+      (or visit https://flutter.dev/to/linux-android-setup for detailed instructions).
+
+[✓] Connected device (2 available)
+    • Linux (desktop) • linux  • linux-x64      • Ubuntu 26.04.1 LTS 7.0.0-1021-aws
+    • Chrome (web)    • chrome • web-javascript • Google Chrome 159.0.8154.58
+
+[✓] Network resources
+    • All expected network resources are available.
+
+! Doctor found issues in 2 categories.
