@@ -141,6 +141,46 @@ void main() {
     expect(changes.where((change) => change.path == 'lama.txt'), isEmpty);
   });
 
+  test('status memakai cache index tanpa melewatkan perubahan isi', () async {
+    await write('a.txt', 'versi satu\n');
+    await repo.commitAll('Awal');
+    expect((await repo.status()).isClean, isTrue);
+    expect((await repo.status()).isClean, isTrue);
+
+    // Panjang sama supaya hanya perubahan isi/mtime yang membedakan.
+    await write('a.txt', 'versi dua\n');
+    final status = await repo.status();
+    expect(unstagedOf(status)['a.txt'], GitChangeKind.modified);
+    expect(status.staged, isEmpty);
+  });
+
+  test('aturan LFS di folder yang di-ignore tetap berlaku untuk file tracked',
+      () async {
+    await write('.gitignore', 'lib/\n');
+    await write('lib/.gitattributes', '*.bin filter=lfs\n');
+    final content = Uint8List.fromList(<int>[1, 2, 3, 4, 5, 6]);
+    final file = File('${temp.path}/lib/data.bin');
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(content);
+    // Folder lib di-ignore, jadi file di dalamnya harus di-stage eksplisit.
+    await repo.stageFile('.gitignore');
+    await repo.stageFile('lib/.gitattributes');
+    await repo.stageFile('lib/data.bin');
+    await repo.commitStaged('LFS di folder ignored');
+
+    expect((await repo.status()).isClean, isTrue);
+    final digest = sha256.convert(content).toString();
+    expect(
+      utf8.decode((await repo.fileAtHead('lib/data.bin'))!),
+      buildGitLfsPointerText(digest, content.length),
+    );
+    // Folder ignored tanpa file tracked tidak ikut memengaruhi file lain.
+    await write('lain.bin', 'biasa');
+    final status = await repo.status();
+    expect(unstagedOf(status)['lain.bin'], GitChangeKind.added);
+    expect(status.entries, hasLength(1));
+  });
+
   test('commit hanya menyimpan file yang di-stage', () async {
     await write('a.txt', 'versi satu\n');
     await write('b.txt', 'versi satu\n');

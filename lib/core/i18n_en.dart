@@ -466,6 +466,8 @@ const Map<String, String> kEnglishText = <String, String>{
   'Pesan commit masih kosong': 'Commit message is still empty',
   'Gagal membuat commit: {error}': 'Could not create the commit: {error}',
   'Gagal membuka Git: {error}': 'Could not open Git: {error}',
+  'Memuat status Git terlalu lama. Coba muat ulang.':
+      'Loading Git status took too long. Try reloading.',
   'Gagal menginisialisasi Git: {error}': 'Could not initialize Git: {error}',
   'Gagal membaca commit: {error}': 'Could not read the commit: {error}',
   'Gagal membaca diff: {error}': 'Could not read the diff: {error}',
@@ -1052,6 +1054,11 @@ const Map<String, String> kEnglishText = <String, String>{
   'File database tidak ditemukan.': 'Database file not found.',
   'File yang dipilih bukan database SQLite yang valid.':
       'The selected file is not a valid SQLite database.',
+  'Pilih file database SQLite': 'Choose an SQLite database file',
+  'File database tidak bisa dibaca dari pemilih file.':
+      'The database file could not be read from the file picker.',
+  'Folder proyek belum siap. Coba buka ulang proyek.':
+      'The project folder is not ready yet. Try reopening the project.',
   'Database tidak ditemukan.': 'Database not found.',
   'Tabel "{name}" tidak ditemukan.': 'Table "{name}" not found.',
   'Tampilan (view) hanya bisa dibaca, tidak bisa diubah.':

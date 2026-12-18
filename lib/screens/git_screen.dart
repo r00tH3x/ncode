@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -91,7 +92,15 @@ class _GitScreenState extends State<GitScreen> {
       String? remoteUrl;
       var credentials = const GitRemoteCredentials();
       if (initialized) {
-        status = await GitWorker.status(path);
+        try {
+          status = await GitWorker.status(path).timeout(
+            const Duration(seconds: 60),
+          );
+        } on TimeoutException {
+          throw const GitObjectException(
+            'Memuat status Git terlalu lama. Coba muat ulang.',
+          );
+        }
         log = await _optional(
           () => GitWorker.log(path, limit: 80),
           const <GitCommitInfo>[],
@@ -162,7 +171,7 @@ class _GitScreenState extends State<GitScreen> {
   /// supaya error tidak tersembunyi.
   Future<T> _optional<T>(Future<T> Function() action, T fallback) async {
     try {
-      return await action();
+      return await action().timeout(const Duration(seconds: 30));
     } catch (error) {
       debugPrint('Git: bagian opsional gagal dibaca: $error');
       return fallback;

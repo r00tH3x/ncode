@@ -477,6 +477,8 @@ class GitRepository {
     if (bytes.length < 32) {
       return <String, _GitFileEntry>{};
     }
+    final indexModifiedMicros =
+        (await file.stat()).modified.microsecondsSinceEpoch;
     final data = ByteData.sublistView(bytes);
     if (data.getUint32(0) != 0x44495243) {
       throw const GitObjectException('File index Git rusak');
@@ -538,7 +540,19 @@ class GitRepository {
         data.getUint32(offset + 24).toRadixString(8).padLeft(6, '0'),
       );
       final hash = _hex(bytes.sublist(offset + 40, offset + 60));
-      result[path] = _GitFileEntry(hash: hash, mode: mode);
+      final mtimeSeconds = data.getUint32(offset + 8);
+      final mtimeNanos = data.getUint32(offset + 12);
+      final size = data.getUint32(offset + 36);
+      final mtimeMicros = mtimeSeconds * 1000000 + mtimeNanos ~/ 1000;
+      // Entri "racy" (mtime >= mtime index) tidak boleh dipercaya untuk
+      // melewati pembacaan file: file bisa diedit di timestamp yang sama.
+      final cacheable = mtimeMicros < indexModifiedMicros;
+      result[path] = _GitFileEntry(
+        hash: hash,
+        mode: mode,
+        mtimeMicros: cacheable ? mtimeMicros : null,
+        size: cacheable ? size : null,
+      );
       final entryLength = (end - offset) + 1;
       offset += (entryLength + 7) & ~7;
     }
@@ -554,7 +568,10 @@ class GitRepository {
     final working = await _scanWorkingTree(
       writeObjects: false,
       trackedPaths: <String>{...committed.keys, ...index.keys},
+      cachedEntries: index,
+      hashUntracked: false,
     );
+    await _hashRenameCandidates(working, index);
 
     final paths = <String>{...committed.keys, ...index.keys, ...working.keys};
     final entries = <GitStatusEntry>[];
@@ -610,7 +627,9 @@ class GitRepository {
   Future<void> stageFile(String path) async {
     _validatePath(path);
     final index = await _indexEntries();
-    final attributes = await lfsAttributesForWorkingTree();
+    final attributes = await lfsAttributesForWorkingTree(
+      trackedPaths: <String>{path},
+    );
     final fullPath = '$rootPath/$path';
     final type = await FileSystemEntity.type(fullPath, followLinks: false);
     if (type == FileSystemEntityType.notFound) {
@@ -628,7 +647,12 @@ class GitRepository {
         mode: '120000',
       );
     } else {
-      final bytes = await File(fullPath).readAsBytes();
+      final file = File(fullPath);
+      // Stat diambil sebelum membaca isi: kalau file berubah di tengah proses,
+      // mtime lama akan berbeda dari mtime sekarang sehingga status membaca
+      // ulang (lebih aman daripada menyimpan stat yang lebih baru).
+      final stat = await file.stat();
+      final bytes = await file.readAsBytes();
       final blobBytes = await _lfsCleanBytes(
         path,
         bytes,
@@ -637,7 +661,9 @@ class GitRepository {
       );
       index[path] = _GitFileEntry(
         hash: await _writeObject('blob', blobBytes),
-        mode: await _workingFileMode(fullPath),
+        mode: _modeFromStat(stat),
+        mtimeMicros: stat.modified.microsecondsSinceEpoch,
+        size: stat.size,
       );
     }
     await _writeIndex(index);
@@ -703,7 +729,9 @@ class GitRepository {
       await _removeEmptyParents(Directory('$rootPath/$path').parent);
       return;
     }
-    final attributes = await lfsAttributesForWorkingTree();
+    final attributes = await lfsAttributesForWorkingTree(
+      trackedPaths: <String>{path},
+    );
     await _writeWorkingEntry(path, entry, attributes: attributes);
   }
 
@@ -1036,41 +1064,85 @@ class GitRepository {
     return (await _readObject(blob)).data;
   }
 
-  /// Aturan `.gitattributes` dari working tree (kecuali folder yang selalu
-  /// diabaikan Ncode seperti `.git`/`node_modules`).
-  Future<GitLfsAttributes> lfsAttributesForWorkingTree() async {
+  /// Aturan `.gitattributes` dari working tree.
+  ///
+  /// Folder yang diabaikan `.gitignore` dilewati supaya status di proyek besar
+  /// tidak memindai `build`/cache yang tidak pernah di-commit. Folder yang
+  /// memuat [trackedPaths] tetap ditelusuri agar atribut untuk file yang sudah
+  /// dilacak (termasuk yang di-force-add) tidak hilang.
+  Future<GitLfsAttributes> lfsAttributesForWorkingTree({
+    Set<String> trackedPaths = const <String>{},
+  }) async {
     final files = <String, String>{};
     final root = Directory(rootPath);
-    if (await root.exists()) {
-      Future<void> walk(Directory directory, String prefix) async {
-        await for (final entity in directory.list(followLinks: false)) {
-          final name = _baseName(entity.path);
-          if (name.isEmpty || name == '.git') {
-            continue;
+    if (!await root.exists()) {
+      return const GitLfsAttributes.empty();
+    }
+    var rootMatcher = const GitIgnoreMatcher.empty();
+    final exclude = File('$gitPath/info/exclude');
+    if (await exclude.exists()) {
+      rootMatcher = rootMatcher.extend('', await exclude.readAsString());
+    }
+    final rootIgnore = File('$rootPath/.gitignore');
+    if (await rootIgnore.exists()) {
+      rootMatcher = rootMatcher.extend('', await rootIgnore.readAsString());
+    }
+    final trackedDirectories = _trackedDirectories(trackedPaths);
+
+    Future<void> walk(
+      Directory directory,
+      String prefix,
+      GitIgnoreMatcher matcher,
+    ) async {
+      List<FileSystemEntity> children;
+      try {
+        children = await directory.list(followLinks: false).toList();
+      } catch (_) {
+        // Folder tanpa izin baca tidak boleh menggagalkan seluruh status.
+        return;
+      }
+      for (final entity in children) {
+        final name = _baseName(entity.path);
+        if (name.isEmpty || name == '.git' || kGitIgnoredNames.contains(name)) {
+          continue;
+        }
+        final relativePath = '$prefix$name';
+        final isDirectory = entity is Directory;
+        final trackedHere = trackedPaths.contains(relativePath);
+        final containsTracked =
+            isDirectory && trackedDirectories.contains(relativePath);
+        final ignored = matcher.isIgnored(
+          relativePath,
+          isDirectory: isDirectory,
+        );
+        if (ignored && !trackedHere && !containsTracked) {
+          continue;
+        }
+        if (isDirectory) {
+          var childMatcher = matcher;
+          if (!ignored) {
+            final ignoreFile = File('${entity.path}/.gitignore');
+            if (await ignoreFile.exists()) {
+              childMatcher = childMatcher.extend(
+                relativePath,
+                await ignoreFile.readAsString(),
+              );
+            }
           }
-          final type =
-              await FileSystemEntity.type(entity.path, followLinks: false);
-          if (type == FileSystemEntityType.directory) {
-            if (kGitIgnoredNames.contains(name)) {
-              continue;
+          await walk(entity, '$relativePath/', childMatcher);
+        } else if (entity is File && name == '.gitattributes') {
+          try {
+            if (await entity.length() <= 2 * 1024 * 1024) {
+              files[relativePath] = await entity.readAsString();
             }
-            await walk(Directory(entity.path), '$prefix$name/');
-          } else if (type == FileSystemEntityType.file &&
-              name == '.gitattributes') {
-            final file = File(entity.path);
-            try {
-              if (await file.length() <= 2 * 1024 * 1024) {
-                files['$prefix$name'] = await file.readAsString();
-              }
-            } catch (_) {
-              // File atribut tidak terbaca dilewati; file lain tetap diproses.
-            }
+          } catch (_) {
+            // File atribut tidak terbaca dilewati; file lain tetap diproses.
           }
         }
       }
-
-      await walk(root, '');
     }
+
+    await walk(root, '', rootMatcher);
     return GitLfsAttributes.fromFiles(files);
   }
 
@@ -1093,7 +1165,9 @@ class GitRepository {
   ) async {
     final head = await _headEntries();
     final index = await _indexEntries();
-    var attributes = await lfsAttributesForWorkingTree();
+    var attributes = await lfsAttributesForWorkingTree(
+      trackedPaths: paths.toSet(),
+    );
     if (attributes.isEmpty) {
       attributes = await _lfsAttributesForEntries(
         <String, _GitFileEntry>{...head, ...index},
@@ -1215,11 +1289,13 @@ class GitRepository {
     if (head.isEmpty) {
       return 0;
     }
-    var attributes = await lfsAttributesForWorkingTree();
+    final candidates = paths == null ? head.keys.toList() : paths.toList();
+    var attributes = await lfsAttributesForWorkingTree(
+      trackedPaths: candidates.toSet(),
+    );
     if (attributes.isEmpty) {
       attributes = await _lfsAttributesForEntries(head);
     }
-    final candidates = paths == null ? head.keys.toList() : paths.toList();
     var restored = 0;
     for (final path in candidates) {
       if (!attributes.isLfsPath(path)) {
@@ -1697,7 +1773,9 @@ class GitRepository {
     if (entry == null) {
       return;
     }
-    final attributes = await lfsAttributesForWorkingTree();
+    final attributes = await lfsAttributesForWorkingTree(
+      trackedPaths: <String>{path},
+    );
     await _writeWorkingEntry(path, entry, attributes: attributes);
   }
 
@@ -1923,7 +2001,9 @@ class GitRepository {
         : <String, _GitFileEntry>{...merged, ...checkTarget});
     await _checkoutTree(merged);
     await _writeIndex(merged);
-    final conflictAttributes = await lfsAttributesForWorkingTree();
+    final conflictAttributes = await lfsAttributesForWorkingTree(
+      trackedPaths: conflictWrites.keys.toSet(),
+    );
     for (final entry in conflictWrites.entries) {
       final hash = await _writeObject('blob', entry.value);
       await _writeWorkingEntry(
@@ -2744,15 +2824,6 @@ class GitRepository {
     }
   }
 
-  Future<String> _workingFileMode(String fullPath) async {
-    try {
-      final stat = await File(fullPath).stat();
-      return (stat.mode & 0x49) != 0 ? '100755' : '100644';
-    } catch (_) {
-      return '100644';
-    }
-  }
-
   Future<void> _applyWorkingMode(String fullPath, String mode) async {
     try {
       final stat = await File(fullPath).stat();
@@ -2839,6 +2910,46 @@ class GitRepository {
 
   /// Memasangkan file yang dihapus dan ditambahkan dengan isi sama sebagai
   /// rename, baik di index maupun di working tree.
+  /// Menghitung hash file untracked yang ukurannya cocok dengan file tracked
+  /// yang hilang, supaya deteksi rename tetap jalan tanpa membaca semua file
+  /// untracked saat status.
+  Future<void> _hashRenameCandidates(
+    Map<String, _GitFileEntry> working,
+    Map<String, _GitFileEntry> index,
+  ) async {
+    final deletionSizes = <int>{};
+    for (final entry in index.entries) {
+      if (working.containsKey(entry.key)) {
+        continue;
+      }
+      final size = entry.value.size;
+      if (size != null && size > 0) {
+        deletionSizes.add(size);
+      }
+    }
+    if (deletionSizes.isEmpty) {
+      return;
+    }
+    for (final entry in working.entries.toList()) {
+      if (entry.value.hash.isNotEmpty ||
+          index.containsKey(entry.key) ||
+          entry.value.size == null ||
+          !deletionSizes.contains(entry.value.size)) {
+        continue;
+      }
+      try {
+        final bytes = await File('$rootPath/${entry.key}').readAsBytes();
+        working[entry.key] = _GitFileEntry(
+          hash: _hashObject('blob', bytes),
+          mode: entry.value.mode,
+          size: entry.value.size,
+        );
+      } catch (_) {
+        // File hilang/terkunci di antara pemindaian: biarkan tanpa hash.
+      }
+    }
+  }
+
   void _pairStatusRenames(
     List<GitStatusEntry> entries, {
     required Map<String, _GitFileEntry> committed,
@@ -2977,6 +3088,8 @@ class GitRepository {
   Future<Map<String, _GitFileEntry>> _scanWorkingTree({
     required bool writeObjects,
     Set<String> trackedPaths = const <String>{},
+    Map<String, _GitFileEntry>? cachedEntries,
+    bool hashUntracked = true,
   }) async {
     final result = <String, _GitFileEntry>{};
     final root = Directory(rootPath);
@@ -2992,7 +3105,11 @@ class GitRepository {
     if (await rootIgnore.exists()) {
       matcher = matcher.extend('', await rootIgnore.readAsString());
     }
-    final attributes = await lfsAttributesForWorkingTree();
+    final trackedDirectories = _trackedDirectories(trackedPaths);
+    final attributes = await lfsAttributesForWorkingTree(
+      trackedPaths: trackedPaths,
+    );
+    final cache = cachedEntries ?? await _indexEntries();
     await for (final entity in root.list(followLinks: false)) {
       await _scanEntity(
         entity,
@@ -3001,6 +3118,9 @@ class GitRepository {
         writeObjects,
         matcher,
         trackedPaths,
+        trackedDirectories,
+        cache,
+        hashUntracked,
         attributes: attributes,
       );
     }
@@ -3013,7 +3133,10 @@ class GitRepository {
     Map<String, _GitFileEntry> result,
     bool writeObjects,
     GitIgnoreMatcher matcher,
-    Set<String> trackedPaths, {
+    Set<String> trackedPaths,
+    Set<String> trackedDirectories,
+    Map<String, _GitFileEntry> cachedEntries,
+    bool hashUntracked, {
     required GitLfsAttributes attributes,
     bool inheritedIgnored = false,
   }) async {
@@ -3022,17 +3145,18 @@ class GitRepository {
       return;
     }
     final relativePath = '$prefix$name';
-    final type = await FileSystemEntity.type(entity.path, followLinks: false);
-    final isDirectory = type == FileSystemEntityType.directory;
+    // `Directory.list` sudah memberi tipe entity, jadi tidak perlu stat
+    // tambahan untuk setiap file.
+    final isDirectory = entity is Directory;
     final trackedHere = trackedPaths.contains(relativePath);
-    final containsTracked = isDirectory &&
-        trackedPaths.any((path) => path.startsWith('$relativePath/'));
+    final containsTracked =
+        isDirectory && trackedDirectories.contains(relativePath);
     final ignored = inheritedIgnored ||
         matcher.isIgnored(relativePath, isDirectory: isDirectory);
     if (ignored && !trackedHere && !containsTracked) {
       return;
     }
-    if (isDirectory) {
+    if (entity is Directory) {
       var childMatcher = matcher;
       if (!ignored) {
         final ignoreFile = File('${entity.path}/.gitignore');
@@ -3043,8 +3167,7 @@ class GitRepository {
           );
         }
       }
-      await for (final child
-          in Directory(entity.path).list(followLinks: false)) {
+      await for (final child in entity.list(followLinks: false)) {
         await _scanEntity(
           child,
           '$relativePath/',
@@ -3052,12 +3175,15 @@ class GitRepository {
           writeObjects,
           childMatcher,
           trackedPaths,
+          trackedDirectories,
+          cachedEntries,
+          hashUntracked,
           attributes: attributes,
           inheritedIgnored: ignored,
         );
       }
-    } else if (type == FileSystemEntityType.link) {
-      final target = await Link(entity.path).target();
+    } else if (entity is Link) {
+      final target = await entity.target();
       final bytes = utf8.encode(target);
       result[relativePath] = _GitFileEntry(
         hash: writeObjects
@@ -3065,8 +3191,39 @@ class GitRepository {
             : _hashObject('blob', bytes),
         mode: '120000',
       );
-    } else if (type == FileSystemEntityType.file) {
-      final bytes = await File(entity.path).readAsBytes();
+    } else if (entity is File) {
+      final stat = await entity.stat();
+      final mode = _modeFromStat(stat);
+      final cached = cachedEntries[relativePath];
+      // Saat staging (writeObjects) file harus selalu dibaca ulang supaya
+      // perubahan `.gitattributes`/clean LFS langsung ikut terhitung.
+      if (!writeObjects &&
+          cached != null &&
+          cached.mode != '120000' &&
+          cached.mtimeMicros != null &&
+          cached.size == stat.size &&
+          cached.mtimeMicros == stat.modified.microsecondsSinceEpoch) {
+        // File tidak berubah menurut index; tidak perlu membaca isinya lagi.
+        result[relativePath] = _GitFileEntry(
+          hash: cached.hash,
+          mode: mode,
+          mtimeMicros: cached.mtimeMicros,
+          size: cached.size,
+        );
+        return;
+      }
+      if (!hashUntracked && cached == null) {
+        // Status tidak membutuhkan hash file yang belum dilacak. Cukup catat
+        // keberadaan dan ukurannya; hash hanya dihitung kalau kandidat rename
+        // diperlukan.
+        result[relativePath] = _GitFileEntry(
+          hash: '',
+          mode: mode,
+          size: stat.size,
+        );
+        return;
+      }
+      final bytes = await entity.readAsBytes();
       final blobBytes = await _lfsCleanBytes(
         relativePath,
         bytes,
@@ -3077,9 +3234,31 @@ class GitRepository {
         hash: writeObjects
             ? await _writeObject('blob', blobBytes)
             : _hashObject('blob', blobBytes),
-        mode: await _workingFileMode(entity.path),
+        mode: mode,
+        mtimeMicros: stat.modified.microsecondsSinceEpoch,
+        size: stat.size,
       );
     }
+  }
+
+  String _modeFromStat(FileStat stat) {
+    return (stat.mode & 0x49) != 0 ? '100755' : '100644';
+  }
+
+  /// Folder-folder yang memuat salah satu path terlacak.
+  ///
+  /// Dipakai untuk tetap menelusuri folder yang di-ignore kalau ada file
+  /// tracked di dalamnya (mis. hasil `git add -f`).
+  Set<String> _trackedDirectories(Set<String> trackedPaths) {
+    final directories = <String>{};
+    for (final path in trackedPaths) {
+      var slash = path.indexOf('/');
+      while (slash > 0) {
+        directories.add(path.substring(0, slash));
+        slash = path.indexOf('/', slash + 1);
+      }
+    }
+    return directories;
   }
 
   Future<String> _writeTree(Map<String, _GitFileEntry> files) async {
@@ -3126,28 +3305,22 @@ class GitRepository {
 
   /// Menulis `index` versi 2 supaya Git biasa melihat staging area yang sama.
   ///
-  /// Informasi stat yang tidak tersedia di Dart (dev/ino/uid/gid) diisi nol;
-  /// Git akan menyegarkannya sendiri saat pertama kali dipakai.
+  /// Hanya entri yang stat-nya benar-benar cocok dengan isi yang di-hash
+  /// (hasil staging dari working tree) yang diberi mtime/ukuran. Entri dari
+  /// tree/HEAD ditulis dengan stat nol supaya Git (dan Ncode) membaca ulang
+  /// isi file daripada salah mengira file sudah tidak berubah.
   Future<void> _writeIndex(Map<String, _GitFileEntry> files) async {
     final paths = files.keys.toList()
       ..sort((a, b) => _compareBytes(utf8.encode(a), utf8.encode(b)));
     final entries = BytesBuilder(copy: false);
     for (final path in paths) {
       final fileEntry = files[path]!;
-      FileStat? stat;
-      if (fileEntry.mode != '120000') {
-        try {
-          stat = await File('$rootPath/$path').stat();
-        } catch (_) {
-          stat = null;
-        }
-      }
       final pathBytes = utf8.encode(path);
-      final seconds =
-          stat == null ? 0 : stat.modified.millisecondsSinceEpoch ~/ 1000;
-      final nanos = stat == null
-          ? 0
-          : (stat.modified.millisecondsSinceEpoch % 1000) * 1000000;
+      final mtimeMicros =
+          fileEntry.mode == '120000' ? null : fileEntry.mtimeMicros;
+      final seconds = mtimeMicros == null ? 0 : mtimeMicros ~/ 1000000;
+      final nanos = mtimeMicros == null ? 0 : (mtimeMicros % 1000000) * 1000;
+      final size = fileEntry.mode == '120000' ? 0 : (fileEntry.size ?? 0);
       final entry = BytesBuilder(copy: false);
       void addUint32(int value) {
         entry.add(Uint8List(4)..buffer.asByteData().setUint32(0, value));
@@ -3162,7 +3335,7 @@ class GitRepository {
       addUint32(int.tryParse(fileEntry.mode, radix: 8) ?? 0x81A4);
       addUint32(0); // uid
       addUint32(0); // gid
-      addUint32(fileEntry.mode == '120000' ? 0 : (stat?.size ?? 0));
+      addUint32(size);
       entry.add(_fromHex(fileEntry.hash));
       final flags = pathBytes.length > 0xFFF ? 0xFFF : pathBytes.length;
       entry.add(Uint8List(2)..buffer.asByteData().setUint16(0, flags));
@@ -3440,10 +3613,21 @@ class _GitObject {
 }
 
 class _GitFileEntry {
-  const _GitFileEntry({required this.hash, required this.mode});
+  const _GitFileEntry({
+    required this.hash,
+    required this.mode,
+    this.mtimeMicros,
+    this.size,
+  });
 
   final String hash;
   final String mode;
+
+  /// Waktu modifikasi dan ukuran file yang sudah diverifikasi terhadap isi
+  /// (saat staging atau dibaca dari index), dipakai untuk melewati pembacaan
+  /// ulang file yang tidak berubah saat menghitung status.
+  final int? mtimeMicros;
+  final int? size;
 
   bool sameAs(_GitFileEntry other) => hash == other.hash && mode == other.mode;
 }

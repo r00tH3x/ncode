@@ -224,12 +224,28 @@ class _SqliteStudioScreenState extends State<SqliteStudioScreen> {
       return;
     }
     try {
+      if (widget.projectRoot.trim().isEmpty) {
+        _showSnack(
+            context.tr('Folder proyek belum siap. Coba buka ulang proyek.'));
+        return;
+      }
+      // Jangan memakai FileType.custom: Android tidak mengenali MIME untuk
+      // `.db`/`.sqlite3` di banyak perangkat, sehingga file_picker melempar
+      // "Unsupported filter" sebelum picker terbuka. Validasi header SQLite
+      // tetap dilakukan setelah file dipilih.
       final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const <String>['db', 'sqlite', 'sqlite3', 'db3'],
+        dialogTitle: context.tr('Pilih file database SQLite'),
+        type: FileType.any,
       );
-      final sourcePath = picked?.files.single.path;
-      if (sourcePath == null || !mounted) {
+      if (picked == null || picked.files.isEmpty || !mounted) {
+        return;
+      }
+      final file = picked.files.single;
+      final sourcePath = file.path;
+      if (sourcePath == null) {
+        _showSnack(
+          context.tr('File database tidak bisa dibaca dari pemilih file.'),
+        );
         return;
       }
       setState(() => _working = true);
