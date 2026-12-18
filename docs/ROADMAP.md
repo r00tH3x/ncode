@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.35.0)
+## 1. Status sekarang (v1.36.0)
 
 Sudah jalan di source:
 
@@ -113,8 +113,15 @@ Sudah jalan di source:
   yang sudah ada beserta verifikasi fingerprint host-nya. **Clone dangkal
   (depth 1)** didukung lewat `.git/shallow`, traversal berhenti di batas
   dangkal, dan tombol **Ambil riwayat penuh** (deepen/unshallow) melengkapi
-  riwayat lagi. **Pointer Git LFS** dikenali dan diberi peringatan di editor
-  serta diff (objek LFS penuh belum diunduh/diunggah). Token dan ID profil
+  riwayat lagi. **Git LFS penuh** (`filter=lfs` di `.gitattributes` akar/
+  subfolder, termasuk negasi dan pola glob) melakukan clean/smudge saat stage,
+  status, diff, checkout, discard, dan restore; objek tersimpan di
+  `.git/lfs/objects`; clone/pull mengunduh objek lewat batch API HTTP(S)
+  dengan verifikasi ukuran + SHA-256 (fallback pointer + peringatan bila
+  gagal, bisa diunduh ulang lewat tombol **Unduh isi LFS** di editor);
+  push/pushTag mengunggah objek LFS riwayat baru sebelum pack; konflik merge
+  file LFS ditandai manual; header sensitif dibuang saat redirect lintas host.
+  Token dan ID profil
   SSH disimpan per host di preferensi privat aplikasi, tidak pernah ditulis ke
   `.git/config` atau file proyek. Branch remote bisa diambil menjadi branch
   lokal dari lembar Branch. Tag lokal (ringan/beranotasi) bisa dibuat,
@@ -147,7 +154,7 @@ Sudah jalan di source:
   dari kartu status tanpa harus berhenti dulu.
 
 Belum ada: keystore Play Store, kebijakan privasi, in-app purchase, telemetri,
-pemilih folder eksternal, unduh/unggah objek Git LFS penuh, dan runtime PHP.
+pemilih folder eksternal, SSH agent, Git LFS lock/prune, dan runtime PHP.
 
 ---
 
@@ -193,7 +200,7 @@ Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
 - semua tema + tema kustom
 - multi-workspace + impor folder SAF native
 - **ganti massal di seluruh proyek** (bukan cuma cari)
-- Integrasi Git lanjutan (unduh/unggah objek Git LFS, SSH agent, alur PR)
+- Integrasi Git lanjutan (SSH agent, alur PR, Git LFS lock/prune)
 - plugin deklaratif (tema/snippet/template)
 
 ### Pro+ / Langganan (fitur server)
@@ -670,7 +677,7 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | **Console preview** | Debug JS tanpa buka browser desktop | Sedang | ✅ |
 | **Formatter (HTML/CSS/JSON/JS/TS/JSX/TSX)** | Hasil rapi tanpa buka web formatter | Sedang | ✅ |
 | **HTTP/API client (.http)** | Workbench ala Postman: edit kode + uji endpoint + environment + riwayat di satu app | Sedang-tinggi | ✅ |
-| **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS/SSH, branch remote, tag lokal + sinkronisasi tag, merge tiga arah + konflik/abort, ignore/pack | Tinggi | ✅ |
+| **Git lokal + remote** | Staging/branch/amend/restore, clone/fetch/pull/push HTTPS/SSH, clone dangkal + riwayat penuh, Git LFS penuh, branch remote, tag lokal + sinkronisasi tag, merge tiga arah + konflik/abort, ignore/pack | Tinggi | ✅ |
 | **Terminal lokal** | Shell langsung di folder proyek; banyak diminta pengguna editor Android | Sedang | ✅ (tanpa PTY) |
 | **AI BYO key** | Nilai jual besar tanpa biaya server | Sedang | Nanti |
 | **Tema & ikon marketplace** | Monetisasi konten, bukan cuma fitur | Sedang | Ide |
@@ -761,8 +768,12 @@ memakainya.
     depth 1 + "Ambil riwayat penuh", deteksi/peringatan pointer Git LFS,
     tab editor bisa diseret + indikator belum tersimpan + pemulihan
     kursor/scroll per tab, dan pencarian di layar Pengaturan.
-31. **v2.0 "Git lanjutan"** — unduh/unggah objek Git LFS penuh, SSH agent.
-31. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+31. **v1.36 "Git LFS penuh"** — clean/smudge via `.gitattributes`, penyimpanan
+    objek `.git/lfs/objects`, batch API unduh/unggah/verifikasi (SHA-256),
+    unduh ulang dari editor, integrasi clone/pull/push/tag, konflik merge LFS
+    manual, dan proteksi header saat redirect lintas host.
+32. **v2.0 "Git lanjutan"** — SSH agent, alur PR, dan Git LFS lock/prune.
+33. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -777,7 +788,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.35.0+53` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.36.0+54` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
@@ -810,7 +821,7 @@ memakainya.
 6. Kumpulkan feedback, baru tentukan fitur Pro.
 
 Kalau sudah ada 100+ penguji aktif, baru masuk AI/plugin dan Git lanjutan
-(objek Git LFS penuh, SSH agent). Membangun plugin system sebelum ada pengguna
+(SSH agent, alur PR). Membangun plugin system sebelum ada pengguna
 biasanya membuang waktu.
 
 ---

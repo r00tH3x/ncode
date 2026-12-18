@@ -1,5 +1,7 @@
 import 'dart:isolate';
 
+import '../core/git_lfs.dart';
+import '../core/git_lfs_client.dart';
 import '../core/git_remote.dart';
 import '../core/git_repository.dart';
 import '../core/ssh_profile.dart';
@@ -47,6 +49,62 @@ class GitWorker {
       () async =>
           (await GitRepository(rootPath).shallowCommits()).toList()..sort(),
     );
+  }
+
+  static Future<String?> remoteUrl(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).remoteUrl());
+  }
+
+  /// Mengunduh objek LFS untuk satu file (atau semua file di HEAD bila
+  /// [path] kosong), lalu mengganti pointer di working tree dengan isi asli.
+  static Future<GitLfsTransferSummary> downloadLfs(
+    String rootPath,
+    GitRemoteCredentials credentials, {
+    SshProfile? sshProfile,
+    Map<String, String> knownHosts = const <String, String>{},
+    String? path,
+  }) {
+    return Isolate.run(() async {
+      final repository = GitRepository(rootPath);
+      final rawUrl = await repository.remoteUrl();
+      if (rawUrl == null || rawUrl.trim().isEmpty) {
+        throw const GitRemoteException(
+          'Remote Git belum diatur. Atur URL dan token dulu untuk mengunduh '
+          'isi LFS.',
+        );
+      }
+      final normalized = normalizeGitRemoteUrl(rawUrl);
+      final head = await repository.headCommit();
+      if (head == null) {
+        throw const GitRemoteException(
+          'Belum ada commit di proyek ini. Tidak ada objek LFS untuk diunduh.',
+        );
+      }
+      final List<GitLfsObjectRef> refs;
+      if (path != null) {
+        refs = await repository.lfsObjectsForPaths(<String>[path]);
+        if (refs.isEmpty) {
+          throw const GitRemoteException(
+            'File ini bukan file yang dilacak Git LFS di commit terakhir.',
+          );
+        }
+      } else {
+        refs = await repository.lfsObjectsInCommit(head);
+      }
+      final client = GitLfsClient(
+        remoteUrl: normalized,
+        credentials: credentials,
+      );
+      try {
+        final summary = await client.download(refs, repository.lfsStore);
+        await repository.restoreLfsObjects(
+          paths: path == null ? null : <String>[path],
+        );
+        return summary;
+      } finally {
+        client.close();
+      }
+    });
   }
 
   static Future<GitMergeResult> merge(

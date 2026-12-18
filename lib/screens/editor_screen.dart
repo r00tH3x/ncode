@@ -16,17 +16,22 @@ import '../core/file_icons.dart';
 import '../core/file_utils.dart';
 import '../core/formatter.dart';
 import '../core/git_lfs.dart';
+import '../core/git_remote.dart';
 import '../core/i18n.dart';
 import '../core/large_file.dart' show formatByteSize;
 import '../core/language_registry.dart';
 import '../core/plugin_script.dart';
+import '../core/ssh_profile.dart';
 import '../models/editor_document.dart';
 import '../services/editor_session.dart';
 import '../services/file_open_service.dart';
+import '../services/git_credentials_service.dart';
+import '../services/git_worker.dart';
 import '../services/outline_service.dart';
 import '../services/plugin_service.dart';
 import '../services/settings_service.dart';
 import '../services/snippet_service.dart';
+import '../services/ssh_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/completion_bar.dart';
 import '../widgets/file_explorer.dart';
@@ -1310,6 +1315,7 @@ class _EditorBodyState extends State<_EditorBody> {
   String _prefix = '';
   bool _dismissed = false;
   GitLfsPointer? _lfsPointer;
+  bool _lfsDownloading = false;
   final GlobalKey _editorViewportKey = GlobalKey();
   bool _restoringScroll = false;
   int _restoreToken = 0;
@@ -1432,6 +1438,93 @@ class _EditorBodyState extends State<_EditorBody> {
       return;
     }
     setState(() => _lfsPointer = next);
+  }
+
+  Future<void> _downloadLfs() async {
+    if (_lfsDownloading) {
+      return;
+    }
+    final root = context.read<WorkspaceService>().rootPath;
+    final docPath = widget.doc.path.replaceAll('\\', '/');
+    final rootPath = root.replaceAll('\\', '/');
+    if (rootPath.isEmpty ||
+        !(docPath == rootPath || docPath.startsWith('$rootPath/'))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              'File ini berada di luar proyek sehingga isi LFS tidak bisa '
+              'diunduh dari layar ini.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    final relative = docPath.substring(rootPath.length + 1);
+    final messenger = ScaffoldMessenger.of(context);
+    final session = context.read<EditorSession>();
+    final ssh = context.read<SshService>();
+    setState(() => _lfsDownloading = true);
+    try {
+      final remote = await GitWorker.remoteUrl(root);
+      if (remote == null || remote.trim().isEmpty) {
+        throw const GitRemoteException(
+          'Remote Git belum diatur. Atur URL dan token dulu untuk mengunduh '
+          'isi LFS.',
+        );
+      }
+      final credentials = await GitCredentialsService.loadForUrl(remote);
+      SshProfile? profile;
+      if (credentials.sshProfileId.trim().isNotEmpty) {
+        profile = ssh.profileById(credentials.sshProfileId.trim());
+        if (profile == null) {
+          throw const GitRemoteException(
+            'Profil SSH untuk remote ini tidak ditemukan. Atur ulang remote '
+            'dan pilih profil SSH.',
+          );
+        }
+      }
+      final summary = await GitWorker.downloadLfs(
+        root,
+        credentials,
+        sshProfile: profile,
+        knownHosts: Map<String, String>.of(ssh.knownHosts),
+        path: relative,
+      );
+      await session.reloadFromDisk(widget.doc.path);
+      if (!mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            summary.downloaded > 0
+                ? context.tr('Isi LFS diunduh ({count} objek)', {
+                    'count': summary.downloaded,
+                  })
+                : context.tr('Isi LFS sudah tersedia di perangkat'),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Gagal mengunduh isi LFS: {error}', {
+              'error': error,
+            }),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _lfsDownloading = false);
+      }
+    }
   }
 
   void _handleChange() {
@@ -1661,7 +1754,12 @@ class _EditorBodyState extends State<_EditorBody> {
     return Column(
       children: [
         if (widget.doc.plainMode) const _PlainModeBanner(),
-        if (_lfsPointer != null) _LfsPointerBanner(pointer: _lfsPointer!),
+        if (_lfsPointer != null)
+          _LfsPointerBanner(
+            pointer: _lfsPointer!,
+            downloading: _lfsDownloading,
+            onDownload: _downloadLfs,
+          ),
         if (widget.showFind)
           FindReplaceBar(
             controller: _controller,
@@ -1726,9 +1824,15 @@ class _EditorBodyState extends State<_EditorBody> {
 }
 
 class _LfsPointerBanner extends StatelessWidget {
-  const _LfsPointerBanner({required this.pointer});
+  const _LfsPointerBanner({
+    required this.pointer,
+    required this.downloading,
+    required this.onDownload,
+  });
 
   final GitLfsPointer pointer;
+  final bool downloading;
+  final VoidCallback onDownload;
 
   @override
   Widget build(BuildContext context) {
@@ -1736,9 +1840,9 @@ class _LfsPointerBanner extends StatelessWidget {
     return Material(
       color: scheme.tertiaryContainer,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Icon(
               Icons.link_off,
@@ -1749,9 +1853,8 @@ class _LfsPointerBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 context.tr(
-                  'Ini pointer Git LFS untuk file {size} ({oid}). Isi asli '
-                  'tidak diunduh oleh Ncode; jangan edit pointer ini kecuali '
-                  'kamu mengelola LFS.',
+                  'Ini pointer Git LFS untuk file {size} ({oid}). Ketuk Unduh '
+                  'isi LFS untuk mengambil isi asli dari remote.',
                   {
                     'size': formatByteSize(pointer.size),
                     'oid': '${pointer.digest.substring(0, 12)}…',
@@ -1763,6 +1866,26 @@ class _LfsPointerBanner extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(width: 6),
+            if (downloading)
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else
+              TextButton(
+                onPressed: onDownload,
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.onTertiaryContainer,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(context.tr('Unduh isi LFS')),
+              ),
           ],
         ),
       ),

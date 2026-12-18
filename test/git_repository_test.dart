@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ncode/core/git_lfs.dart';
 import 'package:ncode/core/git_pack.dart';
 import 'package:ncode/core/git_repository.dart';
 
@@ -856,6 +859,309 @@ void main() {
     expect(result.commitHash, feature.hash);
     expect(await repo.headCommit(), feature.hash);
     expect(await repo.commitParents(feature.hash), <String>[base.hash]);
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('LFS clean saat stage/commit dan status bersih dengan isi asli',
+      () async {
+    await write('.gitattributes', '*.bin filter=lfs\n');
+    final content = Uint8List.fromList(
+      List<int>.generate(300, (index) => index % 251),
+    );
+    final file = File('${temp.path}/data.bin');
+    await file.writeAsBytes(content);
+    final digest = sha256.convert(content).toString();
+    final pointerBytes =
+        utf8.encode(buildGitLfsPointerText(digest, content.length));
+    final ref = GitLfsObjectRef(digest: digest, size: content.length);
+
+    var status = await repo.status();
+    expect(
+      status.entries.map((entry) => entry.path),
+      contains('data.bin'),
+    );
+
+    await repo.stageFile('.gitattributes');
+    await repo.stageFile('data.bin');
+    final index = await repo.indexTree();
+    expect(
+      (await repo.readRawObject(index['data.bin']!)).data,
+      pointerBytes,
+    );
+    expect(await repo.lfsStore.readValid(ref), content);
+    expect(await file.readAsBytes(), content);
+    final stagedStatus = await repo.status();
+    expect(
+      stagedStatus.entries
+          .singleWhere((entry) => entry.path == 'data.bin')
+          .unstaged,
+      isNull,
+    );
+
+    final commit = await repo.commitAll('Tambah file LFS');
+    expect((await repo.fileAtHead('data.bin'))!, pointerBytes);
+    expect(await file.readAsBytes(), content);
+    expect((await repo.status()).isClean, isTrue);
+
+    // Ubah isi asli: status mendeteksi perubahan lewat clean filter.
+    final changed = Uint8List.fromList(List<int>.filled(100, 42));
+    await file.writeAsBytes(changed);
+    status = await repo.status();
+    expect(status.entries.single.path, 'data.bin');
+    expect(status.entries.single.staged, isNull);
+    expect(status.entries.single.unstaged, GitChangeKind.modified);
+
+    await repo.stageFile('data.bin');
+    final changedDigest = sha256.convert(changed).toString();
+    expect(
+      await repo.lfsStore.readValid(
+        GitLfsObjectRef(digest: changedDigest, size: changed.length),
+      ),
+      changed,
+    );
+    status = await repo.status();
+    expect(status.entries.single.staged, GitChangeKind.modified);
+    expect(status.entries.single.unstaged, isNull);
+
+    await repo.discardWorkingFile('data.bin');
+    expect(await file.readAsBytes(), changed);
+    status = await repo.status();
+    expect(status.entries.single.staged, GitChangeKind.modified);
+    expect(status.entries.single.unstaged, isNull);
+
+    final latest = await repo.commitStaged('Ubah file LFS');
+    expect(
+      (await repo.fileAtHead('data.bin'))!,
+      utf8.encode(buildGitLfsPointerText(changedDigest, changed.length)),
+    );
+    expect(await file.readAsBytes(), changed);
+    expect(await repo.headCommit(), latest.hash);
+    expect(latest.hash, isNot(commit.hash));
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('LFS clean mempertahankan pointer yang sudah kanonik', () async {
+    await write('.gitattributes', '*.dat filter=lfs\n');
+    final digest = 'a' * 64;
+    final pointer = 'version https://git-lfs.github.com/spec/v1\r\n'
+        'oid sha256:$digest\r\n'
+        'size 12\r\n';
+    await write('manual.dat', pointer);
+    await repo.stageFile('.gitattributes');
+    await repo.stageFile('manual.dat');
+    final index = await repo.indexTree();
+    expect(
+      utf8.decode((await repo.readRawObject(index['manual.dat']!)).data),
+      pointer,
+    );
+    expect(await repo.lfsStore.listDigests(), isEmpty);
+    final status = await repo.status();
+    expect(
+      status.entries
+          .singleWhere((entry) => entry.path == 'manual.dat')
+          .unstaged,
+      isNull,
+    );
+  });
+
+  test('LFS attributes folder bersarang dan pengecualian filter', () async {
+    await write('.gitattributes', '*.dat filter=lfs\n');
+    await write(
+      'assets/.gitattributes',
+      '*.dat -filter\nkhusus.dat filter=lfs\n',
+    );
+    await write('a.dat', 'isi a\n');
+    await write('assets/b.dat', 'biasa\n');
+    await write('assets/khusus.dat', 'khusus\n');
+
+    await repo.stageAll();
+    final index = await repo.indexTree();
+    final digestA = sha256.convert(utf8.encode('isi a\n')).toString();
+    final digestKhusus = sha256.convert(utf8.encode('khusus\n')).toString();
+    expect(
+      utf8.decode((await repo.readRawObject(index['a.dat']!)).data),
+      contains('oid sha256:$digestA'),
+    );
+    expect(
+      utf8.decode((await repo.readRawObject(index['assets/b.dat']!)).data),
+      'biasa\n',
+    );
+    expect(
+      utf8.decode(
+        (await repo.readRawObject(index['assets/khusus.dat']!)).data,
+      ),
+      contains('oid sha256:$digestKhusus'),
+    );
+    expect(
+      await repo.lfsStore.listDigests(),
+      <String>[digestA, digestKhusus]..sort(),
+    );
+    await repo.commitStaged('Atribut bersarang');
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('restore LFS tidak menimpa editan pengguna dan checkout smudge',
+      () async {
+    await write('.gitattributes', '*.bin filter=lfs\n');
+    final firstContent = Uint8List.fromList(utf8.encode('isi pertama\n'));
+    final file = File('${temp.path}/data.bin');
+    await file.writeAsBytes(firstContent);
+    await repo.commitAll('Pertama');
+    final firstHash = (await repo.headCommit())!;
+    final firstDigest = sha256.convert(firstContent).toString();
+    final firstPointer = buildGitLfsPointerText(
+      firstDigest,
+      firstContent.length,
+    );
+
+    // Pointer di working tree dipulihkan menjadi isi asli.
+    await file.writeAsString(firstPointer);
+    expect(await repo.restoreLfsObjects(), 1);
+    expect(await file.readAsBytes(), firstContent);
+    expect(await repo.restoreLfsObjects(), 0);
+    expect(await file.readAsBytes(), firstContent);
+
+    // Isi asli yang diedit pengguna tidak ditimpa restore LFS.
+    final edited = Uint8List.fromList(utf8.encode('editan pengguna\n'));
+    await file.writeAsBytes(edited);
+    expect(await repo.restoreLfsObjects(), 0);
+    expect(await file.readAsBytes(), edited);
+
+    // Pointer milik objek lain juga bukan target restore.
+    final otherDigest = sha256.convert(edited).toString();
+    final otherPointer = buildGitLfsPointerText(otherDigest, edited.length);
+    await file.writeAsString(otherPointer);
+    expect(await repo.restoreLfsObjects(), 0);
+    expect(await file.readAsString(), otherPointer);
+    expect(
+      (await repo.status()).entries.single.unstaged,
+      GitChangeKind.modified,
+    );
+
+    await repo.discardWorkingFile('data.bin');
+    expect(await file.readAsBytes(), firstContent);
+    expect((await repo.status()).isClean, isTrue);
+
+    await file.writeAsBytes(edited);
+    await repo.restoreFile('data.bin');
+    expect(await file.readAsBytes(), firstContent);
+    expect((await repo.status()).isClean, isTrue);
+
+    // Checkout branch meng-smudge objek yang tersedia.
+    await repo.createBranch('fitur', checkout: true);
+    final secondContent = Uint8List.fromList(utf8.encode('versi fitur\n'));
+    await file.writeAsBytes(secondContent);
+    await repo.commitAll('Fitur LFS');
+    final secondDigest = sha256.convert(secondContent).toString();
+    await repo.switchBranch('main');
+    expect(await repo.headCommit(), firstHash);
+    expect(await file.readAsBytes(), firstContent);
+    await repo.switchBranch('fitur');
+    expect(await file.readAsBytes(), secondContent);
+    expect((await repo.status()).isClean, isTrue);
+
+    // Kalau objek LFS belum ada, checkout menulis pointer dan status bersih.
+    await repo.lfsStore.delete(secondDigest);
+    await repo.switchBranch('main');
+    await repo.switchBranch('fitur');
+    expect(
+      await file.readAsString(),
+      buildGitLfsPointerText(secondDigest, secondContent.length),
+    );
+    expect((await repo.status()).isClean, isTrue);
+    expect(
+      await repo.restoreLfsObjects(),
+      0,
+      reason: 'objek belum tersedia',
+    );
+  });
+
+  test('merge LFS tidak menggabung pointer sebagai teks dan menandai konflik',
+      () async {
+    await write('.gitattributes', '*.bin filter=lfs\n');
+    final file = File('${temp.path}/data.bin');
+    final baseContent = Uint8List.fromList(utf8.encode('versi dasar\n'));
+    await file.writeAsBytes(baseContent);
+    await repo.commitAll('Dasar');
+
+    await repo.createBranch('fitur', checkout: true);
+    final featureContent = Uint8List.fromList(utf8.encode('versi fitur\n'));
+    await file.writeAsBytes(featureContent);
+    final feature = await repo.commitAll('Fitur ubah LFS');
+
+    await repo.switchBranch('main');
+    final mainContent = Uint8List.fromList(utf8.encode('versi main\n'));
+    await file.writeAsBytes(mainContent);
+    final mainCommit = await repo.commitAll('Main ubah LFS');
+
+    final result = await repo.merge(feature.hash, otherLabel: 'fitur');
+    expect(result.conflicted, isTrue);
+    expect(result.merged, isFalse);
+    expect(result.commitHash, isNull);
+    expect(result.conflicts, <String>['data.bin']);
+    final state = await repo.mergeState();
+    expect(state, isNotNull);
+    expect(state!.conflicts, <String>['data.bin']);
+    // Working tree mempertahankan isi lokal, bukan penanda konflik teks.
+    final conflicted = await file.readAsString();
+    expect(conflicted, isNot(contains('<<<<<<<')));
+    expect(conflicted, isNot(contains('>>>>>>>')));
+    expect(await file.readAsBytes(), mainContent);
+    final index = await repo.indexTree();
+    final mainDigest = sha256.convert(mainContent).toString();
+    expect(
+      utf8.decode((await repo.readRawObject(index['data.bin']!)).data),
+      buildGitLfsPointerText(mainDigest, mainContent.length),
+    );
+
+    // Pilih versi remote secara manual lalu selesaikan merge.
+    await file.writeAsBytes(featureContent);
+    await repo.stageFile('data.bin');
+    expect((await repo.mergeState())!.conflicts, isEmpty);
+    final mergeCommit = await repo.commitStaged('Pilih versi fitur');
+    expect(await repo.commitParents(mergeCommit.hash), <String>[
+      mainCommit.hash,
+      feature.hash,
+    ]);
+    final featureDigest = sha256.convert(featureContent).toString();
+    expect(
+      await repo.fileAtHead('data.bin'),
+      utf8.encode(buildGitLfsPointerText(featureDigest, featureContent.length)),
+    );
+    expect(await repo.mergeState(), isNull);
+    expect(await file.readAsBytes(), featureContent);
+    expect((await repo.status()).isClean, isTrue);
+  });
+
+  test('merge LFS yang tidak konflik meng-smudge versi remote', () async {
+    await write('.gitattributes', '*.bin filter=lfs\n');
+    final file = File('${temp.path}/data.bin');
+    final baseContent = Uint8List.fromList(utf8.encode('dasar\n'));
+    await file.writeAsBytes(baseContent);
+    await repo.commitAll('Dasar');
+
+    await repo.createBranch('fitur', checkout: true);
+    final remoteContent = Uint8List.fromList(utf8.encode('remot\n'));
+    await file.writeAsBytes(remoteContent);
+    final feature = await repo.commitAll('Remote ubah LFS');
+
+    await repo.switchBranch('main');
+    await write('catatan.txt', 'lokal\n');
+    final main = await repo.commitAll('Lokal tambah catatan');
+
+    final result = await repo.merge(feature.hash, otherLabel: 'fitur');
+    expect(result.conflicted, isFalse);
+    expect(result.merged, isTrue);
+    expect(result.commitHash, isNotNull);
+    expect(await repo.commitParents(result.commitHash!), <String>[
+      main.hash,
+      feature.hash,
+    ]);
+    expect(await file.readAsBytes(), remoteContent);
+    expect(
+      await File('${temp.path}/catatan.txt').readAsString(),
+      'lokal\n',
+    );
     expect((await repo.status()).isClean, isTrue);
   });
 

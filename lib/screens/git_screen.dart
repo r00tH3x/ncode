@@ -612,9 +612,10 @@ class _GitScreenState extends State<GitScreen> {
       final message = result.alreadyUpToDate
           ? context.tr('Tag {name} sudah ada di remote', {'name': result.tag})
           : context.tr('Tag {name} berhasil di-push ({count} objek)', {
-              'name': result.tag,
-              'count': result.sentObjects,
-            });
+                'name': result.tag,
+                'count': result.sentObjects,
+              }) +
+              _lfsUploadSuffix(result.uploadedLfsObjects);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
       );
@@ -915,6 +916,7 @@ class _GitScreenState extends State<GitScreen> {
       if (result == null || !mounted) {
         return;
       }
+      final lfsNotice = _pullLfsNotice(result);
       if (result.conflicted) {
         await session.closeAll();
         if (!mounted) {
@@ -928,9 +930,11 @@ class _GitScreenState extends State<GitScreen> {
           SnackBar(
             content: Text(
               context.tr(
-                'Pull menghasilkan konflik di {count} file. Selesaikan penanda konflik lalu commit.',
-                {'count': result.conflicts.length},
-              ),
+                    'Pull menghasilkan konflik di {count} file. Selesaikan '
+                    'penanda konflik lalu commit.',
+                    {'count': result.conflicts.length},
+                  ) +
+                  lfsNotice,
             ),
           ),
         );
@@ -949,8 +953,9 @@ class _GitScreenState extends State<GitScreen> {
           SnackBar(
             content: Text(
               context.tr('Pull selesai: merge commit {hash} dibuat', {
-                'hash': mergedHash,
-              }),
+                    'hash': mergedHash,
+                  }) +
+                  lfsNotice,
             ),
           ),
         );
@@ -967,23 +972,30 @@ class _GitScreenState extends State<GitScreen> {
           SnackBar(
             content: Text(
               context.tr('Pull selesai: branch {branch} maju ke {hash}', {
-                'branch': result.branch,
-                'hash': result.newHash.substring(0, 7),
-              }),
+                    'branch': result.branch,
+                    'hash': result.newHash.substring(0, 7),
+                  }) +
+                  lfsNotice,
             ),
           ),
         );
       } else if (result.alreadyUpToDate) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('Branch sudah paling baru'))),
+          SnackBar(
+            content: Text(
+              context.tr('Branch sudah paling baru') + lfsNotice,
+            ),
+          ),
         );
       } else if (result.localAhead) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               context.tr(
-                'Branch lokal lebih maju dari remote. Gunakan Push untuk mengirim commit.',
-              ),
+                    'Branch lokal lebih maju dari remote. Gunakan Push untuk '
+                    'mengirim commit.',
+                  ) +
+                  lfsNotice,
             ),
           ),
         );
@@ -1083,27 +1095,56 @@ class _GitScreenState extends State<GitScreen> {
     );
   }
 
+  String _lfsUploadSuffix(int count) {
+    if (count <= 0) {
+      return '';
+    }
+    return context.tr(', {count} objek LFS diunggah', {'count': count});
+  }
+
+  String _pullLfsNotice(GitPullResult result) {
+    final parts = <String>[];
+    if (result.downloadedLfsObjects > 0) {
+      parts.add(
+        context.tr(', {count} objek LFS diunduh', {
+          'count': result.downloadedLfsObjects,
+        }),
+      );
+    }
+    final warning = result.lfsError?.trim();
+    if (warning != null && warning.isNotEmpty) {
+      parts.add(context.tr(' · peringatan LFS: {error}', {'error': warning}));
+    }
+    return parts.join();
+  }
+
   void _showPushResult(GitPushResult result, {required bool forced}) {
     if (!mounted) {
       return;
     }
+    final lfs = _lfsUploadSuffix(result.uploadedLfsObjects);
     final String message;
     if (result.alreadyUpToDate) {
       message = context.tr('Remote sudah paling baru');
     } else if (result.createdBranch) {
-      message = context
-          .tr('Branch {branch} dibuat di remote ({count} objek dikirim)', {
-        'branch': result.branch,
-        'count': result.sentObjects,
-      });
+      message = context.tr(
+            'Branch {branch} dibuat di remote ({count} objek dikirim)',
+            {
+              'branch': result.branch,
+              'count': result.sentObjects,
+            },
+          ) +
+          lfs;
     } else if (forced) {
       message = context.tr('Push paksa selesai: {count} objek dikirim', {
-        'count': result.sentObjects,
-      });
+            'count': result.sentObjects,
+          }) +
+          lfs;
     } else {
       message = context.tr('Push selesai: {count} objek dikirim', {
-        'count': result.sentObjects,
-      });
+            'count': result.sentObjects,
+          }) +
+          lfs;
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
@@ -2028,7 +2069,8 @@ class _GitScreenState extends State<GitScreen> {
                         child: Text(
                           sheetContext.tr(
                             'Diff ini memuat pointer Git LFS, bukan isi file '
-                            'asli. Ncode belum mengunduh objek LFS.',
+                            'asli. Unduh isi LFS dari editor atau clone/pull '
+                            'ulang untuk mengambil objeknya.',
                           ),
                           style: TextStyle(
                             fontSize: 11.5,

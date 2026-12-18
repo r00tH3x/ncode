@@ -1654,4 +1654,84 @@ const Map<String, String> kEnglishText = <String, String>{
   'Commit terakhir adalah batas clone dangkal. Ambil riwayat penuh dulu sebelum membatalkan commit.':
       'The last commit is the shallow clone boundary. Fetch full history '
           'before undoing the commit.',
+  // v1.36: Git LFS penuh
+  'Ini pointer Git LFS untuk file {size} ({oid}). Ketuk Unduh isi LFS untuk mengambil isi asli dari remote.':
+      'This is a Git LFS pointer for a {size} file ({oid}). Tap Download LFS '
+          'content to fetch the actual content from the remote.',
+  'Unduh isi LFS': 'Download LFS content',
+  'Isi LFS diunduh ({count} objek)': 'LFS content downloaded ({count} objects)',
+  'Isi LFS sudah tersedia di perangkat':
+      'LFS content is already available on this device',
+  'Gagal mengunduh isi LFS: {error}': 'Failed to download LFS content: {error}',
+  'File ini berada di luar proyek sehingga isi LFS tidak bisa diunduh dari layar ini.':
+      'This file is outside the project, so its LFS content cannot be '
+          'downloaded from this screen.',
+  'Diff ini memuat pointer Git LFS, bukan isi file asli. Unduh isi LFS dari editor atau clone/pull ulang untuk mengambil objeknya.':
+      'This diff contains a Git LFS pointer, not the actual file content. '
+          'Download LFS content from the editor or clone/pull again to fetch '
+          'the object.',
+  ', {count} objek LFS diunggah': ', {count} LFS objects uploaded',
+  ', {count} objek LFS diunduh': ', {count} LFS objects downloaded',
+  ' · peringatan LFS: {error}': ' · LFS warning: {error}',
+  'Remote ini tidak mendukung Git LFS lewat HTTP(S).':
+      'This remote does not support Git LFS over HTTP(S).',
+  'Server Git LFS tidak mengembalikan aksi untuk objek {oid}.':
+      'The Git LFS server did not return an action for object {oid}.',
+  'Server Git LFS tidak menyediakan aksi unduh untuk objek {oid}.':
+      'The Git LFS server did not provide a download action for object {oid}.',
+  'Ukuran objek LFS {oid} tidak cocok saat diunduh ({actual} != {expected}).':
+      'The size of LFS object {oid} did not match during download '
+          '({actual} != {expected}).',
+  'Hash objek LFS {oid} tidak cocok setelah diunduh.':
+      'The hash of LFS object {oid} did not match after download.',
+  'Objek LFS {oid} belum ada di perangkat. Pull atau unduh isi LFS dulu sebelum push.':
+      'LFS object {oid} is not available on this device yet. Pull or download '
+          'the LFS content before pushing.',
+  'Verifikasi objek LFS {oid} ditolak server: {detail}':
+      'The server rejected verification of LFS object {oid}: {detail}',
+  'Balasan batch Git LFS tidak valid.':
+      'The Git LFS batch response is invalid.',
+  'Server Git LFS menolak permintaan: {detail}':
+      'The Git LFS server rejected the request: {detail}',
+  'Balasan batch Git LFS tidak memuat daftar objek.':
+      'The Git LFS batch response does not contain an objects list.',
+  'Objek LFS {oid} ditolak server ({code}): {detail}':
+      'The server rejected LFS object {oid} ({code}): {detail}',
+  'Server Git LFS mengembalikan URL aksi tidak valid: {href}':
+      'The Git LFS server returned an invalid action URL: {href}',
+  'Balasan server Git LFS bukan JSON yang valid.':
+      'The Git LFS server response is not valid JSON.',
+  'Server Git LFS mengalihkan permintaan tanpa alamat tujuan (HTTP {status}).':
+      'The Git LFS server redirected the request without a destination '
+          '(HTTP {status}).',
+  'Server Git LFS terlalu sering mengalihkan permintaan.':
+      'The Git LFS server redirected the request too many times.',
+  'Koneksi ke server Git LFS habis waktu. Periksa jaringan lalu coba lagi.':
+      'The connection to the Git LFS server timed out. Check your network and '
+          'try again.',
+  'Koneksi aman ke server Git LFS gagal: {detail}':
+      'The secure connection to the Git LFS server failed: {detail}',
+  'Tidak dapat terhubung ke server Git LFS: {detail}':
+      'Could not connect to the Git LFS server: {detail}',
+  'Komunikasi dengan server Git LFS gagal: {detail}':
+      'Communication with the Git LFS server failed: {detail}',
+  'Autentikasi Git LFS gagal (HTTP {status}). Periksa username dan token untuk remote ini.':
+      'Git LFS authentication failed (HTTP {status}). Check the username and '
+          'token for this remote.',
+  'Objek atau endpoint Git LFS tidak ditemukan di remote (HTTP 404).':
+      'The Git LFS object or endpoint was not found on the remote (HTTP 404).',
+  'Server Git LFS menolak objek karena ukurannya terlalu besar.':
+      'The Git LFS server rejected the object because it is too large.',
+  'Server Git LFS mengembalikan HTTP {status}{detail}.':
+      'The Git LFS server returned HTTP {status}{detail}.',
+  'Balasan server Git LFS terlalu besar untuk diproses.':
+      'The Git LFS server response is too large to process.',
+  'Remote Git belum diatur. Atur URL dan token dulu untuk mengunduh isi LFS.':
+      'The Git remote is not configured yet. Set the URL and token before '
+          'downloading LFS content.',
+  'Belum ada commit di proyek ini. Tidak ada objek LFS untuk diunduh.':
+      'There are no commits in this project yet. There are no LFS objects to '
+          'download.',
+  'File ini bukan file yang dilacak Git LFS di commit terakhir.':
+      'This file is not tracked by Git LFS in the latest commit.',
 };

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import 'git_ignore.dart';
+import 'git_lfs.dart';
 import 'git_merge.dart';
 import 'git_pack.dart';
 import 'git_remote_protocol.dart';
@@ -241,6 +242,9 @@ class GitRepository {
   GitRepository(this.rootPath);
 
   final String rootPath;
+
+  /// Penyimpanan objek Git LFS milik repositori ini.
+  late final GitLfsObjectStore lfsStore = GitLfsObjectStore(rootPath);
 
   Map<String, GitRawObject>? _packedCache;
   bool _packsLoaded = false;
@@ -606,6 +610,7 @@ class GitRepository {
   Future<void> stageFile(String path) async {
     _validatePath(path);
     final index = await _indexEntries();
+    final attributes = await lfsAttributesForWorkingTree();
     final fullPath = '$rootPath/$path';
     final type = await FileSystemEntity.type(fullPath, followLinks: false);
     if (type == FileSystemEntityType.notFound) {
@@ -624,8 +629,14 @@ class GitRepository {
       );
     } else {
       final bytes = await File(fullPath).readAsBytes();
+      final blobBytes = await _lfsCleanBytes(
+        path,
+        bytes,
+        attributes: attributes,
+        writeObject: true,
+      );
       index[path] = _GitFileEntry(
-        hash: await _writeObject('blob', bytes),
+        hash: await _writeObject('blob', blobBytes),
         mode: await _workingFileMode(fullPath),
       );
     }
@@ -692,7 +703,8 @@ class GitRepository {
       await _removeEmptyParents(Directory('$rootPath/$path').parent);
       return;
     }
-    await _writeWorkingEntry(path, entry);
+    final attributes = await lfsAttributesForWorkingTree();
+    await _writeWorkingEntry(path, entry, attributes: attributes);
   }
 
   /// Menyimpan semua perubahan sebagai satu commit baru.
@@ -1022,6 +1034,300 @@ class GitRepository {
       return null;
     }
     return (await _readObject(blob)).data;
+  }
+
+  /// Aturan `.gitattributes` dari working tree (kecuali folder yang selalu
+  /// diabaikan Ncode seperti `.git`/`node_modules`).
+  Future<GitLfsAttributes> lfsAttributesForWorkingTree() async {
+    final files = <String, String>{};
+    final root = Directory(rootPath);
+    if (await root.exists()) {
+      Future<void> walk(Directory directory, String prefix) async {
+        await for (final entity in directory.list(followLinks: false)) {
+          final name = _baseName(entity.path);
+          if (name.isEmpty || name == '.git') {
+            continue;
+          }
+          final type =
+              await FileSystemEntity.type(entity.path, followLinks: false);
+          if (type == FileSystemEntityType.directory) {
+            if (kGitIgnoredNames.contains(name)) {
+              continue;
+            }
+            await walk(Directory(entity.path), '$prefix$name/');
+          } else if (type == FileSystemEntityType.file &&
+              name == '.gitattributes') {
+            final file = File(entity.path);
+            try {
+              if (await file.length() <= 2 * 1024 * 1024) {
+                files['$prefix$name'] = await file.readAsString();
+              }
+            } catch (_) {
+              // File atribut tidak terbaca dilewati; file lain tetap diproses.
+            }
+          }
+        }
+      }
+
+      await walk(root, '');
+    }
+    return GitLfsAttributes.fromFiles(files);
+  }
+
+  /// Aturan `.gitattributes` yang tersimpan pada tree sebuah commit.
+  Future<GitLfsAttributes> lfsAttributesForCommit(String commitHash) async {
+    final commit = await readCommit(commitHash);
+    final entries = await _flattenEntries(commit.tree);
+    return _lfsAttributesForEntries(entries);
+  }
+
+  /// Semua objek Git LFS yang dirujuk tree sebuah commit.
+  Future<List<GitLfsObjectRef>> lfsObjectsInCommit(String commitHash) async {
+    final commit = await readCommit(commitHash);
+    return _lfsRefsInTree(commit.tree);
+  }
+
+  /// Objek LFS yang dirujuk file tertentu di index/commit terakhir.
+  Future<List<GitLfsObjectRef>> lfsObjectsForPaths(
+    Iterable<String> paths,
+  ) async {
+    final head = await _headEntries();
+    final index = await _indexEntries();
+    var attributes = await lfsAttributesForWorkingTree();
+    if (attributes.isEmpty) {
+      attributes = await _lfsAttributesForEntries(
+        <String, _GitFileEntry>{...head, ...index},
+      );
+    }
+    final refs = <String, GitLfsObjectRef>{};
+    for (final path in paths) {
+      final entry = index[path] ?? head[path];
+      if (entry == null || entry.mode == '120000') {
+        continue;
+      }
+      if (!attributes.isLfsPath(path)) {
+        continue;
+      }
+      final bytes = (await _readObject(entry.hash)).data;
+      final pointer = parseGitLfsPointerBytes(bytes);
+      if (pointer != null && isValidGitLfsDigest(pointer.digest)) {
+        refs.putIfAbsent(
+          pointer.digest,
+          () => GitLfsObjectRef(
+            digest: pointer.digest,
+            size: pointer.size,
+          ),
+        );
+      }
+    }
+    return refs.values.toList()..sort((a, b) => a.digest.compareTo(b.digest));
+  }
+
+  /// Objek LFS yang dirujuk commit/tag di [roots], melewati objek [exclude].
+  ///
+  /// Dipakai push untuk mengunggah hanya objek LFS dari riwayat yang belum
+  /// dikenal remote.
+  Future<List<GitLfsObjectRef>> lfsObjectsInObjects(
+    Iterable<String> roots, {
+    Set<String> exclude = const <String>{},
+  }) async {
+    final refs = <String, GitLfsObjectRef>{};
+    final visited = <String>{};
+    final processedTrees = <String>{};
+    final shallow = await shallowCommits();
+    final stack = <String>[...roots];
+
+    Future<void> collectTree(String treeHash) async {
+      if (!processedTrees.add(treeHash)) {
+        return;
+      }
+      if (!await hasObject(treeHash)) {
+        return;
+      }
+      final entries = await _flattenEntries(treeHash);
+      final attributes = await _lfsAttributesForEntries(entries);
+      if (attributes.isEmpty) {
+        return;
+      }
+      for (final entry in entries.entries) {
+        if (entry.value.mode == '120000' || !attributes.isLfsPath(entry.key)) {
+          continue;
+        }
+        final bytes = (await _readObject(entry.value.hash)).data;
+        final pointer = parseGitLfsPointerBytes(bytes);
+        if (pointer != null && isValidGitLfsDigest(pointer.digest)) {
+          refs.putIfAbsent(
+            pointer.digest,
+            () => GitLfsObjectRef(
+              digest: pointer.digest,
+              size: pointer.size,
+            ),
+          );
+        }
+      }
+    }
+
+    while (stack.isNotEmpty) {
+      final hash = stack.removeLast();
+      if (exclude.contains(hash) ||
+          !visited.add(hash) ||
+          !await hasObject(hash)) {
+        continue;
+      }
+      final object = await readRawObject(hash);
+      if (object.type == 'tag') {
+        final target = _headerValue(object.data, 'object ');
+        if (target != null && _validHash(target)) {
+          stack.add(target);
+        }
+        continue;
+      }
+      if (object.type == 'tree') {
+        await collectTree(hash);
+        continue;
+      }
+      if (object.type != 'commit') {
+        continue;
+      }
+      final tree = _headerValue(object.data, 'tree ');
+      if (tree != null && _validHash(tree)) {
+        await collectTree(tree);
+      }
+      if (shallow.contains(hash)) {
+        continue;
+      }
+      for (final parent in _commitParents(object.data)) {
+        if (_validHash(parent)) {
+          stack.add(parent);
+        }
+      }
+    }
+    return refs.values.toList()..sort((a, b) => a.digest.compareTo(b.digest));
+  }
+
+  /// Mengganti file pointer LFS di working tree dengan isi asli yang sudah
+  /// tersedia di penyimpanan objek LFS.
+  ///
+  /// File yang sudah berisi isi asli (atau diedit pengguna) tidak ditimpa.
+  /// Mengembalikan jumlah file yang dipulihkan.
+  Future<int> restoreLfsObjects({Iterable<String>? paths}) async {
+    final head = await _headEntries();
+    if (head.isEmpty) {
+      return 0;
+    }
+    var attributes = await lfsAttributesForWorkingTree();
+    if (attributes.isEmpty) {
+      attributes = await _lfsAttributesForEntries(head);
+    }
+    final candidates = paths == null ? head.keys.toList() : paths.toList();
+    var restored = 0;
+    for (final path in candidates) {
+      if (!attributes.isLfsPath(path)) {
+        continue;
+      }
+      final entry = head[path];
+      if (entry == null || entry.mode == '120000') {
+        continue;
+      }
+      final blob = (await _readObject(entry.hash)).data;
+      final pointer = parseGitLfsPointerBytes(blob);
+      if (pointer == null || !isValidGitLfsDigest(pointer.digest)) {
+        continue;
+      }
+      final ref = GitLfsObjectRef(
+        digest: pointer.digest,
+        size: pointer.size,
+      );
+      if (await lfsStore.readValid(ref) == null) {
+        continue;
+      }
+      final fullPath = '$rootPath/$path';
+      final type = await FileSystemEntity.type(fullPath, followLinks: false);
+      if (type == FileSystemEntityType.directory ||
+          type == FileSystemEntityType.link) {
+        continue;
+      }
+      if (type == FileSystemEntityType.file) {
+        final currentBytes = await File(fullPath).readAsBytes();
+        final currentPointer = parseGitLfsPointerBytes(currentBytes);
+        if (currentPointer == null || currentPointer.digest != pointer.digest) {
+          // Bukan pointer yang sama: jangan menimpa editan pengguna.
+          continue;
+        }
+      }
+      await _writeWorkingEntry(path, entry, attributes: attributes);
+      restored++;
+    }
+    return restored;
+  }
+
+  Future<List<GitLfsObjectRef>> _lfsRefsInTree(String tree) async {
+    final entries = await _flattenEntries(tree);
+    final attributes = await _lfsAttributesForEntries(entries);
+    if (attributes.isEmpty) {
+      return const <GitLfsObjectRef>[];
+    }
+    final refs = <String, GitLfsObjectRef>{};
+    for (final entry in entries.entries) {
+      if (entry.value.mode == '120000' || !attributes.isLfsPath(entry.key)) {
+        continue;
+      }
+      final bytes = (await _readObject(entry.value.hash)).data;
+      final pointer = parseGitLfsPointerBytes(bytes);
+      if (pointer != null && isValidGitLfsDigest(pointer.digest)) {
+        refs.putIfAbsent(
+          pointer.digest,
+          () => GitLfsObjectRef(
+            digest: pointer.digest,
+            size: pointer.size,
+          ),
+        );
+      }
+    }
+    return refs.values.toList()..sort((a, b) => a.digest.compareTo(b.digest));
+  }
+
+  Future<GitLfsAttributes> _lfsAttributesForEntries(
+    Map<String, _GitFileEntry> entries,
+  ) async {
+    final files = <String, String>{};
+    for (final entry in entries.entries) {
+      if (_baseName(entry.key) != '.gitattributes' ||
+          entry.value.mode == '120000') {
+        continue;
+      }
+      try {
+        final bytes = (await _readObject(entry.value.hash)).data;
+        if (bytes.length <= 2 * 1024 * 1024) {
+          files[entry.key] = utf8.decode(bytes, allowMalformed: true);
+        }
+      } catch (_) {
+        // Atribut rusak dilewati; operasi utama tetap berjalan.
+      }
+    }
+    return GitLfsAttributes.fromFiles(files);
+  }
+
+  Future<Uint8List> _lfsCleanBytes(
+    String path,
+    List<int> bytes, {
+    required GitLfsAttributes attributes,
+    required bool writeObject,
+  }) async {
+    if (!attributes.isLfsPath(path)) {
+      return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+    }
+    if (parseGitLfsPointerBytes(bytes) != null) {
+      return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+    }
+    final digest = sha256.convert(bytes).toString();
+    final pointerBytes = Uint8List.fromList(
+      utf8.encode(buildGitLfsPointerText(digest, bytes.length)),
+    );
+    if (writeObject) {
+      await lfsStore.writeRaw(digest, bytes);
+    }
+    return pointerBytes;
   }
 
   /// Perubahan yang dibawa sebuah commit dibanding induknya.
@@ -1391,7 +1697,8 @@ class GitRepository {
     if (entry == null) {
       return;
     }
-    await _writeWorkingEntry(path, entry);
+    final attributes = await lfsAttributesForWorkingTree();
+    await _writeWorkingEntry(path, entry, attributes: attributes);
   }
 
   /// Apakah [ancestor] reachable dari [descendant] lewat rantai parentcommit.
@@ -1500,6 +1807,8 @@ class GitRepository {
         : "Merge branch '$label' into $branch";
 
     final merged = <String, _GitFileEntry>{};
+    final localAttributes = await _lfsAttributesForEntries(localEntries);
+    final otherAttributes = await _lfsAttributesForEntries(otherEntries);
     final conflictPaths = <String>[];
     final conflictWrites = <String, Uint8List>{};
     final conflictModes = <String, String>{};
@@ -1564,6 +1873,13 @@ class GitRepository {
         conflictModes[path] = mode;
         continue;
       }
+      if (localAttributes.isLfsPath(path) || otherAttributes.isLfsPath(path)) {
+        // Pointer LFS bukan teks yang boleh digabung tiga arah. Pertahankan
+        // pointer lokal dan tandai konflik supaya pengguna memilih versinya.
+        conflictWrites[path] = localBytes ?? otherBytes ?? Uint8List(0);
+        conflictModes[path] = mode;
+        continue;
+      }
       if (localEntry != null && other != null) {
         final localText = _decodeMergeText(localBytes!);
         final otherText = _decodeMergeText(otherBytes!);
@@ -1607,6 +1923,7 @@ class GitRepository {
         : <String, _GitFileEntry>{...merged, ...checkTarget});
     await _checkoutTree(merged);
     await _writeIndex(merged);
+    final conflictAttributes = await lfsAttributesForWorkingTree();
     for (final entry in conflictWrites.entries) {
       final hash = await _writeObject('blob', entry.value);
       await _writeWorkingEntry(
@@ -1615,6 +1932,7 @@ class GitRepository {
           hash: hash,
           mode: conflictModes[entry.key] ?? '100644',
         ),
+        attributes: conflictAttributes,
       );
     }
 
@@ -2188,6 +2506,20 @@ class GitRepository {
     return false;
   }
 
+  static String? _headerValue(Uint8List data, String prefix) {
+    final separator = _indexOfDoubleNewline(data);
+    final header = utf8.decode(
+      separator < 0 ? data : Uint8List.sublistView(data, 0, separator),
+      allowMalformed: true,
+    );
+    for (final line in const LineSplitter().convert(header)) {
+      if (line.startsWith(prefix)) {
+        return line.substring(prefix.length).trim();
+      }
+    }
+    return null;
+  }
+
   static List<String> _commitParents(Uint8List data) {
     final separator = _indexOfDoubleNewline(data);
     final header = utf8.decode(
@@ -2325,6 +2657,7 @@ class GitRepository {
     bool force = false,
   }) async {
     final current = await _indexEntries();
+    final attributes = await _lfsAttributesForEntries(tree);
     // Hapus file yang tidak ada di tree tujuan lebih dulu supaya transisi
     // file ↔ folder (mis. `a` menjadi `a/b`) tidak gagal di filesystem.
     for (final path in current.keys) {
@@ -2339,16 +2672,32 @@ class GitRepository {
       if (!force && previous != null && previous.sameAs(entry.value)) {
         continue;
       }
-      await _writeWorkingEntry(entry.key, entry.value);
+      await _writeWorkingEntry(
+        entry.key,
+        entry.value,
+        attributes: attributes,
+      );
     }
   }
 
   Future<void> _writeWorkingEntry(
     String path,
-    _GitFileEntry entry,
-  ) async {
+    _GitFileEntry entry, {
+    GitLfsAttributes attributes = const GitLfsAttributes.empty(),
+  }) async {
     final fullPath = '$rootPath/$path';
-    final bytes = (await _readObject(entry.hash)).data;
+    var bytes = (await _readObject(entry.hash)).data;
+    if (entry.mode != '120000' && attributes.isLfsPath(path)) {
+      final pointer = parseGitLfsPointerBytes(bytes);
+      if (pointer != null) {
+        final content = await lfsStore.readValid(
+          GitLfsObjectRef(digest: pointer.digest, size: pointer.size),
+        );
+        if (content != null) {
+          bytes = content;
+        }
+      }
+    }
     final type = await FileSystemEntity.type(fullPath, followLinks: false);
     if (type == FileSystemEntityType.directory) {
       final directory = Directory(fullPath);
@@ -2643,6 +2992,7 @@ class GitRepository {
     if (await rootIgnore.exists()) {
       matcher = matcher.extend('', await rootIgnore.readAsString());
     }
+    final attributes = await lfsAttributesForWorkingTree();
     await for (final entity in root.list(followLinks: false)) {
       await _scanEntity(
         entity,
@@ -2651,6 +3001,7 @@ class GitRepository {
         writeObjects,
         matcher,
         trackedPaths,
+        attributes: attributes,
       );
     }
     return result;
@@ -2663,6 +3014,7 @@ class GitRepository {
     bool writeObjects,
     GitIgnoreMatcher matcher,
     Set<String> trackedPaths, {
+    required GitLfsAttributes attributes,
     bool inheritedIgnored = false,
   }) async {
     final name = _baseName(entity.path);
@@ -2700,6 +3052,7 @@ class GitRepository {
           writeObjects,
           childMatcher,
           trackedPaths,
+          attributes: attributes,
           inheritedIgnored: ignored,
         );
       }
@@ -2714,10 +3067,16 @@ class GitRepository {
       );
     } else if (type == FileSystemEntityType.file) {
       final bytes = await File(entity.path).readAsBytes();
+      final blobBytes = await _lfsCleanBytes(
+        relativePath,
+        bytes,
+        attributes: attributes,
+        writeObject: writeObjects,
+      );
       result[relativePath] = _GitFileEntry(
         hash: writeObjects
-            ? await _writeObject('blob', bytes)
-            : _hashObject('blob', bytes),
+            ? await _writeObject('blob', blobBytes)
+            : _hashObject('blob', blobBytes),
         mode: await _workingFileMode(entity.path),
       );
     }

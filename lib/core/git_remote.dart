@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 
+import 'git_lfs.dart';
+import 'git_lfs_client.dart';
 import 'git_pack.dart';
 import 'git_remote_protocol.dart';
 import 'git_repository.dart';
@@ -56,6 +58,7 @@ class GitTagPushResult {
     required this.alreadyUpToDate,
     required this.created,
     required this.sentObjects,
+    this.uploadedLfsObjects = 0,
   });
 
   final String tag;
@@ -64,6 +67,7 @@ class GitTagPushResult {
   final bool alreadyUpToDate;
   final bool created;
   final int sentObjects;
+  final int uploadedLfsObjects;
 }
 
 /// Hasil pull (fetch + fast-forward branch aktif).
@@ -80,6 +84,9 @@ class GitPullResult {
     this.conflicted = false,
     this.conflicts = const <String>[],
     this.commitHash,
+    this.downloadedLfsObjects = 0,
+    this.downloadedLfsBytes = 0,
+    this.lfsError,
   });
 
   final GitFetchResult fetch;
@@ -99,6 +106,13 @@ class GitPullResult {
   final bool conflicted;
   final List<String> conflicts;
   final String? commitHash;
+
+  /// Objek LFS yang diunduh selama pull.
+  final int downloadedLfsObjects;
+  final int downloadedLfsBytes;
+
+  /// Kesalahan unduh LFS (pull tetap selesai dengan pointer sebagai cadangan).
+  final String? lfsError;
 }
 
 /// Hasil push branch aktif ke remote.
@@ -110,6 +124,8 @@ class GitPushResult {
     required this.alreadyUpToDate,
     required this.createdBranch,
     required this.sentObjects,
+    this.uploadedLfsObjects = 0,
+    this.uploadedLfsBytes = 0,
   });
 
   final String branch;
@@ -118,6 +134,8 @@ class GitPushResult {
   final bool alreadyUpToDate;
   final bool createdBranch;
   final int sentObjects;
+  final int uploadedLfsObjects;
+  final int uploadedLfsBytes;
 }
 
 /// Hasil clone ke folder proyek baru.
@@ -128,6 +146,9 @@ class GitCloneResult {
     required this.isEmpty,
     required this.receivedObjects,
     this.shallow = const <String>[],
+    this.downloadedLfsObjects = 0,
+    this.downloadedLfsBytes = 0,
+    this.lfsError,
   });
 
   final GitRepository repository;
@@ -137,6 +158,13 @@ class GitCloneResult {
 
   /// Batas commit dangkal bila clone memakai [depth].
   final List<String> shallow;
+
+  /// Objek LFS yang diunduh saat clone.
+  final int downloadedLfsObjects;
+  final int downloadedLfsBytes;
+
+  /// Kesalahan unduh LFS (clone tetap selesai dengan pointer sebagai cadangan).
+  final String? lfsError;
 
   bool get isShallow => shallow.isNotEmpty;
 }
@@ -184,6 +212,46 @@ class GitRemote {
       );
     }
     return normalizeGitRemoteUrl(raw);
+  }
+
+  Future<GitLfsTransferSummary> _downloadLfsObjects(
+    String baseUrl,
+    Iterable<GitLfsObjectRef> objects,
+  ) async {
+    final refs = objects.toList();
+    if (refs.isEmpty) {
+      return const GitLfsTransferSummary();
+    }
+    final client = GitLfsClient(
+      remoteUrl: baseUrl,
+      credentials: credentials,
+      requestTimeout: requestTimeout,
+    );
+    try {
+      return await client.download(refs, repository.lfsStore);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<GitLfsTransferSummary> _uploadLfsObjects(
+    String baseUrl,
+    Iterable<GitLfsObjectRef> objects,
+  ) async {
+    final refs = objects.toList();
+    if (refs.isEmpty) {
+      return const GitLfsTransferSummary();
+    }
+    final client = GitLfsClient(
+      remoteUrl: baseUrl,
+      credentials: credentials,
+      requestTimeout: requestTimeout,
+    );
+    try {
+      return await client.upload(refs, repository.lfsStore);
+    } finally {
+      client.close();
+    }
   }
 
   Future<T> _withSession<T>(
@@ -466,6 +534,7 @@ class GitRemote {
         'HEAD sedang terlepas. Pindah ke branch lokal dulu sebelum pull.',
       );
     }
+    final baseUrl = await _requireUrl();
     final remoteHash = fetched.branches[branch];
     if (remoteHash == null) {
       throw GitRemoteException(
@@ -473,8 +542,19 @@ class GitRemote {
         {'branch': branch, 'remote': name},
       );
     }
+    var lfsSummary = const GitLfsTransferSummary();
+    String? lfsError;
+    try {
+      final lfsRefs = await repository.lfsObjectsInCommit(remoteHash);
+      lfsSummary = await _downloadLfsObjects(baseUrl, lfsRefs);
+    } catch (error) {
+      // Pull Git tetap dilanjutkan; file LFS yang belum terunduh tetap berupa
+      // pointer dan bisa diunduh ulang dari editor.
+      lfsError = '$error';
+    }
     final local = await repository.headCommit();
     if (local == remoteHash) {
+      await repository.restoreLfsObjects();
       return GitPullResult(
         fetch: fetched,
         branch: branch,
@@ -483,10 +563,14 @@ class GitRemote {
         fastForwarded: false,
         alreadyUpToDate: true,
         localAhead: false,
+        downloadedLfsObjects: lfsSummary.downloaded,
+        downloadedLfsBytes: lfsSummary.bytes,
+        lfsError: lfsError,
       );
     }
     if (local == null || await repository.isAncestor(local, remoteHash)) {
       await repository.fastForwardTo(remoteHash);
+      await repository.restoreLfsObjects();
       return GitPullResult(
         fetch: fetched,
         branch: branch,
@@ -495,9 +579,13 @@ class GitRemote {
         fastForwarded: true,
         alreadyUpToDate: false,
         localAhead: false,
+        downloadedLfsObjects: lfsSummary.downloaded,
+        downloadedLfsBytes: lfsSummary.bytes,
+        lfsError: lfsError,
       );
     }
     if (await repository.isAncestor(remoteHash, local)) {
+      await repository.restoreLfsObjects();
       return GitPullResult(
         fetch: fetched,
         branch: branch,
@@ -506,6 +594,9 @@ class GitRemote {
         fastForwarded: false,
         alreadyUpToDate: false,
         localAhead: true,
+        downloadedLfsObjects: lfsSummary.downloaded,
+        downloadedLfsBytes: lfsSummary.bytes,
+        lfsError: lfsError,
       );
     }
     final mergeResult = await repository.merge(
@@ -525,6 +616,9 @@ class GitRemote {
       conflicted: mergeResult.conflicted,
       conflicts: mergeResult.conflicts,
       commitHash: mergeResult.commitHash,
+      downloadedLfsObjects: lfsSummary.downloaded,
+      downloadedLfsBytes: lfsSummary.bytes,
+      lfsError: lfsError,
     );
   }
 
@@ -594,6 +688,11 @@ class GitRemote {
           );
         }
       }
+      final lfsRefs = await repository.lfsObjectsInObjects(
+        <String>[head],
+        exclude: known,
+      );
+      final lfsSummary = await _uploadLfsObjects(baseUrl, lfsRefs);
       final objects = await _objectsToSend(
         repository,
         head,
@@ -634,6 +733,8 @@ class GitRemote {
         alreadyUpToDate: false,
         createdBranch: oldHash == null,
         sentObjects: objects.length,
+        uploadedLfsObjects: lfsSummary.uploaded,
+        uploadedLfsBytes: lfsSummary.bytes,
       );
     });
   }
@@ -694,6 +795,11 @@ class GitRemote {
           );
         }
       }
+      final lfsRefs = await repository.lfsObjectsInObjects(
+        <String>[localHash],
+        exclude: known,
+      );
+      final lfsSummary = await _uploadLfsObjects(baseUrl, lfsRefs);
       final objects = await _objectsToSend(
         repository,
         localHash,
@@ -726,6 +832,7 @@ class GitRemote {
         alreadyUpToDate: false,
         created: oldHash == null,
         sentObjects: objects.length,
+        uploadedLfsObjects: lfsSummary.uploaded,
       );
     });
   }
@@ -836,13 +943,29 @@ Future<GitCloneResult> cloneRepository({
   }
   final branch = fetched.defaultBranch;
   final hash = branches[branch]!;
+  var lfsSummary = const GitLfsTransferSummary();
+  String? lfsError;
+  try {
+    final lfsRefs = await repository.lfsObjectsInCommit(hash);
+    lfsSummary = await remote._downloadLfsObjects(normalized, lfsRefs);
+  } catch (error) {
+    // Clone tetap berhasil; file LFS yang gagal diunduh tetap pointer dan bisa
+    // diunduh ulang dari editor.
+    lfsError = '$error';
+  }
   await repository.checkoutCloneBranch(branch, hash);
+  if (lfsSummary.downloaded > 0) {
+    await repository.restoreLfsObjects();
+  }
   return GitCloneResult(
     repository: repository,
     branch: branch,
     isEmpty: false,
     receivedObjects: fetched.receivedObjects,
     shallow: fetched.shallow,
+    downloadedLfsObjects: lfsSummary.downloaded,
+    downloadedLfsBytes: lfsSummary.bytes,
+    lfsError: lfsError,
   );
 }
 
@@ -1066,7 +1189,7 @@ class _GitHttpSession implements _GitSession {
             .timeout(const Duration(seconds: 40));
         request.followRedirects = false;
         request.headers.set(HttpHeaders.acceptHeader, accept);
-        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.35.0');
+        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.36.0');
         final auth = credentials.authorizationHeader;
         if (allowAuth && auth != null) {
           request.headers.set(HttpHeaders.authorizationHeader, auth);

@@ -6,7 +6,8 @@ proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **riwayat file**, **live preview**, **pohon proyek di dalam editor**,
 **dukungan JSX/TSX**, **formatter seluruh proyek**, **terminal lokal**,
 **plugin deklaratif** (bawaan maupun impor ZIP sendiri), **SQLite Studio**,
-**SSH/SFTP client**, dan **antarmuka dua bahasa** (Indonesia / English).
+**SSH/SFTP client**, **Git lokal + remote dengan clone dangkal dan Git LFS
+penuh**, serta **antarmuka dua bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
@@ -25,8 +26,9 @@ sendiri).
 > snippets, and templates), local file history, live
 > preview, an HTTP/API client, large-file viewer, and an Indonesian/English
 > UI. Local Git plus
-> clone/fetch/pull/push, branches, tags, and merge/conflict handling over HTTPS
-> or SSH are built in. Files stay on your device; the
+> clone/fetch/pull/push (including shallow clone with full-history fetch and
+> full Git LFS download/upload), branches, tags, and merge/conflict handling
+> over HTTPS or SSH are built in. Files stay on your device; the
 > app only uses the network for the local `127.0.0.1` preview, the optional
 > Dev Server you start yourself (including LAN access and reverse proxy),
 > requests you send yourself from the HTTP client, and remote Git operations
@@ -169,6 +171,20 @@ sendiri).
   lokal (`git gc`) ikut didukung, sehingga commit tetap kompatibel dengan Git
   biasa. **Deteksi rename** menampilkan file yang dipindah/diganti nama sebagai
   satu perubahan (`Renamed · from ...`) di status, staging, dan riwayat commit.
+  **Clone dangkal (depth 1)** tersedia lewat pilihan di form clone, dan tombol
+  **Ambil riwayat penuh** di layar Git melengkapi riwayat yang terlewat.
+  **Git LFS penuh** (`filter=lfs` di `.gitattributes`): clean/smudge saat
+  stage, status, diff, checkout, discard, dan restore; objek disimpan lokal
+  di `.git/lfs/objects`; clone/pull mengunduh objek yang dirujuk lewat batch
+  API dengan verifikasi ukuran + SHA-256, lalu mengganti pointer di working
+  tree dengan isi asli; push/pushTag mengunggah objek LFS riwayat baru
+  sebelum pack dikirim; kalau unduhan LFS gagal, clone/pull tetap selesai
+  dengan pointer dan peringatan, dan banner editor menyediakan tombol
+  **Unduh isi LFS** untuk mengunduh ulang. Konflik merge pada file LFS selalu
+  ditandai konflik manual (pointer tidak digabung sebagai teks) supaya Anda
+  memilih isinya. Token remote hanya dikirim ke endpoint batch LFS; URL
+  unduh/unggah memakai header aksi dari server dan header sensitif dibuang
+  saat redirect lintas host.
   Nama/email author bisa diatur dari layar Git.
 - **Environment HTTP** — simpan base URL, token, dan variabel lain untuk
   **Development / Staging / Production**. Pilih environment dari layar HTTP
@@ -1014,17 +1030,17 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 ## Keterbatasan saat ini
 
 - Hanya scaffold **Android** (iOS/desktop belum disiapkan).
-- Reorder tab belum ada. Git sudah mendukung staging, branch,
-  amend, undo, restore, pemilih branch remote, **tag lokal (ringan dan
-  beranotasi) beserta sinkronisasi tag remote**, **merge tiga arah dengan
-  penanda konflik dan pembatalan merge**, serta **clone/fetch/pull/push remote
-  HTTPS dan SSH**. Merge teks berbasis baris untuk file UTF-8 sampai 2 MB;
-  file biner/lebih besar dan konflik hapus/ubah dipertahankan salah satu
-  sisinya dan tetap ditandai konflik untuk dipilih manual. Deteksi rename
-  belum ada (rename dapat menjadi konflik hapus/ubah), dan riwayat mengikuti
-  jalur utama (first-parent) setelah merge. Commit baru ditulis sebagai objek
-  lepas (objek pack lokal dari `git gc` tetap bisa dibaca), dan submodule
-  dilewati saat checkout.
+- Git sudah mendukung staging, branch, amend, undo, restore, pemilih branch
+  remote, **tag lokal (ringan dan beranotasi) beserta sinkronisasi tag
+  remote**, **merge tiga arah dengan penanda konflik dan pembatalan merge**,
+  serta **clone/fetch/pull/push remote HTTPS dan SSH** (termasuk clone dangkal
+  dan **Git LFS penuh**). Merge teks berbasis baris untuk file UTF-8 sampai
+  2 MB; file biner/lebih besar, konflik hapus/ubah, dan semua file LFS
+  dipertahankan salah satu sisinya dan ditandai konflik untuk dipilih manual.
+  Deteksi rename menampilkan file yang dipindah sebagai satu perubahan, dan
+  riwayat mengikuti jalur utama (first-parent) setelah merge. Commit baru
+  ditulis sebagai objek lepas (objek pack lokal dari `git gc` tetap bisa
+  dibaca), dan submodule dilewati saat checkout.
 - Multi-proyek memakai folder internal aplikasi. **Proyek dari folder**
   menyalin folder pilihan (bukan menautkannya), jadi perubahan pada folder
   asli tidak otomatis masuk ke proyek. Untuk memindahkan proyek, gunakan
@@ -1061,9 +1077,11 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   `.gradle`, `node_modules`, dan `build` dari status/commit, ditambah pola
   `.gitignore` dan `.git/info/exclude` di akar proyek. Checkout branch, ambil
   branch remote, pull fast-forward, dan restore proyek menutup tab yang
-  terbuka agar isi editor tidak menimpa versi baru. Submodule (gitlink) dan
-  `.gitattributes` (mis. filter LFS) belum didukung; untuk file LFS, Ncode
-  hanya mendeteksi pointer dan menampilkan peringatan.
+  terbuka agar isi editor tidak menimpa versi baru. Submodule (gitlink)
+  dilewati saat checkout. `.gitattributes` didukung untuk `filter=lfs`
+  (termasuk aturan di subfolder, negasi `-filter`, dan pola glob); filter
+  atribut lain (mis. `filter=encrypt`) belum dijalankan. Objek LFS disimpan
+  di `.git/lfs/objects` di dalam folder proyek.
 - **HTTP client** menyimpan environment dan riwayat request di preferensi
   privat aplikasi (belum memakai keystore/terenkripsi). Nilai rahasia
   environment dan header Authorization disamarkan di riwayat, tetapi body
@@ -1080,15 +1098,19 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   hemat baterai ekstrem; notifikasi Android 13+ butuh izin.
 - **Remote Git** mendukung HTTP(S) dengan token Basic (disarankan HTTPS; HTTP
   hanya untuk server lokal/tepercaya) dan SSH memakai profil SSH aplikasi yang
-  host:port-nya cocok. Clone dangkal (depth 1) dan **Ambil riwayat penuh** sudah
-  ada; SSH agent belum didukung. **Git LFS baru berupa deteksi pointer dan
-  peringatan** di editor/diff—Ncode belum mengunduh, mengunggah, atau mengunci
-  objek LFS, jadi file LFS tetap berisi pointer sampai dikelola di luar aplikasi.
-  Konflik merge diselesaikan manual di layar Git (lihat keterbatasan merge di
-  atas). Tag yang sudah ada di remote dengan nama sama tetapi isi berbeda
-  tidak ditimpa otomatis saat fetch; hapus ubah manual atau push paksa lewat
-  alur terpisah. Token dan ID profil SSH disimpan di preferensi aplikasi per
-  host, jadi jangan gunakan perangkat bersama untuk repositori privat.
+  host:port-nya cocok. Clone dangkal (depth 1), **Ambil riwayat penuh**, dan
+  **Git LFS penuh** (batch API HTTP(S), unduh/unggah terverifikasi SHA-256,
+  clean/smudge, tombol unduh ulang di editor) sudah ada; **SSH agent belum
+  didukung**. Remote SSH memakai host HTTPS yang sama untuk endpoint LFS
+  (port SSH tidak dipakai), dan clone/pull tetap selesai dengan pointer +
+  peringatan bila server LFS gagal/tidak menyediakan batch API. Belum ada
+  `git lfs lock`/prune atau dukungan filter `.gitattributes` selain
+  `filter=lfs`. Konflik merge (termasuk file LFS) diselesaikan manual di layar
+  Git (lihat keterbatasan merge di atas). Tag yang sudah ada di remote dengan
+  nama sama tetapi isi berbeda tidak ditimpa otomatis saat fetch; hapus ubah
+  manual atau push paksa lewat alur terpisah. Token dan ID profil SSH disimpan
+  di preferensi aplikasi per host, jadi jangan gunakan perangkat bersama untuk
+  repositori privat.
 - Riwayat file disimpan di penyimpanan aplikasi (bukan di workspace), maksimal
   20 snapshot per file, dan tidak ikut saat ekspor ZIP.
 - APK release memakai **development signing key tetap** di
@@ -1107,7 +1129,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Breadcrumb file dan go to line.
-- Git lanjutan: unduh/unggah objek Git LFS penuh, SSH agent, dan alur PR.
+- Git lanjutan: SSH agent, alur PR, dan `git lfs lock`/prune.
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin tahap 3: dukungan QuickJS/WASM atau API editor yang lebih kaya.
 

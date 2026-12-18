@@ -6,9 +6,12 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ncode/core/git_lfs.dart';
+import 'package:ncode/core/git_lfs_client.dart';
 import 'package:ncode/core/git_pack.dart';
 import 'package:ncode/core/git_remote.dart';
 import 'package:ncode/core/git_repository.dart';
+import 'package:ncode/services/git_worker.dart';
 
 Uint8List _flushBytes() => Uint8List.fromList(ascii.encode('0000'));
 
@@ -22,6 +25,41 @@ Future<void> _writeRepoFile(
   final file = File('${repo.rootPath}/$path');
   await file.parent.create(recursive: true);
   await file.writeAsString(content);
+}
+
+Future<Uint8List> _writeRepoBytes(
+  GitRepository repo,
+  String path,
+  List<int> bytes,
+) async {
+  final file = File('${repo.rootPath}/$path');
+  await file.parent.create(recursive: true);
+  await file.writeAsBytes(bytes);
+  return Uint8List.fromList(bytes);
+}
+
+String _lfsPointerFor(List<int> bytes) {
+  return buildGitLfsPointerText(
+    sha256.convert(bytes).toString(),
+    bytes.length,
+  );
+}
+
+Uint8List _lfsBytes(int length, int seed) {
+  return Uint8List.fromList(
+    List<int>.generate(length, (index) => (index * 31 + seed) % 256),
+  );
+}
+
+Future<GitRemoteException?> _captureGitError(
+  Future<Object?> Function() action,
+) async {
+  try {
+    await action();
+  } on GitRemoteException catch (error) {
+    return error;
+  }
+  return null;
 }
 
 Uint8List _hexToBytes(String hex) {
@@ -1123,6 +1161,609 @@ void main() {
       );
       expect(server.errors, isEmpty);
     });
+
+    test('clone dan pull LFS mengunduh isi asli tanpa menaruh pointer di tree',
+        () async {
+      await _writeRepoFile(seed, '.gitattributes', '*.bin filter=lfs\n');
+      final v1 = _lfsBytes(512, 1);
+      await _writeRepoBytes(seed, 'data.bin', v1);
+      await seed.commitAll('LFS awal');
+      expect(
+        utf8.decode((await seed.fileAtHead('data.bin'))!),
+        _lfsPointerFor(v1),
+      );
+
+      const creds = GitRemoteCredentials(
+        username: 'lfs-user',
+        token: 'rahasia',
+      );
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/clone-lfs',
+        url: server.remoteUrl,
+        credentials: creds,
+      );
+      final repo = clone.repository;
+      expect(clone.lfsError, isNull);
+      expect(clone.downloadedLfsObjects, 1);
+      expect(clone.downloadedLfsBytes, v1.length);
+      expect(await File('${repo.rootPath}/data.bin').readAsBytes(), v1);
+      expect((await repo.status()).isClean, isTrue);
+      expect(
+        utf8.decode((await repo.fileAtHead('data.bin'))!),
+        _lfsPointerFor(v1),
+      );
+      final digest1 = sha256.convert(v1).toString();
+      expect(
+        await repo.lfsStore.hasValid(
+          GitLfsObjectRef(digest: digest1, size: v1.length),
+        ),
+        isTrue,
+      );
+
+      final expectedAuth =
+          'Basic ${base64Encode(utf8.encode('lfs-user:rahasia'))}';
+      expect(server.lfsBatchAuthHeaders, isNotEmpty);
+      expect(
+        server.lfsBatchAuthHeaders.every((header) => header == expectedAuth),
+        isTrue,
+      );
+      expect(server.lfsStorageAuthHeaders, isNotEmpty);
+      expect(
+        server.lfsStorageAuthHeaders.where((header) => header != null),
+        isEmpty,
+      );
+      expect(server.lfsBatchOperations, contains('download'));
+
+      final v2 = _lfsBytes(700, 2);
+      await _writeRepoBytes(seed, 'data.bin', v2);
+      final second = await seed.commitAll('LFS kedua');
+      final pull = await GitRemote(repo, credentials: creds).pull();
+      expect(pull.fastForwarded, isTrue);
+      expect(pull.newHash, second.hash);
+      expect(pull.lfsError, isNull);
+      expect(pull.downloadedLfsObjects, 1);
+      expect(pull.downloadedLfsBytes, v2.length);
+      expect(await File('${repo.rootPath}/data.bin').readAsBytes(), v2);
+      expect((await repo.status()).isClean, isTrue);
+      expect(await repo.headCommit(), second.hash);
+      expect(server.errors, isEmpty);
+    });
+
+    test('clone/pull LFS gagal tetap selesai dan bisa diunduh ulang', () async {
+      await _writeRepoFile(seed, '.gitattributes', '*.bin filter=lfs\n');
+      final v1 = _lfsBytes(256, 3);
+      await _writeRepoBytes(seed, 'data.bin', v1);
+      await seed.commitAll('LFS awal');
+      const creds = GitRemoteCredentials(
+        username: 'lfs-user',
+        token: 'rahasia',
+      );
+      server.lfsBatchFailStatus = 500;
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/clone-lfs-fail',
+        url: server.remoteUrl,
+        credentials: creds,
+      );
+      final repo = clone.repository;
+      expect(clone.lfsError, isNotNull);
+      expect(clone.downloadedLfsObjects, 0);
+      expect(clone.isEmpty, isFalse);
+      expect(
+        await File('${repo.rootPath}/data.bin').readAsString(),
+        _lfsPointerFor(v1),
+      );
+      expect((await repo.status()).isClean, isTrue);
+
+      server.lfsBatchFailStatus = null;
+      final summary = await GitWorker.downloadLfs(
+        repo.rootPath,
+        creds,
+        path: 'data.bin',
+      );
+      expect(summary.downloaded, 1);
+      expect(summary.bytes, v1.length);
+      expect(await File('${repo.rootPath}/data.bin').readAsBytes(), v1);
+      expect((await repo.status()).isClean, isTrue);
+
+      await _writeRepoFile(repo, 'catatan.txt', 'biasa\n');
+      await expectLater(
+        GitWorker.downloadLfs(repo.rootPath, creds, path: 'catatan.txt'),
+        throwsA(isA<GitRemoteException>()),
+      );
+      await File('${repo.rootPath}/catatan.txt').delete();
+
+      final v2 = _lfsBytes(320, 4);
+      await _writeRepoBytes(seed, 'data.bin', v2);
+      await seed.commitAll('LFS kedua');
+      server.lfsBatchFailStatus = 503;
+      final pull = await GitRemote(repo, credentials: creds).pull();
+      expect(pull.lfsError, isNotNull);
+      expect(pull.fastForwarded, isTrue);
+      expect(pull.downloadedLfsObjects, 0);
+      expect(
+        await File('${repo.rootPath}/data.bin').readAsString(),
+        _lfsPointerFor(v2),
+      );
+      expect((await repo.status()).isClean, isTrue);
+
+      server.lfsBatchFailStatus = null;
+      final all = await GitWorker.downloadLfs(repo.rootPath, creds);
+      expect(all.downloaded, 1);
+      expect(all.bytes, v2.length);
+      expect(await File('${repo.rootPath}/data.bin').readAsBytes(), v2);
+      expect((await repo.status()).isClean, isTrue);
+      expect(server.errors, isEmpty);
+    });
+
+    test('push dan pushTag mengunggah objek LFS ke remote', () async {
+      await _writeRepoFile(seed, '.gitattributes', '*.bin filter=lfs\n');
+      final v1 = _lfsBytes(180, 5);
+      await _writeRepoBytes(seed, 'data.bin', v1);
+      await seed.commitAll('LFS awal');
+      const creds = GitRemoteCredentials(
+        username: 'lfs-user',
+        token: 'rahasia',
+      );
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/clone-lfs-push',
+        url: server.remoteUrl,
+        credentials: creds,
+      );
+      final repo = clone.repository;
+      final remote = GitRemote(repo, credentials: creds);
+
+      final v2 = _lfsBytes(260, 6);
+      await _writeRepoBytes(repo, 'data.bin', v2);
+      final local = await repo.commitAll('LFS lokal');
+      final digest2 = sha256.convert(v2).toString();
+      expect(server.lfsObjects.containsKey(digest2), isFalse);
+      final pushed = await remote.push();
+      expect(pushed.alreadyUpToDate, isFalse);
+      expect(pushed.newHash, local.hash);
+      expect(pushed.uploadedLfsObjects, 1);
+      expect(pushed.uploadedLfsBytes, v2.length);
+      expect(server.lfsObjects[digest2], v2);
+      expect(server.lfsUploadRequests, 1);
+      expect(server.lfsVerifyRequests, 1);
+      expect(await seed.headCommit(), local.hash);
+      expect(
+        utf8.decode((await seed.fileAtHead('data.bin'))!),
+        _lfsPointerFor(v2),
+      );
+      final expectedAuth =
+          'Basic ${base64Encode(utf8.encode('lfs-user:rahasia'))}';
+      expect(
+        server.lfsBatchAuthHeaders.every(
+          (header) => header == expectedAuth,
+        ),
+        isTrue,
+      );
+      expect(
+        server.lfsStorageAuthHeaders.where((header) => header != null),
+        isEmpty,
+      );
+
+      final again = await remote.push();
+      expect(again.alreadyUpToDate, isTrue);
+      expect(again.uploadedLfsObjects, 0);
+
+      final otherClone = await cloneRepository(
+        targetPath: '${temp.path}/clone-lfs-push-2',
+        url: server.remoteUrl,
+        credentials: creds,
+      );
+      expect(otherClone.downloadedLfsObjects, 1);
+      expect(
+        await File('${otherClone.repository.rootPath}/data.bin').readAsBytes(),
+        v2,
+      );
+
+      final v3 = _lfsBytes(310, 7);
+      await _writeRepoBytes(repo, 'data.bin', v3);
+      final tagCommit = await repo.commitAll('LFS untuk tag');
+      final tag = await repo.createTag('v-lfs-1', message: 'Tag LFS');
+      final digest3 = sha256.convert(v3).toString();
+      expect(server.lfsObjects.containsKey(digest3), isFalse);
+      final tagPush = await remote.pushTag('v-lfs-1');
+      expect(tagPush.created, isTrue);
+      expect(tagPush.uploadedLfsObjects, 1);
+      expect(server.lfsObjects[digest3], v3);
+      expect(await seed.refHash('refs/tags/v-lfs-1'), tag.objectHash);
+      expect(tagCommit.hash, isNot(local.hash));
+      expect(server.errors, isEmpty);
+    });
+
+    test('push dibatalkan sebelum pack saat objek LFS lokal hilang', () async {
+      await _writeRepoFile(seed, '.gitattributes', '*.bin filter=lfs\n');
+      final v1 = _lfsBytes(140, 8);
+      await _writeRepoBytes(seed, 'data.bin', v1);
+      final seedCommit = await seed.commitAll('LFS awal');
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/clone-lfs-missing',
+        url: server.remoteUrl,
+      );
+      final repo = clone.repository;
+      final remote = GitRemote(repo);
+      final v2 = _lfsBytes(150, 9);
+      await _writeRepoBytes(repo, 'data.bin', v2);
+      await repo.commitAll('LFS lokal');
+      final digest2 = sha256.convert(v2).toString();
+      await repo.lfsStore.delete(digest2);
+
+      final beforePosts = server.receivePackPosts;
+      final beforeUploads = server.lfsUploadRequests;
+      final error = await _captureGitError(() => remote.push());
+      expect(error, isA<GitRemoteException>());
+      expect(error!.message, contains('belum ada di perangkat'));
+      expect(server.receivePackPosts, beforePosts);
+      expect(server.lfsUploadRequests, beforeUploads);
+      expect(await seed.headCommit(), seedCommit.hash);
+      expect(server.lfsObjects.containsKey(digest2), isFalse);
+      expect(server.errors, isEmpty);
+    });
+
+    test('pull divergen LFS ditandai konflik tanpa menggabung pointer',
+        () async {
+      await _writeRepoFile(seed, '.gitattributes', '*.bin filter=lfs\n');
+      final base = _lfsBytes(120, 10);
+      await _writeRepoBytes(seed, 'data.bin', base);
+      await seed.commitAll('Dasar');
+      const creds = GitRemoteCredentials(username: 'lfs', token: 'token');
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/clone-lfs-conflict',
+        url: server.remoteUrl,
+        credentials: creds,
+      );
+      final repo = clone.repository;
+      final remote = GitRemote(repo, credentials: creds);
+
+      final localBytes = _lfsBytes(130, 11);
+      await _writeRepoBytes(repo, 'data.bin', localBytes);
+      final localCommit = await repo.commitAll('Lokal ubah LFS');
+      final remoteBytes = _lfsBytes(140, 12);
+      await _writeRepoBytes(seed, 'data.bin', remoteBytes);
+      final remoteCommit = await seed.commitAll('Remote ubah LFS');
+
+      final pull = await remote.pull();
+      expect(pull.fastForwarded, isFalse);
+      expect(pull.merged, isFalse);
+      expect(pull.conflicted, isTrue);
+      expect(pull.conflicts, <String>['data.bin']);
+      expect(pull.commitHash, isNull);
+      expect(pull.lfsError, isNull);
+      expect(pull.downloadedLfsObjects, 1);
+      expect(await repo.headCommit(), localCommit.hash);
+      final state = await repo.mergeState();
+      expect(state, isNotNull);
+      expect(state!.conflicts, <String>['data.bin']);
+      final working = latin1.decode(
+        await File('${repo.rootPath}/data.bin').readAsBytes(),
+      );
+      expect(working, isNot(contains('<<<<<<<')));
+      expect(await File('${repo.rootPath}/data.bin').readAsBytes(), localBytes);
+
+      await _writeRepoBytes(repo, 'data.bin', remoteBytes);
+      await repo.stageFile('data.bin');
+      final mergeCommit = await repo.commitStaged('Gabung LFS');
+      expect(await repo.commitParents(mergeCommit.hash), <String>[
+        localCommit.hash,
+        remoteCommit.hash,
+      ]);
+      expect(
+        await File('${repo.rootPath}/data.bin').readAsBytes(),
+        remoteBytes,
+      );
+      expect((await repo.status()).isClean, isTrue);
+      final pushed = await remote.push();
+      expect(pushed.newHash, mergeCommit.hash);
+      final localDigest = sha256.convert(localBytes).toString();
+      expect(server.lfsObjects[localDigest], localBytes);
+      expect(await seed.headCommit(), mergeCommit.hash);
+      expect((await repo.status()).isClean, isTrue);
+      expect(server.errors, isEmpty);
+    });
+
+    test('klien LFS memverifikasi unduhan/unggahan dan memetakan error',
+        () async {
+      final store = GitLfsObjectStore('${temp.path}/client-store');
+      final good = _lfsBytes(400, 9);
+      final goodDigest = sha256.convert(good).toString();
+      final goodRef = GitLfsObjectRef(digest: goodDigest, size: good.length);
+      const creds = GitRemoteCredentials(username: 'u', token: 't');
+      final client = GitLfsClient(
+        remoteUrl: server.remoteUrl,
+        credentials: creds,
+      );
+      try {
+        var error = await _captureGitError(
+          () => client.download(<GitLfsObjectRef>[goodRef], store),
+        );
+        expect(error, isA<GitRemoteException>());
+        expect(error!.toString(), contains('(404)'));
+        expect(await store.hasValid(goodRef), isFalse);
+
+        server.lfsObjects[goodDigest] = good;
+        server.lfsCorruptDownload = true;
+        error = await _captureGitError(
+          () => client.download(<GitLfsObjectRef>[goodRef], store),
+        );
+        expect(error, isA<GitRemoteException>());
+        expect(error!.message, contains('Hash objek LFS'));
+        expect(await store.hasValid(goodRef), isFalse);
+        server.lfsCorruptDownload = false;
+
+        final downloaded = await client.download(
+          <GitLfsObjectRef>[goodRef],
+          store,
+        );
+        expect(downloaded.downloaded, 1);
+        expect(downloaded.bytes, good.length);
+        expect(await store.readValid(goodRef), good);
+        final skipped = await client.download(
+          <GitLfsObjectRef>[goodRef],
+          store,
+        );
+        expect(skipped.downloaded, 0);
+        expect(skipped.skipped, 1);
+
+        final uploadBytes = _lfsBytes(333, 21);
+        final uploadDigest = sha256.convert(uploadBytes).toString();
+        final uploadRef = GitLfsObjectRef(
+          digest: uploadDigest,
+          size: uploadBytes.length,
+        );
+        await store.writeVerified(uploadRef, uploadBytes);
+        server.lfsVerifyReject = true;
+        error = await _captureGitError(
+          () => client.upload(<GitLfsObjectRef>[uploadRef], store),
+        );
+        expect(error, isA<GitRemoteException>());
+        expect(error!.message, contains('Verifikasi objek LFS'));
+        expect(server.lfsUploadRequests, 1);
+        server.lfsVerifyReject = false;
+        server.lfsObjects.remove(uploadDigest);
+        final uploaded = await client.upload(
+          <GitLfsObjectRef>[uploadRef],
+          store,
+        );
+        expect(uploaded.uploaded, 1);
+        expect(server.lfsObjects[uploadDigest], uploadBytes);
+        final skippedUpload = await client.upload(
+          <GitLfsObjectRef>[uploadRef],
+          store,
+        );
+        expect(skippedUpload.uploaded, 0);
+        expect(skippedUpload.skipped, 1);
+
+        await store.delete(goodDigest);
+        server.lfsBatchFailStatus = 401;
+        error = await _captureGitError(
+          () => client.download(<GitLfsObjectRef>[goodRef], store),
+        );
+        expect(error, isA<GitRemoteException>());
+        expect(error!.message, contains('Autentikasi Git LFS gagal'));
+        server.lfsBatchFailStatus = null;
+
+        final missingDigest =
+            sha256.convert(utf8.encode('tidak ada')).toString();
+        final beforeBatches = server.lfsBatchRequests;
+        error = await _captureGitError(
+          () => client.upload(
+            <GitLfsObjectRef>[
+              GitLfsObjectRef(digest: missingDigest, size: 9),
+            ],
+            store,
+          ),
+        );
+        expect(error, isA<GitRemoteException>());
+        expect(error!.message, contains('belum ada di perangkat'));
+        expect(server.lfsBatchRequests, beforeBatches);
+      } finally {
+        client.close();
+      }
+      expect(server.errors, isEmpty);
+    });
+
+    test('klien LFS tidak membocorkan header saat redirect lintas host',
+        () async {
+      final data1 = _lfsBytes(90, 31);
+      final data2 = _lfsBytes(110, 32);
+      final digest1 = sha256.convert(data1).toString();
+      final digest2 = sha256.convert(data2).toString();
+      final ref1 = GitLfsObjectRef(digest: digest1, size: data1.length);
+      final ref2 = GitLfsObjectRef(digest: digest2, size: data2.length);
+      final target = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final errors = <String>[];
+      final targetHeaders = <String>[];
+      final originActionHeaders = <String>[];
+      final originSameHeaders = <String>[];
+      final batchAuth = <String?>[];
+
+      void recordError(Object error, StackTrace stack) {
+        errors.add('$error\n$stack');
+      }
+
+      Future<void> handleOrigin(HttpRequest request) async {
+        try {
+          final path = request.uri.path;
+          if (request.method == 'POST' &&
+              path == '/repo.git/info/lfs/objects/batch') {
+            batchAuth
+                .add(request.headers.value(HttpHeaders.authorizationHeader));
+            final builder = BytesBuilder(copy: false);
+            await for (final chunk in request) {
+              builder.add(chunk);
+            }
+            final decoded = jsonDecode(utf8.decode(builder.takeBytes())) as Map;
+            final object = (decoded['objects'] as List).single as Map;
+            final oid = object['oid'] as String;
+            final first = oid == 'sha256:$digest1';
+            final href = first ? '/cross-action' : '/same-action';
+            final headers = first
+                ? <String, String>{
+                    'Authorization': 'Bearer signed-1',
+                    'X-Lfs-Token': 'token-1',
+                  }
+                : <String, String>{
+                    'Authorization': 'Bearer signed-2',
+                    'X-Lfs-Token': 'token-2',
+                  };
+            request.response.statusCode = 200;
+            request.response.headers.set(
+              HttpHeaders.contentTypeHeader,
+              'application/json',
+            );
+            request.response.write(
+              jsonEncode(<String, Object?>{
+                'transfer': 'basic',
+                'objects': <Map<String, Object?>>[
+                  <String, Object?>{
+                    'oid': oid,
+                    'size': object['size'],
+                    'actions': <String, Object?>{
+                      'download': <String, Object?>{
+                        'href': href,
+                        'header': headers,
+                      },
+                    },
+                  },
+                ],
+              }),
+            );
+            await request.response.close();
+            return;
+          }
+          if (path == '/cross-action' || path == '/same-action') {
+            originActionHeaders.add(
+              '${request.headers.value('authorization')}|'
+              '${request.headers.value('x-lfs-token')}|'
+              '${request.uri.path}',
+            );
+            request.response.statusCode = 302;
+            request.response.headers.set(
+              HttpHeaders.locationHeader,
+              path == '/cross-action'
+                  ? 'http://127.0.0.1:${target.port}/object'
+                  : '/same-object',
+            );
+            await request.response.close();
+            return;
+          }
+          if (path == '/same-object') {
+            originSameHeaders.add(
+              '${request.headers.value('authorization')}|'
+              '${request.headers.value('x-lfs-token')}',
+            );
+            request.response.statusCode = 200;
+            request.response.add(data2);
+            await request.response.close();
+            return;
+          }
+          await request.drain<void>();
+          request.response.statusCode = 404;
+          await request.response.close();
+        } catch (error, stack) {
+          recordError(error, stack);
+          try {
+            request.response.statusCode = 500;
+            await request.response.close();
+          } catch (_) {
+            // abaikan
+          }
+        }
+      }
+
+      Future<void> handleTarget(HttpRequest request) async {
+        try {
+          await request.drain<void>();
+          targetHeaders.add(
+            '${request.headers.value('authorization')}|'
+            '${request.headers.value('x-lfs-token')}|'
+            '${request.headers.value('user-agent')}',
+          );
+          request.response.statusCode = 200;
+          request.response.add(data1);
+          await request.response.close();
+        } catch (error, stack) {
+          recordError(error, stack);
+        }
+      }
+
+      unawaited(origin.forEach(handleOrigin));
+      unawaited(target.forEach(handleTarget));
+      final store = GitLfsObjectStore('${temp.path}/redirect-store');
+      const creds = GitRemoteCredentials(username: 'u', token: 'remote-token');
+      final client = GitLfsClient(
+        remoteUrl: 'http://127.0.0.1:${origin.port}/repo.git',
+        credentials: creds,
+      );
+      try {
+        final first = await client.download(<GitLfsObjectRef>[ref1], store);
+        expect(first.downloaded, 1);
+        expect(await store.readValid(ref1), data1);
+        final second = await client.download(<GitLfsObjectRef>[ref2], store);
+        expect(second.downloaded, 1);
+        expect(await store.readValid(ref2), data2);
+      } finally {
+        client.close();
+        await origin.close(force: true);
+        await target.close(force: true);
+      }
+
+      final expectedBasic =
+          'Basic ${base64Encode(utf8.encode('u:remote-token'))}';
+      expect(batchAuth, isNotEmpty);
+      expect(batchAuth.every((header) => header == expectedBasic), isTrue);
+      expect(
+        originActionHeaders,
+        contains('Bearer signed-1|token-1|/cross-action'),
+      );
+      expect(
+        originActionHeaders,
+        contains('Bearer signed-2|token-2|/same-action'),
+      );
+      // Redirect ke host lain: header aksi dan auth tidak ikut dikirim.
+      expect(targetHeaders, hasLength(1));
+      final targetParts = targetHeaders.single.split('|');
+      expect(targetParts[0], 'null');
+      expect(targetParts[1], 'null');
+      expect(targetParts[2], contains('Ncode/1.36.0'));
+      // Redirect di host yang sama tetap membawa header aksi.
+      expect(originSameHeaders, <String>['Bearer signed-2|token-2']);
+      expect(errors, isEmpty);
+    });
+
+    test('URL batch LFS diturunkan dari remote HTTP, SSH, dan scp-like', () {
+      expect(
+        GitLfsClient.batchUriForRemote(
+          'https://example.com/team/repo.git',
+        ).toString(),
+        'https://example.com/team/repo.git/info/lfs/objects/batch',
+      );
+      expect(
+        GitLfsClient.batchUriForRemote(
+          'http://example.com:8080/team/repo?x=1',
+        ).toString(),
+        'http://example.com:8080/team/repo.git/info/lfs/objects/batch',
+      );
+      expect(
+        GitLfsClient.batchUriForRemote(
+          'git@example.com:team/repo.git',
+        ).toString(),
+        'https://example.com/team/repo.git/info/lfs/objects/batch',
+      );
+      expect(
+        GitLfsClient.batchUriForRemote(
+          'ssh://git@example.com:2222/team/repo',
+        ).toString(),
+        'https://example.com/team/repo.git/info/lfs/objects/batch',
+      );
+      expect(
+        () => GitLfsClient.batchUriForRemote('ftp://example.com/repo'),
+        throwsA(isA<GitRemoteException>()),
+      );
+    });
   });
 }
 
@@ -1135,6 +1776,20 @@ class _FakeGitServer {
   final List<String?> authHeaders = <String?>[];
   final List<String> paths = <String>[];
   final List<String> errors = <String>[];
+  final Map<String, Uint8List> lfsObjects = <String, Uint8List>{};
+  final List<String> lfsBatchOperations = <String>[];
+  final List<String?> lfsBatchAuthHeaders = <String?>[];
+  final List<String?> lfsStorageAuthHeaders = <String?>[];
+  int lfsBatchRequests = 0;
+  int lfsDownloadRequests = 0;
+  int lfsUploadRequests = 0;
+  int lfsVerifyRequests = 0;
+  int? lfsBatchFailStatus;
+  int? lfsDownloadFailStatus;
+  int? lfsUploadFailStatus;
+  bool lfsCorruptDownload = false;
+  bool lfsVerifyReject = false;
+  bool lfsOmitDownloadAction = false;
   int uploadPackPosts = 0;
   int receivePackPosts = 0;
   List<String> lastWants = <String>[];
@@ -1164,6 +1819,152 @@ class _FakeGitServer {
     paths.add('${request.method} ${request.uri}');
     authHeaders.add(request.headers.value(HttpHeaders.authorizationHeader));
     try {
+      if (request.method == 'POST' &&
+          path == '/repo.git/info/lfs/objects/batch') {
+        lfsBatchRequests++;
+        lfsBatchAuthHeaders.add(
+          request.headers.value(HttpHeaders.authorizationHeader),
+        );
+        final body = await _readBody(request);
+        if (lfsBatchFailStatus != null) {
+          await _respondJson(
+            request,
+            lfsBatchFailStatus!,
+            <String, Object?>{'message': 'LFS batch gagal untuk tes'},
+          );
+          return;
+        }
+        final decoded = jsonDecode(utf8.decode(body));
+        final operation = (decoded as Map)['operation'] as String? ?? '';
+        lfsBatchOperations.add(operation);
+        final rawObjects = decoded['objects'] as List? ?? const <Object?>[];
+        final responseObjects = <Map<String, Object?>>[];
+        for (final raw in rawObjects) {
+          if (raw is! Map) {
+            continue;
+          }
+          final oid = raw['oid'] as String? ?? '';
+          final digest =
+              oid.startsWith('sha256:') ? oid.substring('sha256:'.length) : oid;
+          final size = raw['size'];
+          final item = <String, Object?>{
+            'oid': 'sha256:$digest',
+            'size': size,
+          };
+          if (operation == 'download') {
+            final stored = await _storedLfs(digest);
+            if (stored == null) {
+              item['error'] = <String, Object?>{
+                'code': 404,
+                'message': 'Objek LFS tidak ada di server',
+              };
+            } else if (!lfsOmitDownloadAction) {
+              item['actions'] = <String, Object?>{
+                'download': <String, Object?>{
+                  'href': '/lfs/objects/$digest',
+                },
+              };
+            }
+          } else if (operation == 'upload') {
+            if (!await _hasLfs(digest)) {
+              item['actions'] = <String, Object?>{
+                'upload': <String, Object?>{
+                  'href': '/lfs/objects/$digest',
+                },
+                'verify': <String, Object?>{
+                  'href': '/lfs/verify',
+                },
+              };
+            }
+          }
+          responseObjects.add(item);
+        }
+        await _respondJson(request, 200, <String, Object?>{
+          'transfer': 'basic',
+          'objects': responseObjects,
+        });
+        return;
+      }
+      if (path.startsWith('/lfs/objects/')) {
+        final digest = path.substring('/lfs/objects/'.length);
+        lfsStorageAuthHeaders.add(
+          request.headers.value(HttpHeaders.authorizationHeader),
+        );
+        if (request.method == 'GET') {
+          lfsDownloadRequests++;
+          if (lfsDownloadFailStatus != null) {
+            await _respondJson(
+              request,
+              lfsDownloadFailStatus!,
+              <String, Object?>{'message': 'Unduh LFS gagal untuk tes'},
+            );
+            return;
+          }
+          var bytes = await _storedLfs(digest);
+          if (bytes == null) {
+            await _respondJson(
+              request,
+              404,
+              <String, Object?>{'message': 'Objek LFS tidak ditemukan'},
+            );
+            return;
+          }
+          if (lfsCorruptDownload && bytes.isNotEmpty) {
+            bytes = Uint8List.fromList(bytes);
+            bytes[0] ^= 0xff;
+          }
+          request.response.statusCode = 200;
+          request.response.headers.set(
+            HttpHeaders.contentTypeHeader,
+            'application/octet-stream',
+          );
+          request.response.add(bytes);
+          await request.response.close();
+          return;
+        }
+        if (request.method == 'PUT') {
+          lfsUploadRequests++;
+          final body = await _readBody(request);
+          if (lfsUploadFailStatus != null) {
+            await _respondJson(
+              request,
+              lfsUploadFailStatus!,
+              <String, Object?>{'message': 'Unggah LFS gagal untuk tes'},
+            );
+            return;
+          }
+          if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(digest) ||
+              sha256.convert(body).toString() != digest) {
+            await _respondJson(
+              request,
+              422,
+              <String, Object?>{'message': 'Hash objek unggahan salah'},
+            );
+            return;
+          }
+          lfsObjects[digest] = body;
+          request.response.statusCode = 200;
+          await request.response.close();
+          return;
+        }
+      }
+      if (request.method == 'POST' && path == '/lfs/verify') {
+        lfsVerifyRequests++;
+        lfsStorageAuthHeaders.add(
+          request.headers.value(HttpHeaders.authorizationHeader),
+        );
+        await _readBody(request);
+        if (lfsVerifyReject) {
+          await _respondJson(
+            request,
+            422,
+            <String, Object?>{'message': 'Verifikasi ditolak untuk tes'},
+          );
+          return;
+        }
+        await _respondJson(request, 200, <String, Object?>{'ok': true});
+        return;
+      }
       if (request.method == 'GET' &&
           path == '/repo.git/info/refs' &&
           service != null) {
@@ -1225,6 +2026,39 @@ class _FakeGitServer {
       builder.add(chunk);
     }
     return builder.takeBytes();
+  }
+
+  Future<void> _respondJson(
+    HttpRequest request,
+    int status,
+    Map<String, Object?> body,
+  ) async {
+    request.response.statusCode = status;
+    request.response.headers.set(
+      HttpHeaders.contentTypeHeader,
+      'application/json',
+    );
+    request.response.write(jsonEncode(body));
+    await request.response.close();
+  }
+
+  Future<Uint8List?> _storedLfs(String digest) async {
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(digest)) {
+      return null;
+    }
+    final uploaded = lfsObjects[digest];
+    if (uploaded != null) {
+      return uploaded;
+    }
+    final file = seed.lfsStore.fileFor(digest);
+    if (await file.exists()) {
+      return file.readAsBytes();
+    }
+    return null;
+  }
+
+  Future<bool> _hasLfs(String digest) async {
+    return await _storedLfs(digest) != null;
   }
 
   Future<Uint8List> _advertisement(String service) async {
