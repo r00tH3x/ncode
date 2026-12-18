@@ -250,6 +250,7 @@ class WorkspaceService extends ChangeNotifier {
     GitRemoteCredentials credentials = const GitRemoteCredentials(),
     SshProfile? sshProfile,
     Map<String, String> knownHosts = const <String, String>{},
+    int? depth,
   }) async {
     final trimmed = name.trim();
     final displayName = trimmed.isEmpty ? repoNameFromUrl(url) : trimmed;
@@ -268,6 +269,7 @@ class WorkspaceService extends ChangeNotifier {
         credentials: credentials,
         sshProfile: sshProfile,
         knownHosts: knownHosts,
+        depth: depth,
       );
     } catch (error) {
       await _deleteQuietly(directory);

@@ -20,6 +20,8 @@ class GitFetchResult {
     required this.receivedObjects,
     this.tags = const <String, String>{},
     this.newTags = const <String>[],
+    this.shallow = const <String>[],
+    this.unshallowed = const <String>[],
   });
 
   final String defaultBranch;
@@ -35,6 +37,14 @@ class GitFetchResult {
 
   /// Tag baru yang ditulis ke refs lokal pada fetch ini.
   final List<String> newTags;
+
+  /// Batas commit dangkal yang tersimpan setelah fetch ini.
+  final List<String> shallow;
+
+  /// Batas commit lama yang sudah dilepas server pada fetch ini.
+  final List<String> unshallowed;
+
+  bool get isShallow => shallow.isNotEmpty;
 }
 
 /// Hasil push satu tag lokal ke remote.
@@ -117,12 +127,18 @@ class GitCloneResult {
     required this.branch,
     required this.isEmpty,
     required this.receivedObjects,
+    this.shallow = const <String>[],
   });
 
   final GitRepository repository;
   final String branch;
   final bool isEmpty;
   final int receivedObjects;
+
+  /// Batas commit dangkal bila clone memakai [depth].
+  final List<String> shallow;
+
+  bool get isShallow => shallow.isNotEmpty;
 }
 
 /// Operasi remote Git (origin) lewat smart HTTP v0 atau SSH.
@@ -302,16 +318,27 @@ class GitRemote {
   }
 
   /// Mengambil objek dan ref dari remote tanpa mengubah branch lokal.
-  Future<GitFetchResult> fetch() async {
+  ///
+  /// [depth] meminta riwayat sedalam itu (clone dangkal). [unshallow] meminta
+  /// seluruh riwayat yang belum ada di perangkat ini, dipakai tombol "Ambil
+  /// riwayat penuh". Batas `.git/shallow` lama ikut dikirim ke server.
+  Future<GitFetchResult> fetch({int? depth, bool unshallow = false}) async {
+    if (depth != null && depth <= 0) {
+      throw const GitRemoteException('Kedalaman clone harus lebih dari 0.');
+    }
     final baseUrl = await _requireUrl();
     return _withSession<GitFetchResult>(baseUrl, (session) async {
       final advertisement = await session.advertisement(baseUrl, 'upload-pack');
       final branches = advertisement.branches;
       final remoteTags = advertisement.tags;
+      final existingShallow = (await repository.shallowCommits()).toList()
+        ..sort();
+      final deepening = unshallow || depth != null;
       final wants = <String>[];
       final wantSet = <String>{};
       Future<void> addWant(String hash) async {
-        if (wantSet.add(hash) && !await repository.hasObject(hash)) {
+        if (wantSet.add(hash) &&
+            (deepening || !await repository.hasObject(hash))) {
           wants.add(hash);
         }
       }
@@ -324,6 +351,8 @@ class GitRemote {
       }
 
       var received = 0;
+      var shallowHashes = Set<String>.of(existingShallow);
+      var unshallowed = const <String>[];
       if (wants.isNotEmpty) {
         final haves = <String>[];
         final haveSet = <String>{};
@@ -354,6 +383,8 @@ class GitRemote {
           wants: wants,
           haves: haves,
           remoteCapabilities: advertisement.capabilities,
+          shallow: existingShallow,
+          depth: unshallow ? 0x7fffffff : depth,
         );
         final responseBytes = await session.post(
           baseUrl,
@@ -365,6 +396,13 @@ class GitRemote {
           responseBytes,
           sideband: request.sideband,
         );
+        for (final hash in response.unshallow) {
+          shallowHashes.remove(hash);
+        }
+        for (final hash in response.shallow) {
+          shallowHashes.add(hash);
+        }
+        unshallowed = List<String>.unmodifiable(response.unshallow);
         final objects = await decodePackfile(
           response.pack,
           readLocalObject: repository.readRawObjectIfExists,
@@ -377,6 +415,12 @@ class GitRemote {
         }
       }
 
+      if (existingShallow.isNotEmpty ||
+          shallowHashes.isNotEmpty ||
+          unshallowed.isNotEmpty) {
+        await repository.writeShallowCommits(shallowHashes);
+      }
+      final finalShallow = shallowHashes.toList()..sort();
       final defaultBranch = _defaultBranchOf(advertisement, branches);
       await _updateTrackingRefs(branches, defaultBranch);
       final newTags = <String>[];
@@ -397,6 +441,8 @@ class GitRemote {
         receivedObjects: received,
         tags: Map<String, String>.unmodifiable(remoteTags),
         newTags: List<String>.unmodifiable(newTags),
+        shallow: List<String>.unmodifiable(finalShallow),
+        unshallowed: unshallowed,
       );
     });
   }
@@ -535,13 +581,25 @@ class GitRemote {
         }
       }
 
+      final shallow = await repository.shallowCommits();
       final known = <String>{};
       for (final hash in advertisement.refs.values.toSet()) {
         if (await repository.hasObject(hash)) {
-          known.addAll(await _reachableHashes(repository, <String>[hash]));
+          known.addAll(
+            await _reachableHashes(
+              repository,
+              <String>[hash],
+              shallow: shallow,
+            ),
+          );
         }
       }
-      final objects = await _objectsToSend(repository, head, known);
+      final objects = await _objectsToSend(
+        repository,
+        head,
+        known,
+        shallow: shallow,
+      );
       final pack = encodePackfile(objects);
       final capabilities = <String>[];
       if (advertisement.capabilities.contains('report-status')) {
@@ -623,13 +681,25 @@ class GitRemote {
           {'name': cleanName},
         );
       }
+      final shallow = await repository.shallowCommits();
       final known = <String>{};
       for (final hash in advertisement.refs.values.toSet()) {
         if (await repository.hasObject(hash)) {
-          known.addAll(await _reachableHashes(repository, <String>[hash]));
+          known.addAll(
+            await _reachableHashes(
+              repository,
+              <String>[hash],
+              shallow: shallow,
+            ),
+          );
         }
       }
-      final objects = await _objectsToSend(repository, localHash, known);
+      final objects = await _objectsToSend(
+        repository,
+        localHash,
+        known,
+        shallow: shallow,
+      );
       final pack = encodePackfile(objects);
       final capabilities = <String>[];
       if (advertisement.capabilities.contains('report-status')) {
@@ -729,7 +799,11 @@ Future<GitCloneResult> cloneRepository({
   SshProfile? sshProfile,
   Map<String, String> knownHosts = const <String, String>{},
   Duration requestTimeout = const Duration(minutes: 5),
+  int? depth,
 }) async {
+  if (depth != null && depth <= 0) {
+    throw const GitRemoteException('Kedalaman clone harus lebih dari 0.');
+  }
   final normalized = normalizeGitRemoteUrl(url);
   final directory = Directory(targetPath);
   if (await directory.exists()) {
@@ -749,7 +823,7 @@ Future<GitCloneResult> cloneRepository({
     knownHosts: knownHosts,
     requestTimeout: requestTimeout,
   );
-  final fetched = await remote.fetch();
+  final fetched = await remote.fetch(depth: depth);
   final branches = fetched.branches;
   if (branches.isEmpty) {
     return GitCloneResult(
@@ -757,6 +831,7 @@ Future<GitCloneResult> cloneRepository({
       branch: await repository.currentBranch(),
       isEmpty: true,
       receivedObjects: fetched.receivedObjects,
+      shallow: fetched.shallow,
     );
   }
   final branch = fetched.defaultBranch;
@@ -767,13 +842,15 @@ Future<GitCloneResult> cloneRepository({
     branch: branch,
     isEmpty: false,
     receivedObjects: fetched.receivedObjects,
+    shallow: fetched.shallow,
   );
 }
 
 Future<Set<String>> _reachableHashes(
   GitRepository repository,
-  Iterable<String> starts,
-) async {
+  Iterable<String> starts, {
+  Set<String> shallow = const <String>{},
+}) async {
   final visited = <String>{};
   final stack = <String>[...starts];
   while (stack.isNotEmpty) {
@@ -790,7 +867,7 @@ Future<Set<String>> _reachableHashes(
     } on GitObjectException {
       continue;
     }
-    stack.addAll(_childrenOf(object));
+    stack.addAll(_childrenOf(object, shallowCommit: shallow.contains(hash)));
   }
   return visited;
 }
@@ -798,8 +875,9 @@ Future<Set<String>> _reachableHashes(
 Future<List<GitRawObject>> _objectsToSend(
   GitRepository repository,
   String head,
-  Set<String> known,
-) async {
+  Set<String> known, {
+  Set<String> shallow = const <String>{},
+}) async {
   final objects = <GitRawObject>[];
   final visited = <String>{};
   final stack = <String>[head];
@@ -808,14 +886,17 @@ Future<List<GitRawObject>> _objectsToSend(
     if (known.contains(hash) || !visited.add(hash)) {
       continue;
     }
+    if (!await repository.hasObject(hash)) {
+      continue;
+    }
     final object = await repository.readRawObject(hash);
     objects.add(object);
-    stack.addAll(_childrenOf(object));
+    stack.addAll(_childrenOf(object, shallowCommit: shallow.contains(hash)));
   }
   return objects;
 }
 
-List<String> _childrenOf(GitRawObject object) {
+List<String> _childrenOf(GitRawObject object, {bool shallowCommit = false}) {
   if (object.type == 'commit') {
     final separator = _indexOfDoubleNewline(object.data);
     final header = utf8.decode(
@@ -831,7 +912,7 @@ List<String> _childrenOf(GitRawObject object) {
         if (_isHash(value)) {
           children.add(value);
         }
-      } else if (line.startsWith('parent ')) {
+      } else if (!shallowCommit && line.startsWith('parent ')) {
         final value = line.substring(7).trim();
         if (_isHash(value)) {
           children.add(value);
@@ -985,7 +1066,7 @@ class _GitHttpSession implements _GitSession {
             .timeout(const Duration(seconds: 40));
         request.followRedirects = false;
         request.headers.set(HttpHeaders.acceptHeader, accept);
-        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.34.0');
+        request.headers.set(HttpHeaders.userAgentHeader, 'Ncode/1.35.0');
         final auth = credentials.authorizationHeader;
         if (allowAuth && auth != null) {
           request.headers.set(HttpHeaders.authorizationHeader, auth);

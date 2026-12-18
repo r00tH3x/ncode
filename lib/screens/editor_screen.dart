@@ -15,7 +15,9 @@ import '../core/editor_commands.dart';
 import '../core/file_icons.dart';
 import '../core/file_utils.dart';
 import '../core/formatter.dart';
+import '../core/git_lfs.dart';
 import '../core/i18n.dart';
+import '../core/large_file.dart' show formatByteSize;
 import '../core/language_registry.dart';
 import '../core/plugin_script.dart';
 import '../models/editor_document.dart';
@@ -1195,8 +1197,10 @@ class _TabStrip extends StatelessWidget {
     return Container(
       height: 44,
       color: scheme.surfaceContainerHighest,
-      child: ListView.builder(
+      child: ReorderableListView.builder(
         scrollDirection: Axis.horizontal,
+        buildDefaultDragHandles: false,
+        onReorder: session.reorderTabs,
         itemCount: session.documents.length,
         itemBuilder: (context, index) {
           final doc = session.documents[index];
@@ -1206,54 +1210,72 @@ class _TabStrip extends StatelessWidget {
             fallbackColor: scheme.primary,
           );
 
-          return InkWell(
-            onTap: () => session.setActive(index),
-            child: Container(
-              padding: const EdgeInsets.only(left: 12, right: 2),
-              decoration: BoxDecoration(
-                color: selected ? scheme.surface : Colors.transparent,
-                border: Border(
-                  right: BorderSide(color: scheme.outlineVariant),
-                  bottom: BorderSide(
-                    color: selected ? scheme.primary : Colors.transparent,
-                    width: 2,
+          return ReorderableDelayedDragStartListener(
+            key: ValueKey<String>('tab-${doc.path}'),
+            index: index,
+            child: InkWell(
+              onTap: () => session.setActive(index),
+              child: Container(
+                padding: const EdgeInsets.only(left: 12, right: 2),
+                decoration: BoxDecoration(
+                  color: selected ? scheme.surface : Colors.transparent,
+                  border: Border(
+                    right: BorderSide(color: scheme.outlineVariant),
+                    bottom: BorderSide(
+                      color: selected ? scheme.primary : Colors.transparent,
+                      width: 2,
+                    ),
                   ),
                 ),
-              ),
-              child: Row(
-                children: [
-                  Icon(icon.icon, size: 14, color: icon.color),
-                  const SizedBox(width: 6),
-                  if (doc.isDirty)
-                    Container(
-                      width: 7,
-                      height: 7,
-                      margin: const EdgeInsets.only(right: 6),
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        shape: BoxShape.circle,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon.icon, size: 14, color: icon.color),
+                    const SizedBox(width: 6),
+                    if (doc.isDirty)
+                      Tooltip(
+                        message: context.tr('Belum disimpan'),
+                        child: Semantics(
+                          label: context.tr('Belum disimpan'),
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            margin: const EdgeInsets.only(right: 6),
+                            decoration: BoxDecoration(
+                              color: scheme.tertiary,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: scheme.surface,
+                                width: 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    Text(
+                      doc.title,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight:
+                            selected ? FontWeight.w600 : FontWeight.w400,
+                        fontStyle:
+                            doc.isDirty ? FontStyle.italic : FontStyle.normal,
                       ),
                     ),
-                  Text(
-                    doc.title,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    IconButton(
+                      iconSize: 16,
+                      visualDensity: VisualDensity.compact,
+                      tooltip: context.tr('Tutup tab'),
+                      icon: const Icon(Icons.close),
+                      onPressed: () async {
+                        await session.close(index);
+                        if (session.isEmpty && context.mounted) {
+                          Navigator.of(context).maybePop();
+                        }
+                      },
                     ),
-                  ),
-                  IconButton(
-                    iconSize: 16,
-                    visualDensity: VisualDensity.compact,
-                    tooltip: context.tr('Tutup tab'),
-                    icon: const Icon(Icons.close),
-                    onPressed: () async {
-                      await session.close(index);
-                      if (session.isEmpty && context.mounted) {
-                        Navigator.of(context).maybePop();
-                      }
-                    },
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
@@ -1287,13 +1309,19 @@ class _EditorBodyState extends State<_EditorBody> {
   List<CompletionItem> _items = const <CompletionItem>[];
   String _prefix = '';
   bool _dismissed = false;
+  GitLfsPointer? _lfsPointer;
+  final GlobalKey _editorViewportKey = GlobalKey();
+  bool _restoringScroll = false;
+  int _restoreToken = 0;
 
   CodeController get _controller => widget.doc.controller;
 
   @override
   void initState() {
     super.initState();
+    _lfsPointer = parseGitLfsPointer(_controller.fullText);
     _controller.addListener(_handleChange);
+    _scheduleRestoreScroll();
   }
 
   @override
@@ -1307,7 +1335,87 @@ class _EditorBodyState extends State<_EditorBody> {
       _items = const <CompletionItem>[];
       _prefix = '';
       _dismissed = false;
+      _lfsPointer = parseGitLfsPointer(_controller.fullText);
+      _scheduleRestoreScroll();
     }
+  }
+
+  void _scheduleRestoreScroll() {
+    final token = ++_restoreToken;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      unawaited(_restoreScroll(token));
+    });
+  }
+
+  ScrollableState? _findVerticalScrollable() {
+    final root = _editorViewportKey.currentContext;
+    if (root is! Element) {
+      return null;
+    }
+    ScrollableState? found;
+    void visit(Element element) {
+      if (found != null) {
+        return;
+      }
+      if (element is StatefulElement) {
+        final state = element.state;
+        if (state is ScrollableState && state.widget.axis == Axis.vertical) {
+          found = state;
+          return;
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    root.visitChildren(visit);
+    return found;
+  }
+
+  Future<void> _restoreScroll(int token) async {
+    final doc = widget.doc;
+    final offset = doc.scrollOffset;
+    if (!offset.isFinite || offset <= 0) {
+      return;
+    }
+    _restoringScroll = true;
+    try {
+      for (var attempt = 0; attempt < 3; attempt++) {
+        if (!mounted || token != _restoreToken || widget.doc != doc) {
+          return;
+        }
+        final position = _findVerticalScrollable()?.position;
+        if (position != null && position.hasContentDimensions) {
+          final target = offset
+              .clamp(position.minScrollExtent, position.maxScrollExtent)
+              .toDouble();
+          if ((position.pixels - target).abs() > 0.5) {
+            position.jumpTo(target);
+          }
+          return;
+        }
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    } finally {
+      if (token == _restoreToken) {
+        _restoringScroll = false;
+      }
+    }
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (_restoringScroll || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (mounted) {
+      context.read<EditorSession>().recordScroll(
+            widget.doc.path,
+            notification.metrics.pixels,
+          );
+    }
+    return false;
   }
 
   @override
@@ -1318,8 +1426,20 @@ class _EditorBodyState extends State<_EditorBody> {
     super.dispose();
   }
 
+  void _syncLfsPointer() {
+    final next = parseGitLfsPointer(_controller.fullText);
+    if (next?.oid == _lfsPointer?.oid && next?.size == _lfsPointer?.size) {
+      return;
+    }
+    setState(() => _lfsPointer = next);
+  }
+
   void _handleChange() {
-    if (!mounted || widget.doc.plainMode) {
+    if (!mounted) {
+      return;
+    }
+    _syncLfsPointer();
+    if (widget.doc.plainMode) {
       return;
     }
 
@@ -1541,6 +1661,7 @@ class _EditorBodyState extends State<_EditorBody> {
     return Column(
       children: [
         if (widget.doc.plainMode) const _PlainModeBanner(),
+        if (_lfsPointer != null) _LfsPointerBanner(pointer: _lfsPointer!),
         if (widget.showFind)
           FindReplaceBar(
             controller: _controller,
@@ -1551,32 +1672,41 @@ class _EditorBodyState extends State<_EditorBody> {
             data: CodeThemeData(styles: theme.styles),
             child: Container(
               color: theme.background,
-              child: CodeField(
-                controller: _controller,
-                focusNode: widget.editorFocusNode,
-                expands: true,
-                wrap: settings.wordWrap,
-                background: theme.background,
-                cursorColor: theme.foreground,
-                padding: const EdgeInsets.only(right: 12, bottom: 32),
-                textStyle: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: settings.fontSize,
-                  height: 1.45,
-                  color: theme.foreground,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onScrollNotification,
+                child: KeyedSubtree(
+                  key: _editorViewportKey,
+                  child: CodeField(
+                    key: PageStorageKey<String>(
+                      'editor-scroll-${widget.doc.path}',
+                    ),
+                    controller: _controller,
+                    focusNode: widget.editorFocusNode,
+                    expands: true,
+                    wrap: settings.wordWrap,
+                    background: theme.background,
+                    cursorColor: theme.foreground,
+                    padding: const EdgeInsets.only(right: 12, bottom: 32),
+                    textStyle: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: settings.fontSize,
+                      height: 1.45,
+                      color: theme.foreground,
+                    ),
+                    gutterStyle: settings.showLineNumbers
+                        ? GutterStyle(
+                            width: gutterWidth,
+                            background: theme.background,
+                            showErrors: false,
+                            showFoldingHandles: !widget.doc.plainMode,
+                            textStyle: TextStyle(
+                              fontSize: settings.fontSize * 0.85,
+                              color: theme.foreground.withAlpha(115),
+                            ),
+                          )
+                        : GutterStyle.none,
+                  ),
                 ),
-                gutterStyle: settings.showLineNumbers
-                    ? GutterStyle(
-                        width: gutterWidth,
-                        background: theme.background,
-                        showErrors: false,
-                        showFoldingHandles: !widget.doc.plainMode,
-                        textStyle: TextStyle(
-                          fontSize: settings.fontSize * 0.85,
-                          color: theme.foreground.withAlpha(115),
-                        ),
-                      )
-                    : GutterStyle.none,
               ),
             ),
           ),
@@ -1591,6 +1721,51 @@ class _EditorBodyState extends State<_EditorBody> {
           ),
         if (keyboardVisible) _QuickKeysBar(controller: _controller),
       ],
+    );
+  }
+}
+
+class _LfsPointerBanner extends StatelessWidget {
+  const _LfsPointerBanner({required this.pointer});
+
+  final GitLfsPointer pointer;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.link_off,
+              size: 17,
+              color: scheme.onTertiaryContainer,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                context.tr(
+                  'Ini pointer Git LFS untuk file {size} ({oid}). Isi asli '
+                  'tidak diunduh oleh Ncode; jangan edit pointer ini kecuali '
+                  'kamu mengelola LFS.',
+                  {
+                    'size': formatByteSize(pointer.size),
+                    'oid': '${pointer.digest.substring(0, 12)}…',
+                  },
+                ),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: scheme.onTertiaryContainer,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

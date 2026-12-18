@@ -16,6 +16,7 @@ class EditorDocument extends ChangeNotifier {
     this.mode,
     this.plainMode = false,
     this.remote,
+    this.scrollOffset = 0,
   }) : controller = CodeController(
           text: text,
           language: plainMode ? null : mode,
@@ -35,6 +36,9 @@ class EditorDocument extends ChangeNotifier {
   /// yang mahal (autocomplete/outline).
   final bool plainMode;
   final CodeController controller;
+
+  /// Posisi scroll vertikal terakhir, dipulihkan saat tab dibuka kembali.
+  double scrollOffset;
 
   bool _dirty = false;
   bool _disposed = false;

@@ -14,6 +14,7 @@ class RemoteFormResult {
     required this.token,
     required this.projectName,
     this.sshProfileId = '',
+    this.cloneDepth,
   });
 
   final String url;
@@ -25,6 +26,9 @@ class RemoteFormResult {
 
   /// Kosong berarti memakai nama bawaan dari URL (hanya untuk clone).
   final String projectName;
+
+  /// Kedalaman riwayat untuk clone dangkal, atau `null` untuk clone penuh.
+  final int? cloneDepth;
 }
 
 /// Dialog pengaturan remote atau clone dari remote.
@@ -76,6 +80,7 @@ class _RemoteFormDialogState extends State<_RemoteFormDialog> {
   late final TextEditingController _token;
   late final TextEditingController _projectName;
   bool _obscureToken = true;
+  bool _shallowClone = false;
   String? _error;
   String? _sshProfileId;
 
@@ -189,6 +194,7 @@ class _RemoteFormDialogState extends State<_RemoteFormDialog> {
           token: '',
           sshProfileId: selected.first.id,
           projectName: _projectName.text.trim(),
+          cloneDepth: widget.cloneMode && _shallowClone ? 1 : null,
         ),
       );
       return;
@@ -199,6 +205,7 @@ class _RemoteFormDialogState extends State<_RemoteFormDialog> {
         username: _username.text.trim(),
         token: _token.text.trim(),
         projectName: _projectName.text.trim(),
+        cloneDepth: widget.cloneMode && _shallowClone ? 1 : null,
       ),
     );
   }
@@ -350,6 +357,20 @@ class _RemoteFormDialogState extends State<_RemoteFormDialog> {
                   ),
                   border: const OutlineInputBorder(),
                 ),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.compress_outlined),
+                title: Text(context.tr('Clone dangkal (depth 1)')),
+                subtitle: Text(
+                  context.tr(
+                    'Hanya ambil commit terbaru. Riwayat penuh bisa diambil '
+                    'nanti dari layar Git.',
+                  ),
+                ),
+                value: _shallowClone,
+                onChanged: (value) => setState(() => _shallowClone = value),
               ),
             ],
             if (_error != null) ...<Widget>[

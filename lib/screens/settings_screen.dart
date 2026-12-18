@@ -5,6 +5,7 @@ import '../core/app_info.dart';
 import '../core/editor_theme.dart';
 import '../core/i18n.dart';
 import '../core/plugin.dart';
+import '../core/settings_search.dart';
 import '../services/plugin_service.dart';
 import '../services/settings_service.dart';
 import '../services/workspace_service.dart';
@@ -20,8 +21,35 @@ import 'sqlite_studio_screen.dart';
 import 'ssh_connections_screen.dart';
 import 'workspaces_screen.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsEntry {
+  const _SettingsEntry(this.terms, this.tile);
+
+  final List<String> terms;
+  final Widget tile;
+}
+
+class _SettingsSectionData {
+  const _SettingsSectionData(this.title, this.entries);
+
+  final String title;
+  final List<Widget> entries;
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final TextEditingController _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,14 +58,49 @@ class SettingsScreen extends StatelessWidget {
     final plugins = context.watch<PluginService>();
     final scheme = Theme.of(context).colorScheme;
     final themes = allEditorThemes(extra: plugins.themes);
+    final query = _search.text.trim();
 
-    return Scaffold(
-      appBar: AppBar(title: Text(context.tr('Pengaturan'))),
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: 40),
-        children: [
-          _SectionTitle(context.tr('Tampilan aplikasi')),
-          for (final mode in ThemeMode.values)
+    final sections = <_SettingsSectionData>[];
+
+    void addSection(
+      String titleKey,
+      String titleText,
+      List<_SettingsEntry> entries,
+    ) {
+      final termsForSection = <String>[titleText, titleKey];
+      final visible = query.isEmpty
+          ? entries
+          : entries
+              .where(
+                (entry) => settingsMatchesQuery(query, <String>[
+                  ...termsForSection,
+                  ...entry.terms,
+                ]),
+              )
+              .toList();
+      if (visible.isNotEmpty) {
+        sections.add(
+          _SettingsSectionData(
+            titleText,
+            visible.map((entry) => entry.tile).toList(growable: false),
+          ),
+        );
+      }
+    }
+
+    // Tampilan aplikasi
+    addSection(
+      'Tampilan aplikasi',
+      context.tr('Tampilan aplikasi'),
+      <_SettingsEntry>[
+        for (final mode in ThemeMode.values)
+          _SettingsEntry(
+            <String>[
+              _modeLabel(context, mode),
+              'tema',
+              'theme',
+              'mode',
+            ],
             ListTile(
               leading: Icon(_modeIcon(mode)),
               title: Text(_modeLabel(context, mode)),
@@ -46,9 +109,23 @@ class SettingsScreen extends StatelessWidget {
                   : null,
               onTap: () => settings.setThemeMode(mode),
             ),
-          const Divider(),
-          _SectionTitle(context.tr('Bahasa aplikasi')),
-          for (final code in <String>[kSystemLanguage, ...kSupportedLanguages])
+          ),
+      ],
+    );
+
+    // Bahasa
+    addSection(
+      'Bahasa aplikasi',
+      context.tr('Bahasa aplikasi'),
+      <_SettingsEntry>[
+        for (final code in <String>[kSystemLanguage, ...kSupportedLanguages])
+          _SettingsEntry(
+            <String>[
+              _languageLabel(context, code),
+              languageName(code),
+              'bahasa',
+              'language',
+            ],
             ListTile(
               leading: Icon(
                 code == kSystemLanguage ? Icons.translate : Icons.language,
@@ -66,8 +143,22 @@ class SettingsScreen extends StatelessWidget {
                   : null,
               onTap: () => settings.setLanguage(code),
             ),
-          const Divider(),
-          _SectionTitle(context.tr('HTTP client')),
+          ),
+      ],
+    );
+
+    // HTTP client
+    addSection(
+      'HTTP client',
+      context.tr('HTTP client'),
+      <_SettingsEntry>[
+        _SettingsEntry(
+          <String>[
+            context.tr('Environment HTTP'),
+            context.tr('Base URL dan token untuk dev/staging/prod'),
+            'http',
+            'environment',
+          ],
           ListTile(
             leading: const Icon(Icons.lan_outlined),
             title: Text(context.tr('Environment HTTP')),
@@ -81,6 +172,14 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('Daftar file HTTP'),
+            context.tr('Buka dan jalankan file .http di proyek'),
+            'http',
+            'request',
+          ],
           ListTile(
             leading: const Icon(Icons.http_outlined),
             title: Text(context.tr('Daftar file HTTP')),
@@ -94,8 +193,25 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
-          const Divider(),
-          _SectionTitle(context.tr('Alat proyek')),
+        ),
+      ],
+    );
+
+    // Alat proyek
+    addSection(
+      'Alat proyek',
+      context.tr('Alat proyek'),
+      <_SettingsEntry>[
+        _SettingsEntry(
+          <String>[
+            context.tr('Git lokal'),
+            context.tr(
+              'Git lokal berjalan sepenuhnya offline di dalam proyek. Buat commit untuk menyimpan titik pulih, lihat diff, dan kembalikan file ke versi sebelumnya. Tidak perlu akun.',
+            ),
+            'git',
+            'clone',
+            'commit',
+          ],
           ListTile(
             leading: const Icon(Icons.account_tree_outlined),
             title: Text(context.tr('Git lokal')),
@@ -113,6 +229,14 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('SQLite Studio'),
+            context.tr('Lihat dan ubah database SQLite di proyek'),
+            'database',
+            'sqlite',
+          ],
           ListTile(
             leading: const Icon(Icons.storage_outlined),
             title: Text(context.tr('SQLite Studio')),
@@ -129,6 +253,14 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('SSH / SFTP'),
+            context.tr('Kelola koneksi dan profil SSH / SFTP'),
+            'ssh',
+            'sftp',
+          ],
           ListTile(
             leading: const Icon(Icons.terminal_outlined),
             title: Text(context.tr('SSH / SFTP')),
@@ -142,6 +274,13 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('Snippet saya'),
+            context.tr('Kelola snippet pribadi untuk autocomplete'),
+            'snippet',
+          ],
           ListTile(
             leading: const Icon(Icons.code_outlined),
             title: Text(context.tr('Snippet saya')),
@@ -155,8 +294,24 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
-          const Divider(),
-          _SectionTitle(context.tr('Server')),
+        ),
+      ],
+    );
+
+    // Server
+    addSection(
+      'Server',
+      context.tr('Server'),
+      <_SettingsEntry>[
+        _SettingsEntry(
+          <String>[
+            context.tr('Dynamic dev server'),
+            context.tr(
+              'Serve proyek, fallback SPA, reverse proxy, auth, log request',
+            ),
+            'dev',
+            'proxy',
+          ],
           ListTile(
             leading: const Icon(Icons.dns_outlined),
             title: Text(context.tr('Dynamic dev server')),
@@ -182,8 +337,24 @@ class SettingsScreen extends StatelessWidget {
               );
             },
           ),
-          const Divider(),
-          _SectionTitle(context.tr('Editor')),
+        ),
+      ],
+    );
+
+    // Editor
+    addSection(
+      'Editor',
+      context.tr('Editor'),
+      <_SettingsEntry>[
+        _SettingsEntry(
+          <String>[
+            context.tr('Autocomplete'),
+            context.tr(
+              'Saran kata kunci, tag HTML, dan snippet saat mengetik',
+            ),
+            'autocomplete',
+            'saran',
+          ],
           SwitchListTile(
             secondary: const Icon(Icons.auto_awesome),
             title: Text(context.tr('Autocomplete')),
@@ -195,6 +366,14 @@ class SettingsScreen extends StatelessWidget {
             value: settings.showAutocomplete,
             onChanged: (value) => settings.setAutocomplete(value),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('Nomor baris'),
+            context.tr('Tampilkan nomor baris di tepi kiri editor'),
+            'line',
+            'gutter',
+          ],
           SwitchListTile(
             secondary: const Icon(Icons.format_list_numbered),
             title: Text(context.tr('Nomor baris')),
@@ -204,6 +383,13 @@ class SettingsScreen extends StatelessWidget {
             value: settings.showLineNumbers,
             onChanged: (value) => settings.setLineNumbers(value),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('Word wrap'),
+            context.tr('Baris panjang turun ke baris berikutnya'),
+            'wrap',
+          ],
           SwitchListTile(
             secondary: const Icon(Icons.wrap_text),
             title: Text(context.tr('Word wrap')),
@@ -213,6 +399,15 @@ class SettingsScreen extends StatelessWidget {
             value: settings.wordWrap,
             onChanged: (value) => settings.setWordWrap(value),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('Ukuran font: {size} pt', {
+              'size': settings.fontSize.round(),
+            }),
+            'font',
+            'ukuran',
+          ],
           ListTile(
             leading: const Icon(Icons.format_size),
             title: Text(
@@ -229,9 +424,27 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (value) => settings.setFontSize(value),
             ),
           ),
-          const Divider(),
-          _SectionTitle(context.tr('Tema editor')),
-          for (final option in themes)
+        ),
+      ],
+    );
+
+    // Tema editor
+    addSection(
+      'Tema editor',
+      context.tr('Tema editor'),
+      <_SettingsEntry>[
+        for (final option in themes)
+          _SettingsEntry(
+            <String>[
+              context.tr(option.label),
+              option.label,
+              option.isDark
+                  ? context.tr('Tema gelap')
+                  : context.tr('Tema terang'),
+              'tema',
+              'color',
+              'theme',
+            ],
             ListTile(
               leading: Container(
                 width: 36,
@@ -263,8 +476,24 @@ class SettingsScreen extends StatelessWidget {
                   : null,
               onTap: () => settings.setEditorTheme(option.id),
             ),
-          const Divider(),
-          _SectionTitle(context.tr('Plugin')),
+          ),
+      ],
+    );
+
+    // Plugin
+    addSection(
+      'Plugin',
+      context.tr('Plugin'),
+      <_SettingsEntry>[
+        _SettingsEntry(
+          <String>[
+            context.tr('Kelola plugin'),
+            context.tr('{count} plugin aktif', {
+              'count': plugins.enabledPlugins.length,
+            }),
+            'plugin',
+            'ekstensi',
+          ],
           ListTile(
             leading: const Icon(Icons.extension_outlined),
             title: Text(context.tr('Kelola plugin')),
@@ -280,8 +509,24 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
-          const Divider(),
-          _SectionTitle(context.tr('Workspace')),
+        ),
+      ],
+    );
+
+    // Workspace
+    addSection(
+      'Workspace',
+      context.tr('Workspace'),
+      <_SettingsEntry>[
+        _SettingsEntry(
+          <String>[
+            context.tr('Proyek'),
+            context.tr('Aktif: {name}', {
+              'name': workspace.activeWorkspaceName,
+            }),
+            'project',
+            'workspace',
+          ],
           ListTile(
             leading: const Icon(Icons.folder_copy_outlined),
             title: Text(context.tr('Proyek')),
@@ -297,6 +542,13 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('Proyek dari template'),
+            context.tr('Buat proyek baru dari template bawaan atau plugin'),
+            'template',
+          ],
           ListTile(
             leading: const Icon(Icons.auto_awesome_mosaic_outlined),
             title: Text(context.tr('Proyek dari template')),
@@ -306,30 +558,50 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => newProjectFromTemplate(context),
           ),
+        ),
+        _SettingsEntry(
+          <String>[context.tr('Impor folder'), 'impor', 'import', 'folder'],
           ListTile(
             leading: const Icon(Icons.drive_folder_upload_outlined),
             title: Text(context.tr('Impor folder')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => importProjectFolder(context),
           ),
+        ),
+        _SettingsEntry(
+          <String>[context.tr('Impor file'), 'impor', 'import', 'file'],
           ListTile(
             leading: const Icon(Icons.note_add_outlined),
             title: Text(context.tr('Impor file')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => importProjectFiles(context),
           ),
+        ),
+        _SettingsEntry(
+          <String>[context.tr('Impor ZIP'), 'impor', 'import', 'zip'],
           ListTile(
             leading: const Icon(Icons.folder_zip_outlined),
             title: Text(context.tr('Impor ZIP')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => importProjectZip(context),
           ),
+        ),
+        _SettingsEntry(
+          <String>[context.tr('Ekspor ZIP'), 'ekspor', 'export', 'zip'],
           ListTile(
             leading: const Icon(Icons.archive_outlined),
             title: Text(context.tr('Ekspor ZIP')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => exportProjectZip(context),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('Rapikan seluruh proyek'),
+            context.tr('Format file proyek yang didukung sekaligus'),
+            'format',
+            'rapikan',
+          ],
           ListTile(
             leading: const Icon(Icons.auto_fix_high_outlined),
             title: Text(context.tr('Rapikan seluruh proyek')),
@@ -339,6 +611,14 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => formatProjectWithConfirmation(context),
           ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('Buat proyek contoh'),
+            workspace.rootPath,
+            'contoh',
+            'sample',
+          ],
           ListTile(
             leading: const Icon(Icons.create_new_folder_outlined),
             title: Text(context.tr('Buat proyek contoh')),
@@ -361,9 +641,83 @@ class SettingsScreen extends StatelessWidget {
               );
             },
           ),
-          const Divider(),
-          _SectionTitle(context.tr('Tentang')),
+        ),
+      ],
+    );
+
+    // Tentang
+    addSection(
+      'Tentang',
+      context.tr('Tentang'),
+      <_SettingsEntry>[
+        _SettingsEntry(
+          <String>[
+            context.tr('Versi {version}', {'version': kAppVersion}),
+            context.tr(kAppTagline),
+            kAppName,
+            'versi',
+            'version',
+            'about',
+          ],
           const _AboutCard(),
+        ),
+      ],
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: Text(context.tr('Pengaturan'))),
+      body: Column(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            child: TextField(
+              controller: _search,
+              autocorrect: false,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: context.tr('Cari pengaturan…'),
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: context.tr('Hapus pencarian'),
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _search.clear();
+                          setState(() {});
+                        },
+                      ),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ),
+          Expanded(
+            child: sections.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        context.tr('Tidak ada pengaturan yang cocok'),
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.only(bottom: 40),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    children: <Widget>[
+                      for (var index = 0; index < sections.length; index++) ...[
+                        _SectionTitle(sections[index].title),
+                        ...sections[index].entries,
+                        if (index < sections.length - 1) const Divider(),
+                      ],
+                    ],
+                  ),
+          ),
         ],
       ),
     );

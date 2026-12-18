@@ -301,6 +301,10 @@ GitRefAdvertisement parseAdvertisement(
   );
 }
 
+final RegExp _objectHashPattern = RegExp(r'^[0-9a-f]{40}$');
+
+bool _isObjectHash(String value) => _objectHashPattern.hasMatch(value);
+
 /// Request `git-upload-pack` yang siap dikirim lewat POST.
 class GitUploadPackRequest {
   const GitUploadPackRequest({required this.body, required this.sideband});
@@ -309,14 +313,19 @@ class GitUploadPackRequest {
   final bool sideband;
 }
 
-/// Menyusun request fetch: `want` + flush + `have` + `done`.
+/// Menyusun request fetch: `want` + (`shallow`/`deepen`) + flush + `have` +
+/// `done`.
 ///
-/// Sengaja tidak meminta `thin-pack`: pack hasilnya mandiri dan lebih aman
-/// dibaca, meskipun decode tetap mendukung thin pack.
+/// [shallow] berisi batas commit yang sudah dimiliki klien (isi `.git/shallow`)
+/// dan [depth] meminta riwayat sedalam itu dari server. Sengaja tidak meminta
+/// `thin-pack`: pack hasilnya mandiri dan lebih aman dibaca, meskipun decode
+/// tetap mendukung thin pack.
 GitUploadPackRequest buildUploadPackRequest({
   required List<String> wants,
   required List<String> haves,
   required Set<String> remoteCapabilities,
+  List<String> shallow = const <String>[],
+  int? depth,
 }) {
   if (wants.isEmpty) {
     throw ArgumentError('wants tidak boleh kosong');
@@ -340,6 +349,17 @@ GitUploadPackRequest buildUploadPackRequest({
         : '';
     builder.add(encodePktLineText('want ${wants[index]}$suffix\n'));
   }
+  for (final hash in shallow) {
+    if (_isObjectHash(hash)) {
+      builder.add(encodePktLineText('shallow $hash\n'));
+    }
+  }
+  if (depth != null) {
+    if (depth <= 0) {
+      throw ArgumentError.value(depth, 'depth', 'harus lebih dari 0');
+    }
+    builder.add(encodePktLineText('deepen $depth\n'));
+  }
   builder.add(_kFlushBytes);
   for (final have in haves) {
     builder.add(encodePktLineText('have $have\n'));
@@ -358,11 +378,19 @@ class GitUploadPackResponse {
     required this.pack,
     required this.progress,
     required this.acknowledgements,
+    this.shallow = const <String>[],
+    this.unshallow = const <String>[],
   });
 
   final Uint8List pack;
   final String progress;
   final List<String> acknowledgements;
+
+  /// Batas commit baru yang harus dicatat di `.git/shallow`.
+  final List<String> shallow;
+
+  /// Batas commit lama yang sudah tidak dangkal lagi.
+  final List<String> unshallow;
 }
 
 /// Membaca balasan upload-pack: baris ACK/NAK lalu pack (langsung atau
@@ -373,6 +401,8 @@ GitUploadPackResponse parseUploadPackResponse(
 }) {
   final reader = PktLineReader(bytes);
   final acknowledgements = <String>[];
+  final shallow = <String>[];
+  final unshallow = <String>[];
   while (true) {
     final packet = reader.next();
     if (packet == null) {
@@ -388,7 +418,18 @@ GitUploadPackResponse parseUploadPackResponse(
         'reason': line.substring(4),
       });
     }
-    if (line.startsWith('shallow ') || line.startsWith('unshallow ')) {
+    if (line.startsWith('shallow ')) {
+      final hash = line.substring('shallow '.length).trim();
+      if (_isObjectHash(hash) && !shallow.contains(hash)) {
+        shallow.add(hash);
+      }
+      continue;
+    }
+    if (line.startsWith('unshallow ')) {
+      final hash = line.substring('unshallow '.length).trim();
+      if (_isObjectHash(hash) && !unshallow.contains(hash)) {
+        unshallow.add(hash);
+      }
       continue;
     }
     if (line == 'NAK' || line.startsWith('ACK ')) {
@@ -407,6 +448,8 @@ GitUploadPackResponse parseUploadPackResponse(
       pack: Uint8List.sublistView(bytes, reader.offset),
       progress: '',
       acknowledgements: acknowledgements,
+      shallow: shallow,
+      unshallow: unshallow,
     );
   }
 
@@ -447,6 +490,8 @@ GitUploadPackResponse parseUploadPackResponse(
     pack: packBuilder.takeBytes(),
     progress: progress.toString(),
     acknowledgements: acknowledgements,
+    shallow: shallow,
+    unshallow: unshallow,
   );
 }
 

@@ -42,6 +42,13 @@ class GitWorker {
     return Isolate.run(() => GitRepository(rootPath).mergeState());
   }
 
+  static Future<List<String>> shallowCommits(String rootPath) {
+    return Isolate.run(
+      () async =>
+          (await GitRepository(rootPath).shallowCommits()).toList()..sort(),
+    );
+  }
+
   static Future<GitMergeResult> merge(
     String rootPath,
     String otherHash, {
@@ -196,6 +203,8 @@ class GitWorker {
     GitRemoteCredentials credentials, {
     SshProfile? sshProfile,
     Map<String, String> knownHosts = const <String, String>{},
+    int? depth,
+    bool unshallow = false,
   }) {
     return Isolate.run(
       () => GitRemote(
@@ -203,7 +212,7 @@ class GitWorker {
         credentials: credentials,
         sshProfile: sshProfile,
         knownHosts: knownHosts,
-      ).fetch(),
+      ).fetch(depth: depth, unshallow: unshallow),
     );
   }
 

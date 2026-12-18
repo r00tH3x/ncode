@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/workspace_registry.dart';
@@ -14,6 +16,12 @@ class SessionStore {
 
   static String activeKey(String workspaceId) =>
       'session_active_v2_$workspaceId';
+
+  static String cursorsKey(String workspaceId) =>
+      'session_cursors_v1_$workspaceId';
+
+  static String scrollsKey(String workspaceId) =>
+      'session_scrolls_v1_$workspaceId';
 
   Future<List<String>> loadTabs(
     String workspaceId, {
@@ -45,14 +53,66 @@ class SessionStore {
     return 0;
   }
 
+  /// Offset kursor per tab (path file → offset karakter).
+  Future<Map<String, int>> loadCursors(String workspaceId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(cursorsKey(workspaceId));
+    if (raw == null || raw.isEmpty) {
+      return const <String, int>{};
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) {
+        return const <String, int>{};
+      }
+      final result = <String, int>{};
+      decoded.forEach((key, value) {
+        if (key is String && value is int && value >= 0) {
+          result[key] = value;
+        }
+      });
+      return result;
+    } catch (_) {
+      return const <String, int>{};
+    }
+  }
+
+  /// Offset scroll vertikal per tab (path file → piksel).
+  Future<Map<String, double>> loadScrolls(String workspaceId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(scrollsKey(workspaceId));
+    if (raw == null || raw.isEmpty) {
+      return const <String, double>{};
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) {
+        return const <String, double>{};
+      }
+      final result = <String, double>{};
+      decoded.forEach((key, value) {
+        if (key is String && value is num && value.isFinite && value >= 0) {
+          result[key] = value.toDouble();
+        }
+      });
+      return result;
+    } catch (_) {
+      return const <String, double>{};
+    }
+  }
+
   Future<void> save({
     required String workspaceId,
     required List<String> tabs,
     required int activeIndex,
+    Map<String, int> cursors = const <String, int>{},
+    Map<String, double> scrolls = const <String, double>{},
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(tabsKey(workspaceId), tabs);
     await prefs.setInt(activeKey(workspaceId), activeIndex);
+    await prefs.setString(cursorsKey(workspaceId), jsonEncode(cursors));
+    await prefs.setString(scrollsKey(workspaceId), jsonEncode(scrolls));
   }
 
   /// Menghapus sesi sebuah proyek yang sudah dihapus permanen.
@@ -60,6 +120,8 @@ class SessionStore {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(tabsKey(workspaceId));
     await prefs.remove(activeKey(workspaceId));
+    await prefs.remove(cursorsKey(workspaceId));
+    await prefs.remove(scrollsKey(workspaceId));
   }
 
   Future<void> clear() async {

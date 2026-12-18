@@ -244,6 +244,7 @@ class GitRepository {
 
   Map<String, GitRawObject>? _packedCache;
   bool _packsLoaded = false;
+  Set<String>? _shallowCache;
 
   String get gitPath => '$rootPath/.git';
 
@@ -252,6 +253,52 @@ class GitRepository {
       return false;
     }
     return File('$gitPath/HEAD').exists();
+  }
+
+  /// Batas commit dangkal dari `.git/shallow`.
+  ///
+  /// Commit yang tercantum di sini diperlakukan sebagai akar sementara:
+  /// parent-nya tidak ditelusuri dan tidak dianggap hilang rusak.
+  Future<Set<String>> shallowCommits() async {
+    final cached = _shallowCache;
+    if (cached != null) {
+      return Set<String>.unmodifiable(cached);
+    }
+    final file = File('$gitPath/shallow');
+    final hashes = <String>{};
+    if (await file.exists()) {
+      for (final line in await file.readAsLines()) {
+        final value = line.trim();
+        if (_validHash(value)) {
+          hashes.add(value);
+        }
+      }
+    }
+    _shallowCache = Set<String>.of(hashes);
+    return Set<String>.unmodifiable(hashes);
+  }
+
+  /// Apakah repositori ini memiliki batas clone dangkal.
+  Future<bool> isShallow() async => (await shallowCommits()).isNotEmpty;
+
+  /// Menyimpan daftar batas shallow; file dihapus kalau tidak ada batas lagi.
+  Future<void> writeShallowCommits(Iterable<String> hashes) async {
+    final cleaned = hashes
+        .map((hash) => hash.trim())
+        .where(_validHash)
+        .toSet()
+        .toList()
+      ..sort();
+    final file = File('$gitPath/shallow');
+    if (cleaned.isEmpty) {
+      if (await file.exists()) {
+        await file.delete();
+      }
+      _shallowCache = <String>{};
+      return;
+    }
+    await file.writeAsString('${cleaned.join('\n')}\n', flush: true);
+    _shallowCache = cleaned.toSet();
   }
 
   /// Membuat struktur `.git` minimal dengan branch `main`.
@@ -753,9 +800,12 @@ class GitRepository {
     final offset = _formatOffset(now.timeZoneOffset);
     final seconds = now.millisecondsSinceEpoch ~/ 1000;
     final authorSeconds = previous.time.millisecondsSinceEpoch ~/ 1000;
+    // Commit batas clone dangkal tidak punya parent yang bisa dirujuk.
+    final shallow = await shallowCommits();
+    final parent = shallow.contains(head) ? null : previous.parent;
     final buffer = StringBuffer()..write('tree $rootTree\n');
-    if (previous.parent != null) {
-      buffer.write('parent ${previous.parent}\n');
+    if (parent != null) {
+      buffer.write('parent $parent\n');
     }
     buffer
       ..write(
@@ -769,6 +819,8 @@ class GitRepository {
     final hash = await _writeObject('commit', utf8.encode(buffer.toString()));
     await _writeHead(hash);
     await _writeIndex(index);
+    // Penanda shallow lama sengaja dibiarkan seperti Git asli: commit lama
+    // masih bisa dirujuk ref lain, dan unshallow berikutnya akan melepasnya.
     return GitCommitInfo(
       hash: hash,
       tree: rootTree,
@@ -776,7 +828,7 @@ class GitRepository {
       author: previous.author,
       email: previous.email,
       time: previous.time,
-      parent: previous.parent,
+      parent: parent,
     );
   }
 
@@ -793,6 +845,12 @@ class GitRepository {
       throw const GitObjectException('Belum ada commit untuk dibatalkan');
     }
     final commit = await readCommit(head);
+    if ((await shallowCommits()).contains(head)) {
+      throw const GitObjectException(
+        'Commit terakhir adalah batas clone dangkal. Ambil riwayat penuh '
+        'dulu sebelum membatalkan commit.',
+      );
+    }
     final parent = commit.parent;
     await _updateCurrentRef(parent);
     final tree = parent == null
@@ -804,10 +862,29 @@ class GitRepository {
   /// Riwayat commit terbaru, mengikuti rantai `parent`.
   Future<List<GitCommitInfo>> log({int limit = 50}) async {
     final commits = <GitCommitInfo>[];
+    final shallow = await shallowCommits();
     var current = await headCommit();
     while (current != null && commits.length < limit) {
+      if (!await hasObject(current)) {
+        break;
+      }
       final commit = await readCommit(current);
-      commits.add(commit);
+      final boundary = shallow.contains(current);
+      commits.add(
+        boundary
+            ? GitCommitInfo(
+                hash: commit.hash,
+                tree: commit.tree,
+                message: commit.message,
+                author: commit.author,
+                email: commit.email,
+                time: commit.time,
+              )
+            : commit,
+      );
+      if (boundary) {
+        break;
+      }
       current = commit.parent;
     }
     return commits;
@@ -819,20 +896,40 @@ class GitRepository {
     int limit = 50,
   }) async {
     final commits = <GitCommitInfo>[];
+    final shallow = await shallowCommits();
     var current = await headCommit();
     while (current != null && commits.length < limit) {
+      if (!await hasObject(current)) {
+        break;
+      }
       final commit = await readCommit(current);
+      final boundary = shallow.contains(current);
+      final parent = boundary ? null : commit.parent;
       final tree = await _flattenEntries(commit.tree);
-      final parentTree = commit.parent == null
+      final parentTree = parent == null || !await hasObject(parent)
           ? <String, _GitFileEntry>{}
-          : await _flattenEntries((await readCommit(commit.parent!)).tree);
+          : await _flattenEntries((await readCommit(parent)).tree);
       final nowEntry = tree[path];
       final previousEntry = parentTree[path];
       if (nowEntry?.hash != previousEntry?.hash ||
           nowEntry?.mode != previousEntry?.mode) {
-        commits.add(commit);
+        commits.add(
+          boundary
+              ? GitCommitInfo(
+                  hash: commit.hash,
+                  tree: commit.tree,
+                  message: commit.message,
+                  author: commit.author,
+                  email: commit.email,
+                  time: commit.time,
+                )
+              : commit,
+        );
       }
-      current = commit.parent;
+      if (boundary) {
+        break;
+      }
+      current = parent;
     }
     return commits;
   }
@@ -930,10 +1027,12 @@ class GitRepository {
   /// Perubahan yang dibawa sebuah commit dibanding induknya.
   Future<List<GitChange>> changesInCommit(String commitHash) async {
     final commit = await readCommit(commitHash);
+    final shallow = await shallowCommits();
+    final parent = shallow.contains(commitHash) ? null : commit.parent;
     final current = await _flattenEntries(commit.tree);
-    final parentTree = commit.parent == null
+    final parentTree = parent == null || !await hasObject(parent)
         ? <String, _GitFileEntry>{}
-        : await _flattenEntries((await readCommit(commit.parent!)).tree);
+        : await _flattenEntries((await readCommit(parent)).tree);
     return _compareTrees(parentTree, current);
   }
 
@@ -1320,6 +1419,10 @@ class GitRepository {
   }
 
   /// Daftar parent sebuah commit, urut sesuai yang tertulis di objek commit.
+  ///
+  /// Commit di batas clone dangkal dianggap tidak punya parent untuk
+  /// traversal; isi objek commit aslinya tetap utuh dan bisa dibaca lewat
+  /// [readRawObject].
   Future<List<String>> commitParents(String hash) async {
     final object = await _readObject(hash);
     if (object.type != 'commit') {
@@ -1327,6 +1430,9 @@ class GitRepository {
         'Objek {hash} bukan commit',
         <String, Object?>{'hash': hash},
       );
+    }
+    if ((await shallowCommits()).contains(hash)) {
+      return const <String>[];
     }
     return _commitParents(object.data);
   }
@@ -1676,16 +1782,20 @@ class GitRepository {
 
   Future<Map<String, int>> _ancestorDistances(String start) async {
     final distances = <String, int>{start: 0};
+    final shallow = await shallowCommits();
     final queue = ListQueue<String>()..add(start);
     while (queue.isNotEmpty) {
       final current = queue.removeFirst();
       final distance = distances[current]!;
+      if (shallow.contains(current) || !await hasObject(current)) {
+        continue;
+      }
       final object = await _readObject(current);
       if (object.type != 'commit') {
         continue;
       }
       for (final parent in _commitParents(object.data)) {
-        if (!distances.containsKey(parent)) {
+        if (!distances.containsKey(parent) && await hasObject(parent)) {
           distances[parent] = distance + 1;
           queue.add(parent);
         }
@@ -2056,6 +2166,7 @@ class GitRepository {
       return true;
     }
     final visited = <String>{};
+    final shallow = await shallowCommits();
     final stack = <String>[descendant];
     while (stack.isNotEmpty) {
       final current = stack.removeLast();
@@ -2063,6 +2174,9 @@ class GitRepository {
         return true;
       }
       if (!visited.add(current)) {
+        continue;
+      }
+      if (shallow.contains(current) || !await hasObject(current)) {
         continue;
       }
       final object = await _readObject(current);

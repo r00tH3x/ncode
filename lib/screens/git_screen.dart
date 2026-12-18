@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/git_lfs.dart';
 import '../core/git_remote.dart';
 import '../core/git_repository.dart';
 import '../core/i18n.dart';
@@ -35,6 +36,7 @@ class _GitScreenState extends State<GitScreen> {
   List<GitBranchInfo> _branches = const <GitBranchInfo>[];
   List<GitTagInfo> _tags = const <GitTagInfo>[];
   Map<String, String> _remoteBranches = const <String, String>{};
+  List<String> _shallowCommits = const <String>[];
   GitMergeState? _mergeState;
   ({String name, String email})? _user;
   bool _loading = true;
@@ -83,6 +85,7 @@ class _GitScreenState extends State<GitScreen> {
       List<GitBranchInfo> branches = const <GitBranchInfo>[];
       List<GitTagInfo> tags = const <GitTagInfo>[];
       Map<String, String> remoteBranches = const <String, String>{};
+      List<String> shallowCommits = const <String>[];
       GitMergeState? mergeState;
       ({String name, String email})? user;
       String? remoteUrl;
@@ -109,6 +112,10 @@ class _GitScreenState extends State<GitScreen> {
           () => GitWorker.remoteBranches(path),
           const <String, String>{},
         );
+        shallowCommits = await _optional(
+          () => GitWorker.shallowCommits(path),
+          const <String>[],
+        );
         user = await _optional<({String name, String email})?>(
           () => GitWorker.user(path),
           null,
@@ -131,6 +138,7 @@ class _GitScreenState extends State<GitScreen> {
         _branches = branches;
         _tags = tags;
         _remoteBranches = remoteBranches;
+        _shallowCommits = shallowCommits;
         _mergeState = mergeState;
         _user = user;
         _remoteUrl = remoteUrl;
@@ -833,6 +841,64 @@ class _GitScreenState extends State<GitScreen> {
     }
   }
 
+  Future<void> _fetchFullHistory() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Ambil riwayat penuh?')),
+        content: Text(
+          dialogContext.tr(
+            'Ncode akan mengunduh commit dan file di balik batas clone '
+            'dangkal. Riwayat proyek akan menjadi lengkap.',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Ambil')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    try {
+      final ssh = _remoteSsh();
+      final result = await _runRemote(
+        () => GitWorker.fetch(
+          _rootPath!,
+          _credentials,
+          sshProfile: ssh.sshProfile,
+          knownHosts: ssh.knownHosts,
+          unshallow: true,
+        ),
+        progressLabel: context.tr('Mengambil riwayat penuh…'),
+      );
+      if (result == null || !mounted) {
+        return;
+      }
+      final message = result.isShallow
+          ? context.tr('Riwayat diperdalam: {count} batas dangkal tersisa', {
+              'count': result.shallow.length,
+            })
+          : context.tr('Riwayat penuh diambil: {count} objek baru', {
+              'count': result.receivedObjects,
+            });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+    }
+  }
+
   Future<void> _pull() async {
     final session = context.read<EditorSession>();
     try {
@@ -1078,6 +1144,7 @@ class _GitScreenState extends State<GitScreen> {
             ),
             sshProfile: sshProfile,
             knownHosts: knownHosts,
+            depth: result.cloneDepth,
           );
         },
       );
@@ -1399,6 +1466,23 @@ class _GitScreenState extends State<GitScreen> {
                           _fetch();
                         },
                 ),
+                if (_shallowCommits.isNotEmpty)
+                  ListTile(
+                    leading: const Icon(Icons.history_toggle_off),
+                    title: Text(context.tr('Ambil riwayat penuh')),
+                    subtitle: Text(
+                      context.tr(
+                        'Lengkapi riwayat clone dangkal ({count} batas)',
+                        {'count': _shallowCommits.length},
+                      ),
+                    ),
+                    onTap: _working
+                        ? null
+                        : () {
+                            Navigator.of(sheetContext).pop();
+                            _fetchFullHistory();
+                          },
+                  ),
                 ListTile(
                   leading: const Icon(Icons.call_received),
                   title: Text(context.tr('Pull dari remote')),
@@ -1908,6 +1992,8 @@ class _GitScreenState extends State<GitScreen> {
     String? subtitle,
   }) async {
     final rows = foldDiff(computeLineDiff(oldText, newText));
+    final lfsPointer =
+        parseGitLfsPointer(oldText) ?? parseGitLfsPointer(newText);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1923,6 +2009,36 @@ class _GitScreenState extends State<GitScreen> {
                 title: Text(title),
                 subtitle: Text(subtitle ?? sheetContext.tr('Diff Git')),
               ),
+              if (lfsPointer != null)
+                Container(
+                  color: scheme.tertiaryContainer,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.link_off,
+                        size: 17,
+                        color: scheme.onTertiaryContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          sheetContext.tr(
+                            'Diff ini memuat pointer Git LFS, bukan isi file '
+                            'asli. Ncode belum mengunduh objek LFS.',
+                          ),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: scheme.onTertiaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               const Divider(height: 1),
               Expanded(
                 child: rows.isEmpty
@@ -2258,6 +2374,47 @@ class _GitScreenState extends State<GitScreen> {
     );
   }
 
+  Widget _buildShallowCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(Icons.compress_outlined, color: scheme.tertiary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.tr('Clone dangkal'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              context.tr(
+                'Riwayat lama dibatasi di {count} commit batas. Ambil riwayat '
+                'penuh untuk melihat dan menggabungkan riwayat sebelumnya.',
+                {'count': _shallowCommits.length},
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _working ? null : _fetchFullHistory,
+              icon: const Icon(Icons.history),
+              label: Text(context.tr('Ambil riwayat penuh')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMergeCard(BuildContext context, GitMergeState state) {
     final scheme = Theme.of(context).colorScheme;
     final conflicts = state.conflicts;
@@ -2356,6 +2513,7 @@ class _GitScreenState extends State<GitScreen> {
         padding: const EdgeInsets.only(bottom: 28),
         children: <Widget>[
           _buildRemoteCard(context),
+          if (_shallowCommits.isNotEmpty) _buildShallowCard(context),
           if (mergeState != null) _buildMergeCard(context, mergeState),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),

@@ -6,11 +6,12 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.34.0)
+## 1. Status sekarang (v1.35.0)
 
 Sudah jalan di source:
 
-- editor multi-tab + auto-save + undo/redo,
+- editor multi-tab + auto-save + undo/redo, urutan tab bisa diseret, dan
+  kursor/scroll tiap tab dipulihkan,
 - autocomplete offline + snippet bawaan + **snippet buatan pengguna**,
 - **Emmet-lite** (`!`, `div.container`, `ul>li*3`, `input:text`, dll),
 - **find & replace** dalam file (case-sensitive + regex, ganti satu/semua),
@@ -45,7 +46,8 @@ Sudah jalan di source:
   `plugin.json` sendiri untuk menambah tema, snippet, template proyek, dan
   perintah **Ncode Script** (`.ncs`) yang berjalan di sandbox tanpa akses
   file/jaringan/proses; plugin bisa diaktifkan/nonaktifkan/dihapus,
-- tema editor dan preferensi,
+- tema editor dan preferensi, plus **pencarian pengaturan** yang menyaring
+  semua bagian/item,
 - **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
 - **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
   *mode ringan* otomatis untuk file kode berat (bukan hanya 1–5 MB),
@@ -108,7 +110,11 @@ Sudah jalan di source:
   (fast-forward atau merge tiga arah), dan push** lewat smart HTTP v0
   (`git-upload-pack`/`git-receive-pack`) dengan token Basic opsional, atau
   lewat SSH (`ssh://user@host/path` dan `git@host:path`) memakai profil SSH
-  yang sudah ada beserta verifikasi fingerprint host-nya. Token dan ID profil
+  yang sudah ada beserta verifikasi fingerprint host-nya. **Clone dangkal
+  (depth 1)** didukung lewat `.git/shallow`, traversal berhenti di batas
+  dangkal, dan tombol **Ambil riwayat penuh** (deepen/unshallow) melengkapi
+  riwayat lagi. **Pointer Git LFS** dikenali dan diberi peringatan di editor
+  serta diff (objek LFS penuh belum diunduh/diunggah). Token dan ID profil
   SSH disimpan per host di preferensi privat aplikasi, tidak pernah ditulis ke
   `.git/config` atau file proyek. Branch remote bisa diambil menjadi branch
   lokal dari lembar Branch. Tag lokal (ringan/beranotasi) bisa dibuat,
@@ -141,7 +147,7 @@ Sudah jalan di source:
   dari kartu status tanpa harus berhenti dulu.
 
 Belum ada: keystore Play Store, kebijakan privasi, in-app purchase, telemetri,
-pemilih folder eksternal, deteksi rename/Git LFS pada merge, dan runtime PHP.
+pemilih folder eksternal, unduh/unggah objek Git LFS penuh, dan runtime PHP.
 
 ---
 
@@ -187,7 +193,7 @@ Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
 - semua tema + tema kustom
 - multi-workspace + impor folder SAF native
 - **ganti massal di seluruh proyek** (bukan cuma cari)
-- Integrasi Git lanjutan (Git LFS, shallow clone, SSH agent, alur PR)
+- Integrasi Git lanjutan (unduh/unggah objek Git LFS, SSH agent, alur PR)
 - plugin deklaratif (tema/snippet/template)
 
 ### Pro+ / Langganan (fitur server)
@@ -751,7 +757,11 @@ memakainya.
     dengan memindahkan alat/aksi proyek ke Pengaturan, katalog plugin resmi
     bawaan yang bisa dipasang/uninstal di samping impor ZIP sendiri, dan
     deteksi rename di status/staging/riwayat Git.
-30. **v2.0 "Git lanjutan"** — Git LFS, shallow clone, SSH agent.
+30. **v1.35 "Clone dangkal, LFS, tab & cari Pengaturan"** — shallow clone
+    depth 1 + "Ambil riwayat penuh", deteksi/peringatan pointer Git LFS,
+    tab editor bisa diseret + indikator belum tersimpan + pemulihan
+    kursor/scroll per tab, dan pencarian di layar Pengaturan.
+31. **v2.0 "Git lanjutan"** — unduh/unggah objek Git LFS penuh, SSH agent.
 31. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
@@ -767,7 +777,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.34.0+52` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.35.0+53` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
@@ -800,8 +810,8 @@ memakainya.
 6. Kumpulkan feedback, baru tentukan fitur Pro.
 
 Kalau sudah ada 100+ penguji aktif, baru masuk AI/plugin dan Git lanjutan
-(deteksi rename, Git LFS, shallow clone). Membangun plugin system sebelum ada
-pengguna biasanya membuang waktu.
+(objek Git LFS penuh, SSH agent). Membangun plugin system sebelum ada pengguna
+biasanya membuang waktu.
 
 ---
 

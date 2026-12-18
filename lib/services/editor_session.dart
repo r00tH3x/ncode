@@ -9,6 +9,7 @@ import '../core/file_utils.dart';
 import '../core/large_file.dart';
 import '../core/language_registry.dart';
 import '../core/remote_file.dart';
+import '../core/tab_order.dart';
 import '../core/workspace_registry.dart';
 import '../models/editor_document.dart';
 import 'local_history_service.dart';
@@ -71,6 +72,8 @@ class EditorSession extends ChangeNotifier {
     required LanguageDefinition language,
     bool plainMode = false,
     RemoteFileRef? remoteFile,
+    int? cursorOffset,
+    double? scrollOffset,
   }) {
     final existing = _documents.indexWhere((doc) => doc.path == path);
     if (existing >= 0) {
@@ -88,8 +91,16 @@ class EditorSession extends ChangeNotifier {
       mode: language.mode,
       plainMode: plainMode,
       remote: remoteFile,
+      scrollOffset:
+          scrollOffset != null && scrollOffset.isFinite && scrollOffset >= 0
+              ? scrollOffset
+              : 0,
     );
     _lastSavedText[path] = text;
+    if (cursorOffset != null) {
+      final offset = cursorOffset.clamp(0, text.length).toInt();
+      doc.controller.selection = TextSelection.collapsed(offset: offset);
+    }
     doc.controller.addListener(() => _onDocumentChanged(doc));
 
     _documents.add(doc);
@@ -115,6 +126,7 @@ class EditorSession extends ChangeNotifier {
     _saveTimers[doc.path] = Timer(const Duration(milliseconds: 900), () {
       unawaited(save(doc));
     });
+    _schedulePersist();
   }
 
   /// Menyimpan dokumen ke disk dan (untuk file remote) mengunggahnya ke
@@ -214,6 +226,52 @@ class EditorSession extends ChangeNotifier {
     _schedulePersist();
   }
 
+  /// Mencatat posisi scroll tab tanpa membangun ulang UI.
+  void recordScroll(String path, double offset) {
+    if (!offset.isFinite || offset < 0) {
+      return;
+    }
+    final index = _documents.indexWhere((doc) => doc.path == path);
+    if (index < 0) {
+      return;
+    }
+    final doc = _documents[index];
+    if ((doc.scrollOffset - offset).abs() < 0.5) {
+      return;
+    }
+    doc.scrollOffset = offset;
+    _schedulePersist();
+  }
+
+  /// Menggeser tab (long-press drag) sambil menjaga tab aktif tetap aktif.
+  void reorderTabs(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _documents.length) {
+      return;
+    }
+    final activeDoc = active;
+    final reordered = reorderList<EditorDocument>(
+      _documents,
+      oldIndex,
+      newIndex,
+    );
+    var same = true;
+    for (var index = 0; index < reordered.length; index++) {
+      if (!identical(reordered[index], _documents[index])) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      return;
+    }
+    _documents
+      ..clear()
+      ..addAll(reordered);
+    _activeIndex = activeDoc == null ? -1 : _documents.indexOf(activeDoc);
+    notifyListeners();
+    _schedulePersist();
+  }
+
   /// Memulihkan tab dari sesi sebelumnya.
   ///
   /// File yang sudah dihapus atau berukuran besar dilewati supaya pembukaan
@@ -228,6 +286,8 @@ class EditorSession extends ChangeNotifier {
     final fallbackLegacy = workspaceId == kDefaultWorkspaceId;
     List<String> paths;
     int activeIndex;
+    Map<String, int> cursors;
+    Map<String, double> scrolls;
     try {
       paths = await store.loadTabs(
         workspaceId,
@@ -237,6 +297,8 @@ class EditorSession extends ChangeNotifier {
         workspaceId,
         fallbackLegacy: fallbackLegacy,
       );
+      cursors = await store.loadCursors(workspaceId);
+      scrolls = await store.loadScrolls(workspaceId);
     } catch (error) {
       debugPrint('Gagal membaca sesi terakhir: $error');
       return;
@@ -289,6 +351,8 @@ class EditorSession extends ChangeNotifier {
             languageId: language.id,
           ),
           remoteFile: remoteFile,
+          cursorOffset: cursors[path],
+          scrollOffset: scrolls[path],
         );
       } catch (error) {
         debugPrint('Gagal memulihkan $path: $error');
@@ -310,12 +374,33 @@ class EditorSession extends ChangeNotifier {
     });
   }
 
+  Map<String, int> _currentCursors() {
+    final cursors = <String, int>{};
+    for (final doc in _documents) {
+      final selection = doc.controller.selection;
+      if (selection.isValid && selection.baseOffset >= 0) {
+        cursors[doc.path] = selection.baseOffset;
+      }
+    }
+    return cursors;
+  }
+
+  Map<String, double> _currentScrolls() {
+    return <String, double>{
+      for (final doc in _documents)
+        if (doc.scrollOffset.isFinite && doc.scrollOffset >= 0)
+          doc.path: doc.scrollOffset,
+    };
+  }
+
   Future<void> _persistNow() async {
     try {
       await store.save(
         workspaceId: _workspaceId ?? kDefaultWorkspaceId,
         tabs: _documents.map((doc) => doc.path).toList(),
         activeIndex: _activeIndex,
+        cursors: _currentCursors(),
+        scrolls: _currentScrolls(),
       );
     } catch (error) {
       debugPrint('Gagal menyimpan sesi tab: $error');
@@ -417,6 +502,8 @@ class EditorSession extends ChangeNotifier {
           workspaceId: previousId,
           tabs: _documents.map((doc) => doc.path).toList(),
           activeIndex: _activeIndex,
+          cursors: _currentCursors(),
+          scrolls: _currentScrolls(),
         );
       } catch (error) {
         debugPrint('Gagal menyimpan sesi tab proyek lama: $error');

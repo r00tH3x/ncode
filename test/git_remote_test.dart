@@ -194,6 +194,59 @@ void main() {
       expect(reader.next()!.text, 'done\n');
     });
 
+    test('request upload-pack dangkal mengirim shallow dan deepen', () {
+      const one = '1111111111111111111111111111111111111111';
+      const two = '2222222222222222222222222222222222222222';
+      const want = '3333333333333333333333333333333333333333';
+      final request = buildUploadPackRequest(
+        wants: const <String>[want],
+        haves: const <String>[],
+        remoteCapabilities: const <String>{'side-band-64k'},
+        shallow: const <String>[one, 'bukan-hash', two],
+        depth: 2,
+      );
+      final reader = PktLineReader(request.body);
+      expect(reader.next()!.text, 'want $want side-band-64k\n');
+      expect(reader.next()!.text, 'shallow $one\n');
+      expect(reader.next()!.text, 'shallow $two\n');
+      expect(reader.next()!.text, 'deepen 2\n');
+      expect(reader.next()!.isFlush, isTrue);
+      expect(reader.next()!.text, 'done\n');
+
+      expect(
+        () => buildUploadPackRequest(
+          wants: const <String>[want],
+          haves: const <String>[],
+          remoteCapabilities: const <String>{},
+          depth: 0,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('balasan upload-pack membaca shallow dan unshallow', () {
+      const old = '1111111111111111111111111111111111111111';
+      const boundary = '2222222222222222222222222222222222222222';
+      const pack = <int>[7, 8, 9];
+      final bytes = <int>[
+        ...encodePktLineText('shallow $boundary\n'),
+        ...encodePktLineText('unshallow $old\n'),
+        ...encodePktLineText('shallow $boundary\n'),
+        ...encodePktLineText('NAK\n'),
+        ...encodePktLine(<int>[2, ...utf8.encode('Menghitung\n')]),
+        ...encodePktLine(<int>[1, ...pack]),
+        ...ascii.encode('0000'),
+      ];
+      final response = parseUploadPackResponse(
+        Uint8List.fromList(bytes),
+        sideband: true,
+      );
+      expect(response.shallow, <String>[boundary]);
+      expect(response.unshallow, <String>[old]);
+      expect(response.acknowledgements, <String>['NAK']);
+      expect(response.pack, pack);
+    });
+
     test('balasan upload-pack sideband memisahkan progres dan pack', () {
       final pack = Uint8List.fromList(<int>[1, 2, 3, 4, 5]);
       final bytes = <int>[
@@ -851,6 +904,155 @@ void main() {
       expect(server.errors, isEmpty);
     });
 
+    test('shallow clone depth 1, pull, lalu ambil riwayat penuh', () async {
+      await _writeRepoFile(seed, 'a.txt', 'versi 1\n');
+      final first = await seed.commitAll('Commit pertama');
+      await _writeRepoFile(seed, 'a.txt', 'versi 2\n');
+      final second = await seed.commitAll('Commit kedua');
+      await _writeRepoFile(seed, 'a.txt', 'versi 3\n');
+      final third = await seed.commitAll('Commit ketiga');
+
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/shallow',
+        url: server.remoteUrl,
+        depth: 1,
+      );
+      final repo = clone.repository;
+      expect(clone.isShallow, isTrue);
+      expect(clone.shallow, <String>[third.hash]);
+      expect(await repo.isShallow(), isTrue);
+      expect(await repo.shallowCommits(), <String>{third.hash});
+      expect(
+        await File('${repo.rootPath}/.git/shallow').readAsLines(),
+        <String>[third.hash],
+      );
+      expect(server.lastDeepen, 1);
+      expect(
+        await File('${repo.rootPath}/a.txt').readAsString(),
+        'versi 3\n',
+      );
+      expect(await repo.hasObject(first.hash), isFalse);
+      expect(await repo.hasObject(second.hash), isFalse);
+
+      // Riwayat lokal berhenti di batas shallow.
+      final shallowLog = await repo.log(limit: 20);
+      expect(shallowLog.map((commit) => commit.hash), <String>[third.hash]);
+      expect(shallowLog.single.parent, isNull);
+      expect(
+        await repo.fileHistory('a.txt'),
+        hasLength(1),
+      );
+      final boundaryChanges = await repo.changesInCommit(third.hash);
+      expect(
+        boundaryChanges.firstWhere((change) => change.path == 'a.txt').kind,
+        GitChangeKind.added,
+      );
+      expect(await repo.isAncestor(second.hash, third.hash), isFalse);
+      expect(await repo.commitParents(third.hash), isEmpty);
+      final rawThird = utf8.decode(
+        (await repo.readRawObject(third.hash)).data,
+      );
+      expect(rawThird, contains('parent ${second.hash}'));
+
+      // Commit baru di remote lalu pull dari clone dangkal.
+      await _writeRepoFile(seed, 'b.txt', 'baru\n');
+      final fourth = await seed.commitAll('Commit keempat');
+      final remote = GitRemote(repo);
+      final pull = await remote.pull();
+      expect(pull.fastForwarded, isTrue);
+      expect(pull.newHash, fourth.hash);
+      expect(server.lastShallow, <String>[third.hash]);
+      expect(server.lastDeepen, isNull);
+      expect(await repo.headCommit(), fourth.hash);
+      expect(await repo.shallowCommits(), <String>{third.hash});
+      expect(await File('${repo.rootPath}/b.txt').readAsString(), 'baru\n');
+      // Pull tetap tidak boleh menarik leluhur di balik batas shallow.
+      expect(await repo.hasObject(first.hash), isFalse);
+      expect(await repo.hasObject(second.hash), isFalse);
+
+      // Ambil riwayat penuh melepas batas shallow dan mengunduh leluhur.
+      final deepened = await remote.fetch(unshallow: true);
+      expect(server.lastDeepen, 0x7fffffff);
+      expect(server.lastShallow, <String>[third.hash]);
+      expect(deepened.unshallowed, <String>[third.hash]);
+      expect(deepened.isShallow, isFalse);
+      expect(await repo.isShallow(), isFalse);
+      expect(await File('${repo.rootPath}/.git/shallow').exists(), isFalse);
+      expect(await repo.hasObject(first.hash), isTrue);
+      expect(await repo.hasObject(second.hash), isTrue);
+      final fullLog = await repo.log(limit: 20);
+      expect(
+        fullLog.map((commit) => commit.hash),
+        <String>[fourth.hash, third.hash, second.hash, first.hash],
+      );
+      expect(await repo.isAncestor(first.hash, fourth.hash), isTrue);
+      expect(fullLog.last.parent, isNull);
+      expect(server.errors, isEmpty);
+    });
+
+    test('amend dan undo pada batas clone dangkal aman', () async {
+      await _writeRepoFile(seed, 'a.txt', 'satu\n');
+      final first = await seed.commitAll('Pertama');
+      await _writeRepoFile(seed, 'a.txt', 'dua\n');
+      final second = await seed.commitAll('Kedua');
+
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/shallow-amend',
+        url: server.remoteUrl,
+        depth: 1,
+      );
+      final repo = clone.repository;
+      expect(await repo.shallowCommits(), <String>{second.hash});
+      await expectLater(
+        repo.undoLastCommit(),
+        throwsA(isA<GitObjectException>()),
+      );
+      expect(await repo.headCommit(), second.hash);
+
+      await _writeRepoFile(repo, 'a.txt', 'dua (amend)\n');
+      await repo.stageAll();
+      final amended = await repo.amendCommit('Kedua (amend)');
+      expect(amended.parent, isNull);
+      final raw = utf8.decode((await repo.readRawObject(amended.hash)).data);
+      expect(raw, isNot(contains('parent ')));
+      expect(await repo.log(limit: 10), hasLength(1));
+      expect(await repo.shallowCommits(), <String>{second.hash});
+      expect(await File('${repo.rootPath}/.git/shallow').readAsLines(),
+          <String>[second.hash]);
+      expect(await repo.hasObject(first.hash), isFalse);
+      expect(server.errors, isEmpty);
+    });
+
+    test('push dari clone dangkal mengirim commit tanpa parent hilang',
+        () async {
+      await _writeRepoFile(seed, 'a.txt', 'awal\n');
+      await seed.commitAll('Awal');
+      await _writeRepoFile(seed, 'a.txt', 'kedua\n');
+      final head = await seed.commitAll('Kedua');
+
+      final clone = await cloneRepository(
+        targetPath: '${temp.path}/shallow-push',
+        url: server.remoteUrl,
+        depth: 1,
+      );
+      final repo = clone.repository;
+      expect(await repo.shallowCommits(), <String>{head.hash});
+      await _writeRepoFile(repo, 'lokal.txt', 'dari clone\n');
+      final local = await repo.commitAll('Lokal di clone dangkal');
+
+      final remote = GitRemote(repo);
+      final pushed = await remote.push();
+      expect(pushed.alreadyUpToDate, isFalse);
+      expect(pushed.newHash, local.hash);
+      expect(await seed.headCommit(), local.hash);
+      expect(
+        utf8.decode((await seed.fileAtHead('lokal.txt'))!),
+        'dari clone\n',
+      );
+      expect(await repo.shallowCommits(), <String>{head.hash});
+      expect(server.errors, isEmpty);
+    });
+
     test('fetch menyinkronkan tag remote dan pushTag mengirim tag', () async {
       await _writeRepoFile(seed, 'a.txt', 'satu\n');
       final first = await seed.commitAll('Awal');
@@ -935,6 +1137,10 @@ class _FakeGitServer {
   final List<String> errors = <String>[];
   int uploadPackPosts = 0;
   int receivePackPosts = 0;
+  List<String> lastWants = <String>[];
+  List<String> lastShallow = <String>[];
+  List<String> lastHaves = <String>[];
+  int? lastDeepen;
 
   String get baseUrl => 'http://127.0.0.1:${_server.port}';
   String get remoteUrl => '$baseUrl/repo.git';
@@ -1069,24 +1275,234 @@ class _FakeGitServer {
   }
 
   Future<Uint8List> _uploadPackResponse(Uint8List body) async {
-    // Pastikan request memuat pkt-line want yang ditutup flush.
+    // Baca bagian request sebelum flush pertama: want, shallow, deepen.
     final reader = PktLineReader(body);
+    final wants = <String>[];
+    final shallow = <String>[];
+    final haves = <String>[];
+    int? deepen;
     var sawWant = false;
     while (true) {
       final packet = reader.next();
       if (packet == null || packet.isFlush) {
         break;
       }
-      if (packet.isData && packet.text.startsWith('want ')) {
+      if (!packet.isData) {
+        continue;
+      }
+      final line = packet.text.trim();
+      if (line.startsWith('want ')) {
         sawWant = true;
+        final parts = line.split(RegExp(r'\s+'));
+        if (parts.length >= 2) {
+          wants.add(parts[1]);
+        }
+      } else if (line.startsWith('shallow ')) {
+        final parts = line.split(RegExp(r'\s+'));
+        if (parts.length >= 2) {
+          shallow.add(parts[1]);
+        }
+      } else if (line.startsWith('deepen ')) {
+        final parts = line.split(RegExp(r'\s+'));
+        if (parts.length >= 2) {
+          deepen = int.tryParse(parts[1]);
+        }
+      }
+    }
+    // Baca have/done setelah flush (tidak wajib untuk fake server ini).
+    while (true) {
+      final packet = reader.next();
+      if (packet == null) {
+        break;
+      }
+      if (packet.isData && packet.text.trim().startsWith('have ')) {
+        final parts = packet.text.trim().split(RegExp(r'\s+'));
+        if (parts.length >= 2) {
+          haves.add(parts[1]);
+        }
       }
     }
     if (!sawWant) {
       throw StateError('upload-pack tanpa want');
     }
-    final objects = await _allObjects();
+    lastWants = List<String>.of(wants);
+    lastShallow = List<String>.of(shallow);
+    lastHaves = List<String>.of(haves);
+    lastDeepen = deepen;
+
+    final List<GitRawObject> objects;
+    final responseShallow = <String>[];
+    final responseUnshallow = <String>[];
+    if (deepen == null) {
+      final all = <String, GitRawObject>{
+        for (final object in await _allObjects()) object.hash: object,
+      };
+      final clientShallow = shallow.toSet();
+      List<String> childrenOf(GitRawObject object) {
+        if (object.type == 'commit') {
+          final text = utf8.decode(object.data, allowMalformed: true);
+          final lines = const LineSplitter().convert(text);
+          final children = <String>[];
+          for (final line in lines) {
+            if (line.isEmpty) {
+              break;
+            }
+            if (line.startsWith('tree ')) {
+              children.add(line.substring(5).trim());
+            } else if (line.startsWith('parent ') &&
+                !clientShallow.contains(object.hash)) {
+              children.add(line.substring(7).trim());
+            }
+          }
+          return children;
+        }
+        if (object.type == 'tree') {
+          return _treeChildren(object.data);
+        }
+        if (object.type == 'tag') {
+          final text = utf8.decode(object.data, allowMalformed: true);
+          for (final line in const LineSplitter().convert(text)) {
+            if (line.startsWith('object ')) {
+              return <String>[line.substring(7).trim()];
+            }
+          }
+        }
+        return const <String>[];
+      }
+
+      Future<Set<String>> reachable(Iterable<String> starts) async {
+        final visited = <String>{};
+        final stack = <String>[...starts];
+        while (stack.isNotEmpty) {
+          final hash = stack.removeLast();
+          if (!visited.add(hash)) {
+            continue;
+          }
+          final object = all[hash];
+          if (object == null) {
+            continue;
+          }
+          stack.addAll(childrenOf(object));
+        }
+        return visited;
+      }
+
+      final known = await reachable(haves);
+      final selected = <String>{};
+      final stack = <String>[...wants];
+      while (stack.isNotEmpty) {
+        final hash = stack.removeLast();
+        if (known.contains(hash) || !selected.add(hash)) {
+          continue;
+        }
+        final object = all[hash];
+        if (object == null) {
+          continue;
+        }
+        stack.addAll(childrenOf(object));
+      }
+      final hashes = selected.toList()..sort();
+      objects = <GitRawObject>[
+        for (final hash in hashes)
+          if (all[hash] != null) all[hash]!,
+      ];
+    } else {
+      final all = <String, GitRawObject>{
+        for (final object in await _allObjects()) object.hash: object,
+      };
+      final selected = <String>{};
+      final commits = <String, GitCommitInfo>{};
+      final shallowBoundaries = <String>{};
+      final maxDepth = deepen == 0x7fffffff ? 1 << 30 : deepen;
+      Future<void> collectTree(String hash) async {
+        if (!selected.add(hash)) {
+          return;
+        }
+        final object = all[hash];
+        if (object == null) {
+          return;
+        }
+        if (object.type == 'tree') {
+          for (final child in _treeChildren(object.data)) {
+            await collectTree(child);
+          }
+        }
+      }
+
+      Future<String?> commitTargetOf(String hash) async {
+        final object = all[hash];
+        if (object == null) {
+          return null;
+        }
+        if (object.type == 'commit') {
+          return hash;
+        }
+        if (object.type == 'tag') {
+          selected.add(hash);
+          final text = utf8.decode(object.data, allowMalformed: true);
+          for (final line in const LineSplitter().convert(text)) {
+            if (line.startsWith('object ')) {
+              return commitTargetOf(line.substring(7).trim());
+            }
+          }
+        }
+        return null;
+      }
+
+      // BFS commit graph per want dengan batas kedalaman.
+      final queue = <(String, int)>[];
+      for (final want in wants) {
+        final target = await commitTargetOf(want);
+        if (target != null) {
+          queue.add((target, 0));
+        }
+      }
+      while (queue.isNotEmpty) {
+        final current = queue.removeAt(0);
+        final hash = current.$1;
+        final depth = current.$2;
+        if (commits.containsKey(hash) || depth >= maxDepth) {
+          continue;
+        }
+        if (!all.containsKey(hash)) {
+          continue;
+        }
+        final commit = await seed.readCommit(hash);
+        commits[hash] = commit;
+        selected.add(hash);
+        await collectTree(commit.tree);
+        final parents = await seed.commitParents(hash);
+        if (depth + 1 >= maxDepth) {
+          if (parents.isNotEmpty) {
+            shallowBoundaries.add(hash);
+          }
+        } else {
+          for (final parent in parents) {
+            queue.add((parent, depth + 1));
+          }
+        }
+      }
+      if (maxDepth == 1 << 30) {
+        responseUnshallow.addAll(shallow);
+      } else {
+        responseUnshallow.addAll(shallow);
+        responseShallow.addAll(shallowBoundaries);
+      }
+      final hashes = selected.toList()..sort();
+      objects = <GitRawObject>[
+        for (final hash in hashes)
+          if (all[hash] != null) all[hash]!,
+      ];
+    }
+
     final pack = encodePackfile(objects);
     final buffer = BytesBuilder(copy: false);
+    for (final hash in responseShallow) {
+      buffer.add(encodePktLineText('shallow $hash\n'));
+    }
+    for (final hash in responseUnshallow) {
+      buffer.add(encodePktLineText('unshallow $hash\n'));
+    }
     buffer.add(encodePktLineText('NAK\n'));
     buffer.add(
       encodePktLine(<int>[2, ...utf8.encode('Menghitung objek...\n')]),
@@ -1098,6 +1514,32 @@ class _FakeGitServer {
     }
     buffer.add(_flushBytes());
     return buffer.takeBytes();
+  }
+
+  List<String> _treeChildren(Uint8List data) {
+    final children = <String>[];
+    var index = 0;
+    while (index < data.length) {
+      final space = data.indexOf(0x20, index);
+      if (space < 0) {
+        break;
+      }
+      final zero = data.indexOf(0x00, space + 1);
+      if (zero < 0 || zero + 21 > data.length) {
+        break;
+      }
+      final mode = ascii.decode(data.sublist(index, space), allowInvalid: true);
+      if (mode != '160000') {
+        children.add(
+          data
+              .sublist(zero + 1, zero + 21)
+              .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+              .join(),
+        );
+      }
+      index = zero + 21;
+    }
+    return children;
   }
 
   Future<Uint8List> _receivePackResponse(Uint8List body) async {

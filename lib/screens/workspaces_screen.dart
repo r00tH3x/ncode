@@ -181,6 +181,7 @@ class WorkspacesScreen extends StatelessWidget {
           ),
           sshProfile: sshProfile,
           knownHosts: knownHosts,
+          depth: result.cloneDepth,
         ),
       );
       if (!context.mounted) {

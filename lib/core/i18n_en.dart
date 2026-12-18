@@ -1617,4 +1617,41 @@ const Map<String, String> kEnglishText = <String, String>{
   // Git rename
   'Diganti nama': 'Renamed',
   '{state} · dari {path}': '{state} · from {path}',
+  // v1.35: clone dangkal, riwayat penuh, LFS, tab, cari pengaturan
+  'Kedalaman clone harus lebih dari 0.': 'Clone depth must be greater than 0.',
+  'Clone dangkal (depth 1)': 'Shallow clone (depth 1)',
+  'Hanya ambil commit terbaru. Riwayat penuh bisa diambil nanti dari layar Git.':
+      'Fetch only the latest commit. Full history can be fetched later from '
+          'the Git screen.',
+  'Clone dangkal': 'Shallow clone',
+  'Riwayat lama dibatasi di {count} commit batas. Ambil riwayat penuh untuk melihat dan menggabungkan riwayat sebelumnya.':
+      'Older history is limited at {count} boundary commits. Fetch full '
+          'history to view and merge earlier history.',
+  'Ambil riwayat penuh': 'Fetch full history',
+  'Ambil riwayat penuh?': 'Fetch full history?',
+  'Ncode akan mengunduh commit dan file di balik batas clone dangkal. Riwayat proyek akan menjadi lengkap.':
+      'Ncode will download commits and files beyond the shallow clone '
+          'boundary. Project history will become complete.',
+  'Ambil': 'Fetch',
+  'Mengambil riwayat penuh…': 'Fetching full history…',
+  'Lengkapi riwayat clone dangkal ({count} batas)':
+      'Complete shallow clone history ({count} boundaries)',
+  'Riwayat diperdalam: {count} batas dangkal tersisa':
+      'History deepened: {count} shallow boundaries remain',
+  'Riwayat penuh diambil: {count} objek baru':
+      'Full history fetched: {count} new objects',
+  'Belum disimpan': 'Unsaved',
+  'Ini pointer Git LFS untuk file {size} ({oid}). Isi asli tidak diunduh oleh Ncode; jangan edit pointer ini kecuali kamu mengelola LFS.':
+      'This is a Git LFS pointer for a {size} file ({oid}). The actual '
+          'content is not downloaded by Ncode; do not edit this pointer '
+          'unless you manage LFS.',
+  'Diff ini memuat pointer Git LFS, bukan isi file asli. Ncode belum mengunduh objek LFS.':
+      'This diff contains a Git LFS pointer, not the actual file content. '
+          'Ncode does not download LFS objects yet.',
+  'Cari pengaturan…': 'Search settings…',
+  'Hapus pencarian': 'Clear search',
+  'Tidak ada pengaturan yang cocok': 'No matching settings',
+  'Commit terakhir adalah batas clone dangkal. Ambil riwayat penuh dulu sebelum membatalkan commit.':
+      'The last commit is the shallow clone boundary. Fetch full history '
+          'before undoing the commit.',
 };

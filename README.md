@@ -47,13 +47,21 @@ sendiri).
   dipindahkan saat pembaruan. **Proyek dari folder** memilih folder lewat
   Storage Access Framework lalu menyalin isinya menjadi proyek baru (folder
   asli tidak diubah). **Clone dari remote** mengambil repositori Git HTTPS
-  menjadi proyek baru tanpa perlu aplikasi Git terpisah.
-- **Multi-tab** dengan indikator file belum tersimpan.
+  atau SSH menjadi proyek baru tanpa perlu aplikasi Git terpisah; aktifkan
+  **Clone dangkal (depth 1)** di dialog clone untuk hanya mengambil commit
+  terbaru dan melengkapi riwayatnya nanti.
+- **Multi-tab** dengan indikator file belum tersimpan yang jelas, **geser
+  urutan tab** (tekan lama lalu seret), serta pemulihan **kursor dan posisi
+  scroll** tiap tab saat berpindah tab atau membuka aplikasi kembali.
 - **Identitas Ncode** — ikon launcher adaptif (gradien biru→cyan), splash
   screen gelap dengan logo, dan kartu *Tentang* berlogo.
 - **Dua bahasa** — antarmuka Indonesia dan Inggris. Pilih **Ikuti sistem**,
   **Bahasa Indonesia**, atau **English** di **Pengaturan → Bahasa aplikasi**;
   pilihan disimpan dan dipakai juga untuk waktu relatif di daftar file.
+- **Pencarian Pengaturan** — kolom cari di layar Pengaturan menyaring semua
+  bagian dan item (tema, bahasa, HTTP, SSH, Git, plugin, workspace, versi)
+  dengan pencocokan kata tanpa peduli besar-kecil huruf, plus tombol hapus
+  pencarian dan pesan bila tidak ada yang cocok.
 - **Ikon tipe file** — logo/ikon khas (Python, JavaScript, HTML, CSS, Dart,
   PHP, Java, Go, Rust, Swift, Markdown, JSON, SQL, gambar, ZIP, dsb.) tampil
   di tab editor, judul editor, preview, pohon proyek, dan quick open.
@@ -1054,7 +1062,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   `.gitignore` dan `.git/info/exclude` di akar proyek. Checkout branch, ambil
   branch remote, pull fast-forward, dan restore proyek menutup tab yang
   terbuka agar isi editor tidak menimpa versi baru. Submodule (gitlink) dan
-  `.gitattributes` (mis. filter LFS) belum didukung.
+  `.gitattributes` (mis. filter LFS) belum didukung; untuk file LFS, Ncode
+  hanya mendeteksi pointer dan menampilkan peringatan.
 - **HTTP client** menyimpan environment dan riwayat request di preferensi
   privat aplikasi (belum memakai keystore/terenkripsi). Nilai rahasia
   environment dan header Authorization disamarkan di riwayat, tetapi body
@@ -1071,7 +1080,10 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   hemat baterai ekstrem; notifikasi Android 13+ butuh izin.
 - **Remote Git** mendukung HTTP(S) dengan token Basic (disarankan HTTPS; HTTP
   hanya untuk server lokal/tepercaya) dan SSH memakai profil SSH aplikasi yang
-  host:port-nya cocok; belum ada shallow clone, Git LFS, atau SSH agent.
+  host:port-nya cocok. Clone dangkal (depth 1) dan **Ambil riwayat penuh** sudah
+  ada; SSH agent belum didukung. **Git LFS baru berupa deteksi pointer dan
+  peringatan** di editor/diff—Ncode belum mengunduh, mengunggah, atau mengunci
+  objek LFS, jadi file LFS tetap berisi pointer sampai dikelola di luar aplikasi.
   Konflik merge diselesaikan manual di layar Git (lihat keterbatasan merge di
   atas). Tag yang sudah ada di remote dengan nama sama tetapi isi berbeda
   tidak ditimpa otomatis saat fetch; hapus ubah manual atau push paksa lewat
@@ -1094,9 +1106,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Runtime **PHP opsional** khusus ARM64 setelah fondasi server stabil.
 - Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
   filesystem, termasuk pencarian, preview, dan ekspor.
-- Breadcrumb file, go to line, dan drag untuk reorder tab.
-- Git lanjutan: Git LFS, shallow clone, dan SSH agent (deteksi rename sudah
-  hadir di v1.34).
+- Breadcrumb file dan go to line.
+- Git lanjutan: unduh/unggah objek Git LFS penuh, SSH agent, dan alur PR.
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin tahap 3: dukungan QuickJS/WASM atau API editor yang lebih kaya.
 
