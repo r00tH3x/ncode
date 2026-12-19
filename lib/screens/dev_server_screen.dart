@@ -238,6 +238,20 @@ class _DevServerScreenState extends State<DevServerScreen> {
     }
   }
 
+  Future<void> _exposeToLan(DevServerService service) async {
+    if (service.isStarting || _saving) {
+      return;
+    }
+    setState(() {
+      _draft = _draft.copyWith(
+        config: _draft.config.copyWith(bindMode: DevServerBindMode.lan),
+      );
+      _dirty = true;
+      _canLeave = false;
+    });
+    await _start(service);
+  }
+
   Future<void> _stop(DevServerService service) async {
     try {
       await service.stop();
@@ -922,7 +936,44 @@ class _DevServerScreenState extends State<DevServerScreen> {
                   ),
                 ],
               ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(
+                  service.exposesToNetwork
+                      ? Icons.wifi_tethering
+                      : Icons.phonelink_lock_outlined,
+                  size: 16,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    service.exposesToNetwork
+                        ? (service.origins.length > 1
+                            ? context.tr(
+                                'Bisa dibuka dari perangkat lain di jaringan '
+                                'yang sama lewat URL IP di atas.',
+                              )
+                            : context.tr(
+                                'Tidak ada IP jaringan lokal yang terdeteksi. '
+                                'Pastikan Wi-Fi/LAN aktif lalu mulai ulang.',
+                              ))
+                        : context.tr(
+                            'Hanya bisa dibuka di perangkat ini. Untuk '
+                            'perangkat lain, ubah Alamat bind ke Jaringan '
+                            'lokal (0.0.0.0) atau tekan tombol di bawah.',
+                          ),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -945,6 +996,14 @@ class _DevServerScreenState extends State<DevServerScreen> {
                   icon: const Icon(Icons.link),
                   label: Text(context.tr('Salin semua URL')),
                 ),
+                if (!service.exposesToNetwork)
+                  OutlinedButton.icon(
+                    onPressed: (_saving || service.isStarting)
+                        ? null
+                        : () => unawaited(_exposeToLan(service)),
+                    icon: const Icon(Icons.wifi_tethering),
+                    label: Text(context.tr('Buka ke jaringan lokal')),
+                  ),
                 OutlinedButton.icon(
                   onPressed: (_saving || service.isStarting)
                       ? null
@@ -1108,6 +1167,22 @@ class _DevServerScreenState extends State<DevServerScreen> {
           isExpanded: true,
           decoration: InputDecoration(
             labelText: context.tr('Alamat bind'),
+            helperText: config.bindMode == DevServerBindMode.lan
+                ? context.tr(
+                    'Perangkat lain di Wi-Fi yang sama bisa membuka URL IP '
+                    'HP yang muncul di kartu status.',
+                  )
+                : config.bindMode == DevServerBindMode.custom
+                    ? context.tr(
+                        'Hanya alamat IP kustom ini yang di-bind. Pastikan '
+                        'alamatnya milik perangkat ini.',
+                      )
+                    : context.tr(
+                        'Lokal hanya bisa dibuka dari HP ini. Pilih Jaringan '
+                        'lokal (0.0.0.0) agar perangkat lain di Wi-Fi yang '
+                        'sama bisa membuka URL IP HP.',
+                      ),
+            helperMaxLines: 3,
             border: const OutlineInputBorder(),
           ),
           items: <DropdownMenuItem<DevServerBindMode>>[
@@ -1160,12 +1235,24 @@ class _DevServerScreenState extends State<DevServerScreen> {
           secondary: const Icon(Icons.public),
           title: Text(context.tr('CORS')),
           subtitle: Text(
-            context.tr('Izinkan request lintas origin dan preflight OPTIONS'),
+            context.tr(
+              'Izinkan request lintas origin dan preflight OPTIONS. Ini tidak '
+              'membuka server ke perangkat lain — atur Alamat bind untuk itu.',
+            ),
           ),
           value: config.cors,
-          onChanged: (value) => _markConfigChanged(
-            config.copyWith(cors: value),
-          ),
+          onChanged: (value) {
+            _markConfigChanged(config.copyWith(cors: value));
+            if (value && config.bindMode == DevServerBindMode.localhost) {
+              _showSnack(
+                context.tr(
+                  'CORS tidak membuka akses LAN. Pilih Alamat bind '
+                  '"Jaringan lokal (0.0.0.0)" agar perangkat lain bisa '
+                  'membuka URL IP HP.',
+                ),
+              );
+            }
+          },
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/directory_copy.dart';
+import '../core/file_tree_ops.dart';
 import '../core/file_utils.dart';
 import '../core/git_remote.dart';
 import '../core/i18n.dart';
@@ -13,6 +14,16 @@ import '../core/ssh_profile.dart';
 import '../core/workspace_registry.dart';
 import '../models/workspace_entry.dart';
 import 'saf_import_service.dart';
+
+/// Error operasi file workspace dengan pesan yang bisa diterjemahkan UI.
+class WorkspaceOperationException implements Exception {
+  const WorkspaceOperationException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 /// Mengelola folder kerja aplikasi di penyimpanan internal.
 ///
@@ -589,7 +600,12 @@ class WorkspaceService extends ChangeNotifier {
   }
 
   String _sanitizeName(String name) {
-    return name.replaceAll(RegExp(r'[/\\]'), '').trim();
+    final cleaned = name.replaceAll(RegExp(r'[/\\]'), '').trim();
+    // "." dan ".." bukan nama item yang sah dan bisa menunjuk folder induk.
+    if (cleaned == '.' || cleaned == '..') {
+      return '';
+    }
+    return cleaned;
   }
 
   Future<String> _uniquePath(String dirPath, String name) async {
@@ -613,7 +629,23 @@ class WorkspaceService extends ChangeNotifier {
     return '$dirPath/$candidate';
   }
 
+  Future<void> _ensureTargetDirectory(String targetDir) async {
+    if (!_isInsideWorkspace(targetDir)) {
+      throw const WorkspaceOperationException(
+        'Tujuan harus berada di dalam proyek',
+      );
+    }
+    final type = await FileSystemEntity.type(targetDir, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      throw const WorkspaceOperationException('Folder tujuan tidak ditemukan');
+    }
+    if (type != FileSystemEntityType.directory) {
+      throw const WorkspaceOperationException('Tujuan bukan folder');
+    }
+  }
+
   Future<String> createFile(String dirPath, String name) async {
+    await _ensureTargetDirectory(dirPath);
     final path = await _uniquePath(dirPath, name);
     await File(path).writeAsString(_starterContent(path));
     await refresh();
@@ -621,6 +653,7 @@ class WorkspaceService extends ChangeNotifier {
   }
 
   Future<String> createFolder(String dirPath, String name) async {
+    await _ensureTargetDirectory(dirPath);
     final path = await _uniquePath(dirPath, name);
     await Directory(path).create(recursive: true);
     await refresh();
@@ -639,7 +672,7 @@ class WorkspaceService extends ChangeNotifier {
       return path;
     }
     if (await File(target).exists() || await Directory(target).exists()) {
-      throw FileSystemException('Nama sudah dipakai', target);
+      throw const WorkspaceOperationException('Nama sudah dipakai');
     }
 
     if (await File(path).exists()) {
@@ -651,6 +684,141 @@ class WorkspaceService extends ChangeNotifier {
     final moved = await Directory(path).rename(target);
     await refresh();
     return moved.path;
+  }
+
+  Future<String> _uniqueCopyPath(String dirPath, String name) async {
+    var candidate = name;
+    var counter = 1;
+    while (await FileSystemEntity.type(
+          '$dirPath/$candidate',
+          followLinks: false,
+        ) !=
+        FileSystemEntityType.notFound) {
+      final dot = name.lastIndexOf('.');
+      if (dot > 0) {
+        candidate = '${name.substring(0, dot)}($counter)${name.substring(dot)}';
+      } else {
+        candidate = '$name($counter)';
+      }
+      counter++;
+    }
+    return '$dirPath/$candidate';
+  }
+
+  bool _isInsideWorkspace(String path) {
+    final root = _root?.path;
+    if (root == null || root.isEmpty) {
+      return false;
+    }
+    return isSameOrDescendantPath(path, root);
+  }
+
+  Future<FileSystemEntityType> _entryType(String path) async {
+    final root = _root?.path;
+    if (root == null || root.isEmpty || path == root) {
+      return FileSystemEntityType.notFound;
+    }
+    if (!_isInsideWorkspace(path)) {
+      return FileSystemEntityType.notFound;
+    }
+    return FileSystemEntity.type(path, followLinks: false);
+  }
+
+  Future<void> _validateDestination(
+    String targetDir, {
+    required String sourcePath,
+    required bool sourceIsDirectory,
+    required bool forMove,
+  }) async {
+    await _ensureTargetDirectory(targetDir);
+    if (sourceIsDirectory && isSameOrDescendantPath(targetDir, sourcePath)) {
+      throw WorkspaceOperationException(
+        forMove
+            ? 'Folder tidak bisa dipindahkan ke dalam dirinya sendiri'
+            : 'Folder tidak bisa disalin ke dalam dirinya sendiri',
+      );
+    }
+  }
+
+  /// Memindahkan file atau folder ke [targetDir] di dalam proyek yang sama.
+  Future<String> moveEntry(String path, String targetDir) async {
+    final type = await _entryType(path);
+    if (type != FileSystemEntityType.file &&
+        type != FileSystemEntityType.directory) {
+      throw const WorkspaceOperationException('Item tidak ditemukan');
+    }
+    final isDirectory = type == FileSystemEntityType.directory;
+    await _validateDestination(
+      targetDir,
+      sourcePath: path,
+      sourceIsDirectory: isDirectory,
+      forMove: true,
+    );
+
+    final parent = parentDirectoryOf(path);
+    if (parent == targetDir) {
+      return path;
+    }
+    final target = '$targetDir/${baseNameOf(path)}';
+    final existing = await FileSystemEntity.type(target, followLinks: false);
+    if (existing != FileSystemEntityType.notFound) {
+      throw const WorkspaceOperationException(
+        'Nama sudah dipakai di folder tujuan',
+      );
+    }
+
+    if (isDirectory) {
+      await Directory(path).rename(target);
+    } else {
+      await File(path).rename(target);
+    }
+    await refresh();
+    return target;
+  }
+
+  /// Menyalin file atau folder ke [targetDir] di dalam proyek yang sama.
+  ///
+  /// Kalau nama sudah dipakai di folder tujuan, nama salinan diberi akhiran
+  /// unik `(1)`, `(2)`, dst. Folder sistem yang diabaikan pohon proyek
+  /// (`.git`, `node_modules`, `build`, dll.) tidak ikut disalin.
+  Future<String> copyEntry(String path, String targetDir) async {
+    final type = await _entryType(path);
+    if (type != FileSystemEntityType.file &&
+        type != FileSystemEntityType.directory) {
+      throw const WorkspaceOperationException('Item tidak ditemukan');
+    }
+    final isDirectory = type == FileSystemEntityType.directory;
+    await _validateDestination(
+      targetDir,
+      sourcePath: path,
+      sourceIsDirectory: isDirectory,
+      forMove: false,
+    );
+
+    final target = await _uniqueCopyPath(targetDir, baseNameOf(path));
+    if (isDirectory) {
+      final targetDirectory = Directory(target);
+      try {
+        await copyDirectoryContents(
+          Directory(path),
+          targetDirectory,
+          ignoredNames: _ignoredNames,
+        );
+      } catch (_) {
+        try {
+          if (await targetDirectory.exists()) {
+            await targetDirectory.delete(recursive: true);
+          }
+        } catch (_) {
+          // Abaikan kegagalan pembersihan supaya error asli yang tampil.
+        }
+        rethrow;
+      }
+    } else {
+      await File(path).copy(target);
+    }
+    await refresh();
+    return target;
   }
 
   Future<void> deleteEntry(String path) async {

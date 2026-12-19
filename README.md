@@ -39,9 +39,17 @@ sendiri).
 
 ## Fitur
 
-- **File manager + pohon proyek** — buat file/folder, ganti nama, hapus.
-  Di layar utama tampil penuh; di editor ada di panel samping (drawer di HP,
-  panel permanen di tablet/landscape).
+- **File manager + pohon proyek** — buat file/folder dengan dialog yang
+  punya pilihan **Folder tujuan**, jadi item baru bisa langsung dibuat di
+  dalam folder mana pun; ganti nama, hapus, serta **Pindah ke…** /
+  **Salin ke…** untuk file maupun folder lewat tombol **⋮** atau tekan lama.
+  Salinan folder rekursif dan memakai akhiran unik `(1)`, `(2)`, dst. bila
+  nama sudah dipakai; pemindahan menolak menimpa item lain dan ikut
+  memindahkan tab editor yang terbuka. Folder sistem (`.git`, `node_modules`,
+  `build`, dll.) tidak ikut disalin, dan operasi ditolak bila tujuan di luar
+  proyek atau berada di dalam folder itu sendiri. Di layar utama tampil
+  penuh; di editor ada di panel samping (drawer di HP, panel permanen di
+  tablet/landscape).
 - **Multi-proyek** — simpan beberapa proyek sekaligus. Ketuk nama proyek di
   app bar beranda (atau **⋮ → Ganti proyek**) untuk berpindah, membuat proyek
   baru, mengganti nama, atau menghapusnya. Setiap proyek punya folder dan
@@ -135,7 +143,11 @@ sendiri).
   hapus profil. **Foreground service Android + notifikasi** menjaga server
   tetap hidup saat aplikasi di background; tombol **Hentikan** tersedia di
   notifikasi. URL localhost/LAN bisa disalin atau langsung dibuka di browser
-  dalam aplikasi. Default bind `127.0.0.1`; akses LAN harus dikonfirmasi.
+  dalam aplikasi. Default bind `127.0.0.1` (hanya perangkat sendiri); **CORS**
+  hanya mengatur header lintas origin, bukan akses LAN. Pilih **Jaringan lokal
+  (0.0.0.0)** atau tombol **Buka ke jaringan lokal** di kartu status untuk
+  menampilkan URL IP HP dan mengizinkan perangkat lain di Wi-Fi yang sama;
+  akses LAN selalu dikonfirmasi.
 - **SQLite Studio** — buka file `.db`/`.sqlite`/`.sqlite3` di dalam proyek,
   impor database dari penyimpanan HP, atau buat database baru. Jelajah tabel
   dan view dengan paginasi, jalankan banyak perintah SQL sekaligus di tab
@@ -280,9 +292,13 @@ sendiri).
 - Di HP: ketuk ikon **pohon** di kanan atas editor (atau geser dari tepi kiri)
   untuk membuka panel proyek.
 - Di tablet/landscape (lebar ≥ 900 px): panel proyek tampil permanen di kiri.
-- Ketuk file untuk membuka tab; **tekan lama** file/folder untuk ganti nama,
-  buat file/folder di dalamnya, atau hapus.
-- Tombol **File baru** / **Folder baru** ada di atas daftar.
+- Ketuk file untuk membuka tab. Tombol **⋮** di setiap baris (atau tekan
+  lama) membuka aksi item: **Ganti nama**, **File baru di folder ini** /
+  **Folder baru di folder ini** (khusus folder), **Pindah ke…**,
+  **Salin ke…**, dan **Hapus**.
+- Tombol **File baru** / **Folder baru** di atas daftar juga membuka dialog
+  dengan pilihan **Folder tujuan**, jadi file/folder baru bisa dibuat di
+  folder mana pun tanpa keluar dari panel editor.
 
 ### Cari, ganti, dan Emmet
 
@@ -535,11 +551,13 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
      `public`, atau `dist`), dan **Alamat bind**:
      **Lokal (127.0.0.1)**, **Jaringan lokal (0.0.0.0)**, atau **Alamat
      kustom**. Akses non-localhost menampilkan peringatan keamanan sebelum
-     server dinyalakan.
+     server dinyalakan. Untuk dibuka dari HP/perangkat lain di Wi-Fi yang
+     sama, pilih **Jaringan lokal (0.0.0.0)** — bukan CORS.
   3. Nyalakan **Fallback SPA** agar path tanpa ekstensi (mis.
      `/dashboard/pengguna`) diarahkan ke `index.html` untuk React/Vue.
      Aktifkan **CORS** bila frontend dan API berbeda origin; preflight
-     `OPTIONS` dijawab otomatis. Aktifkan **Basic auth** untuk mewajibkan
+     `OPTIONS` dijawab otomatis. CORS tidak membuka server ke perangkat lain;
+     atur **Alamat bind** untuk itu. Aktifkan **Basic auth** untuk mewajibkan
      username/password pada semua request.
   4. **Reverse proxy**: tambahkan aturan prefix path → URL target. Contoh
      `/api` → `http://127.0.0.1:3000` dengan **Buang prefix path** aktif
@@ -552,8 +570,10 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
      `certs/dev-key.pem`). Biarkan kosong untuk HTTP biasa. Ncode tidak
      membuat sertifikat sendiri.
   6. Tekan **Mulai server**. Kartu status menampilkan URL localhost dan semua
-     alamat IPv4 LAN yang terdeteksi. Ketuk ikon salin per URL, **Salin semua
-     URL**, atau **Buka di browser** untuk membuka server di WebView dalam
+     alamat IPv4 LAN yang terdeteksi saat bind ke jaringan lokal; kalau masih
+     lokal, tersedia tombol **Buka ke jaringan lokal** untuk berpindah bind
+     dan mulai ulang. Ketuk ikon salin per URL, **Salin semua URL**, atau
+     **Buka di browser** untuk membuka server di WebView dalam
      aplikasi. Browser in-app punya kolom URL, jadi path seperti
      `/dashboard` atau `/api/posts/1` bisa dibuka langsung.
   7. Setelah mengubah konfigurasi, tekan **Mulai ulang** di kartu status untuk
@@ -1196,7 +1216,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Preview kosong / "Preview gagal dimuat" | cek izin `INTERNET` di manifest, lalu rebuild |
 | Halaman preview tidak auto-reload | pastikan `usesCleartextTraffic="true"` ada |
 | Dev server gagal mulai: port dipakai | ganti **Port** (mis. 8080 → 8081) atau hentikan proses lain yang memakai port itu |
-| Dev server tidak bisa dibuka dari HP lain | pilih **Jaringan lokal (0.0.0.0)**, pastikan HP dan perangkat lain di Wi-Fi yang sama, dan cek firewall/router |
+| Dev server hanya menampilkan `127.0.0.1` / tidak bisa dibuka dari HP lain | menyalakan **CORS** tidak membuka akses LAN. Pilih **Jaringan lokal (0.0.0.0)** di **Alamat bind** atau tekan **Buka ke jaringan lokal** di kartu status, pastikan HP dan perangkat lain di Wi-Fi yang sama, lalu buka URL IP HP yang muncul di kartu status. Cek juga firewall/router |
+| Gagal memindahkan: "Nama sudah dipakai di folder tujuan" | ganti nama dulu lewat **Ganti nama**, atau pakai **Salin ke…** yang otomatis memberi akhiran unik `(1)`, `(2)`, dst. |
 | Proxy dev server menghasilkan 502 | pastikan URL target benar, backend hidup, dan target bisa diakses dari HP (untuk backend di komputer, jangan bind ke `127.0.0.1` komputer) |
 | Notifikasi Dev server tidak muncul | izinkan notifikasi untuk Ncode di pengaturan Android (Android 13+) |
 | SQLite Studio gagal membuka database di Android lama | mulai v1.21.1 libsqlite3 dimuat lewat platform channel saat startup; perbarui ke APK terbaru |

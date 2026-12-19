@@ -37,6 +37,7 @@ class DevServerService extends ChangeNotifier {
   DevServer? get server => _server;
   String? get localOrigin => _server?.localOrigin;
   bool get isSecure => _server?.isSecure ?? false;
+  bool get exposesToNetwork => _server?.config.exposesToNetwork ?? false;
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();

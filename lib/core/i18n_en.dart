@@ -1911,4 +1911,67 @@ const Map<String, String> kEnglishText = <String, String>{
   'File terlalu besar untuk dilihat langsung (maksimal 32 MB).':
       'The file is too large to view directly (32 MB max).',
   'Buka di penampil': 'Open in viewer',
+
+  // Operasi file & Dev Server (v1.40)
+  'Aksi item': 'Item actions',
+  'Pindah ke…': 'Move to…',
+  'Salin ke…': 'Copy to…',
+  'Pilih folder tujuan di proyek ini':
+      'Choose a destination folder in this project',
+  'Buat salinan di folder lain atau folder ini':
+      'Make a copy in another folder or this folder',
+  'Akar proyek': 'Project root',
+  'Tidak ada folder tujuan lain.': 'No other destination folders.',
+  'Pindah "{name}" ke…': 'Move "{name}" to…',
+  'Salin "{name}" ke…': 'Copy "{name}" to…',
+  'Tab yang terbuka ikut dipindahkan ke path baru.':
+      'Open tabs move to the new path too.',
+  'Kalau nama sudah ada, salinan diberi akhiran unik.':
+      'If the name already exists, the copy gets a unique suffix.',
+  'Dipindahkan ke {folder}': 'Moved to {folder}',
+  'Disalin ke {folder}': 'Copied to {folder}',
+  'Gagal memindahkan: {error}': 'Could not move: {error}',
+  'Gagal menyalin: {error}': 'Could not copy: {error}',
+  'Tujuan harus berada di dalam proyek':
+      'The destination must be inside the project',
+  'Folder tujuan tidak ditemukan': 'Destination folder not found',
+  'Tujuan bukan folder': 'The destination is not a folder',
+  'Folder tidak bisa dipindahkan ke dalam dirinya sendiri':
+      'A folder cannot be moved inside itself',
+  'Folder tidak bisa disalin ke dalam dirinya sendiri':
+      'A folder cannot be copied inside itself',
+  'Item tidak ditemukan': 'Item not found',
+  'Nama sudah dipakai di folder tujuan':
+      'The name is already used in the destination folder',
+  'Nama sudah dipakai': 'The name is already used',
+  'Lokal hanya bisa dibuka dari HP ini. Pilih Jaringan lokal (0.0.0.0) agar perangkat lain di Wi-Fi yang sama bisa membuka URL IP HP.':
+      'Local can only be opened from this phone. Choose Local network '
+          '(0.0.0.0) so other devices on the same Wi-Fi can open the phone IP URL.',
+  'Perangkat lain di Wi-Fi yang sama bisa membuka URL IP HP yang muncul di kartu status.':
+      'Other devices on the same Wi-Fi can open the phone IP URL shown in the '
+          'status card.',
+  'Hanya alamat IP kustom ini yang di-bind. Pastikan alamatnya milik perangkat ini.':
+      'Only this custom IP address is bound. Make sure the address belongs to '
+          'this device.',
+  'Izinkan request lintas origin dan preflight OPTIONS. Ini tidak membuka server ke perangkat lain — atur Alamat bind untuk itu.':
+      'Allow cross-origin requests and OPTIONS preflight. This does not expose '
+          'the server to other devices — set the bind address for that.',
+  'Hanya bisa dibuka di perangkat ini. Untuk perangkat lain, ubah Alamat bind ke Jaringan lokal (0.0.0.0) atau tekan tombol di bawah.':
+      'Only accessible on this device. For other devices, change the bind '
+          'address to Local network (0.0.0.0) or press the button below.',
+  'Bisa dibuka dari perangkat lain di jaringan yang sama lewat URL IP di atas.':
+      'Accessible from other devices on the same network via the IP URL above.',
+  'Tidak ada IP jaringan lokal yang terdeteksi. Pastikan Wi-Fi/LAN aktif lalu mulai ulang.':
+      'No local network IP was detected. Make sure Wi-Fi/LAN is active and '
+          'restart the server.',
+  'Buka ke jaringan lokal': 'Expose to local network',
+  'Folder tujuan': 'Destination folder',
+  'Item baru dibuat di dalam folder ini.':
+      'The new item is created inside this folder.',
+  'contoh: komponen': 'example: components',
+  'Folder dibuat: {folder}': 'Folder created: {folder}',
+  'File dibuat: {folder}': 'File created: {folder}',
+  'CORS tidak membuka akses LAN. Pilih Alamat bind "Jaringan lokal (0.0.0.0)" agar perangkat lain bisa membuka URL IP HP.':
+      'CORS does not open LAN access. Choose bind address "Local network '
+          '(0.0.0.0)" so other devices can open the phone IP URL.',
 };

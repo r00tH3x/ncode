@@ -6,10 +6,20 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.39.0)
+## 1. Status sekarang (v1.40.0)
 
 Sudah jalan di source:
 
+- **pindah/salin item & buat di folder mana pun**: dialog **File baru** /
+  **Folder baru** punya pilihan **Folder tujuan**, tombol **⋮** di tiap baris
+  membuka **Pindah ke…** / **Salin ke…** untuk file maupun folder (rekursif
+  untuk folder, akhiran unik `(1)` saat salinan bentrok, tolak timpa saat
+  pindah, tolak tujuan di luar proyek/di dalam folder sendiri, tab editor
+  ikut pindah path, folder sistem tidak ikut disalin),
+- **Dev Server LAN jelas**: CORS tidak lagi disalahpahami sebagai akses LAN;
+  kartu status menjelaskan bind lokal vs LAN, menampilkan URL IP LAN saat
+  bind `0.0.0.0`, dan tombol **Buka ke jaringan lokal** langsung mengubah
+  bind + mulai ulang setelah konfirmasi,
 - **penampil gambar** (PNG/JPEG/GIF/WebP/BMP/ICO/AVIF + SVG) dengan zoom,
   info format/dimensi/ukuran, muat ulang, bagikan, dan batas ukuran aman
   (raster 32 MB, SVG 4 MB); SVG tetap bisa dibuka sebagai teks dari penampil,
@@ -30,7 +40,8 @@ Sudah jalan di source:
 - **preview Markdown** yang dirender,
 - **nomor baris** (bisa dimatikan) + baris tombol cepat saat keyboard terbuka,
 - syntax highlight 24 bahasa (termasuk JSX & TSX),
-- pohon proyek (buat / ganti nama / hapus) di beranda dan panel editor,
+- pohon proyek (buat di folder mana pun / ganti nama / pindah / salin / hapus)
+  di beranda dan panel editor,
 - live preview HTML/CSS/JS/JSON lokal dengan auto-reload,
 - **split preview** editor ↔ preview (samping di layar lebar, bawah di HP),
 - **formatter lokal** HTML/CSS/SCSS/JSON/JS/TS/JSX/TSX (aman untuk string,
@@ -798,9 +809,14 @@ memakainya.
     penampil heksadesimal hanya-baca per halaman 4 KB untuk file biner
     (lompat offset, salin halaman, deteksi format, buka sebagai teks); file
     biner/gambar SFTP sampai 32 MB dibuka lewat salinan cache sementara.
-35. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
+35. **v1.40 "Kelola file & Dev Server LAN"** — buat file/folder langsung di
+    folder tujuan pilihan, pindah/salin file & folder lewat menu `⋮`/tekan
+    lama dengan validasi path dan salinan rekursif berakhiran unik; kartu
+    status Dev Server menjelaskan CORS vs bind LAN, menampilkan semua URL IP
+    LAN saat bind `0.0.0.0`, dan tombol **Buka ke jaringan lokal**.
+36. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
     dan plugin tahap lanjut.
-36. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+37. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -815,7 +831,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.39.0+58` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.40.0+59` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
