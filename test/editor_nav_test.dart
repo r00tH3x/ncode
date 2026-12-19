@@ -71,4 +71,39 @@ void main() {
       expect(lineOfOffset(text, offset), line);
     }
   });
+
+  group('editorStatusFor', () {
+    test('menghitung baris, kolom, total baris, dan seleksi', () {
+      const text = 'satu\ndua\ntiga';
+      final status = editorStatusFor(text, 6);
+      expect(status.line, 2);
+      expect(status.column, 2);
+      expect(status.totalLines, 3);
+      expect(status.selectedCharacters, 0);
+    });
+
+    test('jumlah karakter terpilih dihitung dari kedua arah', () {
+      final forward =
+          editorStatusFor('abcdef', 4, selectionStart: 1, selectionEnd: 4);
+      expect(forward.selectedCharacters, 3);
+      final backward =
+          editorStatusFor('abcdef', 1, selectionStart: 4, selectionEnd: 1);
+      expect(backward.selectedCharacters, 3);
+    });
+
+    test('offset di luar teks dipotong dan pilihan tidak valid diabaikan', () {
+      final status = editorStatusFor('abc', 99);
+      expect(status.line, 1);
+      expect(status.column, 4);
+      expect(status.selectedCharacters, 0);
+      expect(editorStatusFor('abc', -5).column, 1);
+    });
+
+    test('teks kosong tetap satu baris', () {
+      final status = editorStatusFor('', 0);
+      expect(status.line, 1);
+      expect(status.column, 1);
+      expect(status.totalLines, 1);
+    });
+  });
 }

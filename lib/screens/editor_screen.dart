@@ -60,7 +60,10 @@ class _EditorScreenState extends State<EditorScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final GlobalKey<_EditorBodyState> _editorBodyKey =
       GlobalKey<_EditorBodyState>();
+  final GlobalKey<FindReplaceBarState> _findBarKey =
+      GlobalKey<FindReplaceBarState>();
   bool _showFind = false;
+  int _findFocusRequest = 0;
   bool _showSplitPreview = false;
   final FocusNode _editorFocusNode = FocusNode(debugLabel: 'editorCodeField');
   ModalRoute<dynamic>? _route;
@@ -94,6 +97,10 @@ class _EditorScreenState extends State<EditorScreen> {
     }
     if (!mounted || !(_route?.isCurrent ?? false)) {
       return false;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape && _showFind) {
+      _closeFindShortcut();
+      return true;
     }
     if (event.logicalKey != LogicalKeyboardKey.keyF) {
       return false;
@@ -136,7 +143,9 @@ class _EditorScreenState extends State<EditorScreen> {
             key: _editorBodyKey,
             doc: doc,
             showFind: _showFind,
-            onCloseFind: () => setState(() => _showFind = false),
+            findFocusRequest: _findFocusRequest,
+            findBarKey: _findBarKey,
+            onCloseFind: _closeFindShortcut,
             editorFocusNode: _editorFocusNode,
           );
 
@@ -148,7 +157,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 session: session,
                 doc: doc,
                 onPreview: () => _openPreview(context, doc),
-                onFind: () => setState(() => _showFind = !_showFind),
+                onFind: _toggleFind,
                 onFormat: !doc.plainMode && supportsFormatting(doc.languageId)
                     ? () => _formatActive(doc)
                     : null,
@@ -193,6 +202,9 @@ class _EditorScreenState extends State<EditorScreen> {
             _openFindShortcut,
         const SingleActivator(LogicalKeyboardKey.keyH, control: true):
             _openFindShortcut,
+        const SingleActivator(LogicalKeyboardKey.f3): _nextMatchShortcut,
+        const SingleActivator(LogicalKeyboardKey.f3, shift: true):
+            _previousMatchShortcut,
         const SingleActivator(LogicalKeyboardKey.keyP, control: true):
             _openQuickOpen,
         const SingleActivator(
@@ -202,8 +214,26 @@ class _EditorScreenState extends State<EditorScreen> {
         ): () {
           unawaited(_openProjectSearch());
         },
+        const SingleActivator(LogicalKeyboardKey.keyG, control: true):
+            _goToLineShortcut,
         const SingleActivator(LogicalKeyboardKey.keyD, control: true):
             _duplicateLineShortcut,
+        const SingleActivator(
+          LogicalKeyboardKey.keyK,
+          control: true,
+          shift: true,
+        ): _deleteLineShortcut,
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
+            _moveLineShortcut(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () =>
+            _moveLineShortcut(1),
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): () =>
+            _insertLineShortcut(above: false),
+        const SingleActivator(
+          LogicalKeyboardKey.enter,
+          control: true,
+          shift: true,
+        ): () => _insertLineShortcut(above: true),
         const SingleActivator(LogicalKeyboardKey.slash, control: true):
             _toggleCommentShortcut,
         const SingleActivator(
@@ -218,6 +248,30 @@ class _EditorScreenState extends State<EditorScreen> {
           control: true,
           shift: true,
         ): () => _switchTab(-1),
+        const SingleActivator(LogicalKeyboardKey.keyW, control: true): () {
+          unawaited(_closeActiveTabShortcut());
+        },
+        const SingleActivator(LogicalKeyboardKey.equal, control: true): () =>
+            _changeFontSize(1),
+        const SingleActivator(
+          LogicalKeyboardKey.equal,
+          control: true,
+          shift: true,
+        ): () => _changeFontSize(1),
+        const SingleActivator(LogicalKeyboardKey.add, control: true): () =>
+            _changeFontSize(1),
+        const SingleActivator(LogicalKeyboardKey.numpadAdd, control: true):
+            () => _changeFontSize(1),
+        const SingleActivator(LogicalKeyboardKey.minus, control: true): () =>
+            _changeFontSize(-1),
+        const SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true):
+            () => _changeFontSize(-1),
+        const SingleActivator(LogicalKeyboardKey.digit0, control: true):
+            _resetFontSize,
+        const SingleActivator(LogicalKeyboardKey.keyZ, alt: true):
+            _toggleWordWrapShortcut,
+        if (_showFind)
+          const SingleActivator(LogicalKeyboardKey.escape): _closeFindShortcut,
       },
       child: Focus(
         autofocus: true,
@@ -405,7 +459,23 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  bool get _editorHasFocus => _editorFocusNode.hasFocus;
+
+  void _withActiveEditor(void Function(EditorDocument doc) action) {
+    if (!_editorHasFocus) {
+      return;
+    }
+    final doc = context.read<EditorSession>().active;
+    if (doc == null) {
+      return;
+    }
+    action(doc);
+  }
+
   void _undoActive() {
+    if (!_editorHasFocus) {
+      return;
+    }
     final doc = context.read<EditorSession>().active;
     if (doc != null) {
       doc.controller.historyController.undo();
@@ -413,6 +483,9 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _redoActive() {
+    if (!_editorHasFocus) {
+      return;
+    }
     final doc = context.read<EditorSession>().active;
     if (doc != null) {
       doc.controller.historyController.redo();
@@ -423,31 +496,119 @@ class _EditorScreenState extends State<EditorScreen> {
     if (context.read<EditorSession>().active == null) {
       return;
     }
-    if (!_showFind) {
-      setState(() => _showFind = true);
+    setState(() {
+      _showFind = true;
+      _findFocusRequest++;
+    });
+  }
+
+  void _toggleFind() {
+    if (_showFind) {
+      _closeFindShortcut();
+    } else {
+      _openFindShortcut();
     }
+  }
+
+  void _closeFindShortcut() {
+    if (!_showFind) {
+      return;
+    }
+    setState(() => _showFind = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _editorFocusNode.requestFocus();
+      }
+    });
+  }
+
+  void _nextMatchShortcut() {
+    if (!_showFind) {
+      return;
+    }
+    _findBarKey.currentState?.nextMatch();
+  }
+
+  void _previousMatchShortcut() {
+    if (!_showFind) {
+      return;
+    }
+    _findBarKey.currentState?.previousMatch();
+  }
+
+  void _goToLineShortcut() {
+    _withActiveEditor((doc) {
+      unawaited(_goToLine(doc));
+    });
   }
 
   void _duplicateLineShortcut() {
-    final doc = context.read<EditorSession>().active;
-    if (doc != null) {
-      _duplicateLine(doc);
-    }
+    _withActiveEditor(_duplicateLine);
+  }
+
+  void _deleteLineShortcut() {
+    _withActiveEditor((doc) {
+      final controller = doc.controller;
+      final selection = controller.selection;
+      final start = selection.isValid ? selection.start : 0;
+      final end = selection.isValid ? selection.end : start;
+      final edit = deleteLines(controller.fullText, start, end);
+      if (edit.text == controller.fullText) {
+        return;
+      }
+      controller.value = TextEditingValue(
+        text: edit.text,
+        selection: TextSelection.collapsed(offset: edit.selectionStart),
+      );
+    });
+  }
+
+  void _moveLineShortcut(int delta) {
+    _withActiveEditor((doc) {
+      final controller = doc.controller;
+      final selection = controller.selection;
+      final start = selection.isValid ? selection.start : 0;
+      final end = selection.isValid ? selection.end : start;
+      final edit = moveLines(controller.fullText, start, end, delta);
+      if (edit.text == controller.fullText &&
+          edit.selectionStart == start &&
+          edit.selectionEnd == end) {
+        return;
+      }
+      controller.value = TextEditingValue(
+        text: edit.text,
+        selection: TextSelection(
+          baseOffset: edit.selectionStart,
+          extentOffset: edit.selectionEnd,
+        ),
+      );
+    });
+  }
+
+  void _insertLineShortcut({required bool above}) {
+    _withActiveEditor((doc) {
+      final controller = doc.controller;
+      final selection = controller.selection;
+      final offset = selection.isValid ? selection.extentOffset : 0;
+      final edit = insertLineAt(controller.fullText, offset, above: above);
+      controller.value = TextEditingValue(
+        text: edit.text,
+        selection: TextSelection.collapsed(offset: edit.selectionStart),
+      );
+    });
   }
 
   void _toggleCommentShortcut() {
-    final doc = context.read<EditorSession>().active;
-    if (doc != null) {
-      _toggleComment(doc);
-    }
+    _withActiveEditor(_toggleComment);
   }
 
   void _formatShortcut() {
-    final doc = context.read<EditorSession>().active;
-    if (doc == null || doc.plainMode || !supportsFormatting(doc.languageId)) {
-      return;
-    }
-    _formatActive(doc);
+    _withActiveEditor((doc) {
+      if (doc.plainMode || !supportsFormatting(doc.languageId)) {
+        return;
+      }
+      _formatActive(doc);
+    });
   }
 
   void _switchTab(int delta) {
@@ -458,6 +619,35 @@ class _EditorScreenState extends State<EditorScreen> {
     }
     final next = (session.activeIndex + delta) % total;
     session.setActive(next < 0 ? next + total : next);
+  }
+
+  Future<void> _closeActiveTabShortcut() async {
+    final session = context.read<EditorSession>();
+    final index = session.activeIndex;
+    if (index < 0) {
+      return;
+    }
+    await session.close(index);
+    if (!mounted) {
+      return;
+    }
+    if (session.isEmpty) {
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  void _changeFontSize(double delta) {
+    final settings = context.read<SettingsService>();
+    unawaited(settings.setFontSize(settings.fontSize + delta));
+  }
+
+  void _resetFontSize() {
+    unawaited(context.read<SettingsService>().setFontSize(14));
+  }
+
+  void _toggleWordWrapShortcut() {
+    final settings = context.read<SettingsService>();
+    unawaited(settings.setWordWrap(!settings.wordWrap));
   }
 
   void _showShortcuts() {
@@ -474,11 +664,29 @@ class _EditorScreenState extends State<EditorScreen> {
           context.tr('Cari / cari & ganti dalam file'),
         ),
         ShortcutHelpItem(
+          'F3 / Shift+F3',
+          context.tr('Hasil berikutnya / sebelumnya'),
+        ),
+        ShortcutHelpItem(
+          'Esc',
+          context.tr('Tutup pencarian'),
+        ),
+        ShortcutHelpItem(
           'Ctrl+P',
           context.tr('Cari file (quick open)'),
         ),
         ShortcutHelpItem('Ctrl+Shift+F', context.tr('Cari di proyek')),
+        ShortcutHelpItem('Ctrl+G', context.tr('Lompat ke baris')),
         ShortcutHelpItem('Ctrl+D', context.tr('Duplikat baris')),
+        ShortcutHelpItem('Ctrl+Shift+K', context.tr('Hapus baris')),
+        ShortcutHelpItem(
+          'Alt+↑ / Alt+↓',
+          context.tr('Pindah baris ke atas / ke bawah'),
+        ),
+        ShortcutHelpItem(
+          'Ctrl+Enter / Ctrl+Shift+Enter',
+          context.tr('Sisipkan baris di bawah / di atas'),
+        ),
         ShortcutHelpItem('Ctrl+/', context.tr('Tandai/hapus komentar')),
         ShortcutHelpItem(
           'Alt+Shift+F',
@@ -488,6 +696,16 @@ class _EditorScreenState extends State<EditorScreen> {
           'Ctrl+Tab / Ctrl+Shift+Tab',
           context.tr('Tab berikutnya / sebelumnya'),
         ),
+        ShortcutHelpItem('Ctrl+W', context.tr('Tutup tab')),
+        ShortcutHelpItem(
+          'Ctrl+= / Ctrl+-',
+          context.tr('Perbesar / perkecil ukuran font editor'),
+        ),
+        ShortcutHelpItem(
+          'Ctrl+0',
+          context.tr('Kembalikan ukuran font editor'),
+        ),
+        ShortcutHelpItem('Alt+Z', context.tr('Alihkan word wrap')),
       ],
     );
   }
@@ -1295,12 +1513,16 @@ class _EditorBody extends StatefulWidget {
     super.key,
     required this.doc,
     required this.showFind,
+    required this.findFocusRequest,
+    required this.findBarKey,
     required this.onCloseFind,
     required this.editorFocusNode,
   });
 
   final EditorDocument doc;
   final bool showFind;
+  final int findFocusRequest;
+  final GlobalKey<FindReplaceBarState> findBarKey;
   final VoidCallback onCloseFind;
   final FocusNode editorFocusNode;
 
@@ -1762,7 +1984,9 @@ class _EditorBodyState extends State<_EditorBody> {
           ),
         if (widget.showFind)
           FindReplaceBar(
+            key: widget.findBarKey,
             controller: _controller,
+            focusRequest: widget.findFocusRequest,
             onClose: widget.onCloseFind,
           ),
         Expanded(
@@ -1809,6 +2033,7 @@ class _EditorBodyState extends State<_EditorBody> {
             ),
           ),
         ),
+        _EditorStatusBar(doc: widget.doc),
         if (settings.showAutocomplete &&
             !widget.doc.plainMode &&
             _items.isNotEmpty)
@@ -1925,6 +2150,85 @@ class _PlainModeBanner extends StatelessWidget {
   }
 }
 
+class _EditorStatusBar extends StatelessWidget {
+  const _EditorStatusBar({required this.doc});
+
+  final EditorDocument doc;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: doc.controller,
+      builder: (context, value, _) {
+        final selection = value.selection;
+        final caret = selection.isValid ? selection.extentOffset : 0;
+        final status = editorStatusFor(
+          value.text,
+          caret,
+          selectionStart: selection.isValid ? selection.start : -1,
+          selectionEnd: selection.isValid ? selection.end : -1,
+        );
+        final leftParts = <String>[
+          context.tr('Baris {line}, kolom {column}', {
+            'line': status.line,
+            'column': status.column,
+          }),
+          if (status.selectedCharacters > 0)
+            context.tr('{count} karakter dipilih', {
+              'count': status.selectedCharacters,
+            }),
+        ];
+        final right = '${languageLabelForId(doc.languageId)} · '
+            '${context.tr('{count} baris total', {
+              'count': status.totalLines,
+            })}';
+
+        return Container(
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            border: Border(
+              top: BorderSide(color: scheme.outlineVariant, width: 0.6),
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Text(
+                  leftParts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                flex: 2,
+                child: Text(
+                  right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _QuickKeysBar extends StatelessWidget {
   const _QuickKeysBar({required this.controller});
 
@@ -1934,6 +2238,8 @@ class _QuickKeysBar extends StatelessWidget {
     'Tab',
     '←',
     '→',
+    '↑',
+    '↓',
     '(',
     ')',
     '{',
@@ -1976,6 +2282,18 @@ class _QuickKeysBar extends StatelessWidget {
         final forward = selection.baseOffset + 1;
         final max = controller.text.length;
         controller.setCursor(forward > max ? max : forward);
+      case '↑':
+        controller.setCursor(moveCaretVertically(
+          controller.text,
+          selection.baseOffset,
+          -1,
+        ));
+      case '↓':
+        controller.setCursor(moveCaretVertically(
+          controller.text,
+          selection.baseOffset,
+          1,
+        ));
       default:
         controller.insertStr(key);
     }

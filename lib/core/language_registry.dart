@@ -288,6 +288,16 @@ String extensionOf(String path) {
   return name.substring(dot + 1).toLowerCase();
 }
 
+/// Label bahasa berdasarkan id (mis. `js` → `JavaScript`).
+String languageLabelForId(String id) {
+  for (final language in kLanguages) {
+    if (language.id == id) {
+      return language.label;
+    }
+  }
+  return kPlaintextLanguage.label;
+}
+
 LanguageDefinition languageForPath(String path) {
   final ext = extensionOf(path);
   for (final language in kLanguages) {

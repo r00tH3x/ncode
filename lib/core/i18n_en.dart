@@ -262,6 +262,13 @@ const Map<String, String> kEnglishText = <String, String>{
   'Gagal membaca file: {error}': 'Could not read the file: {error}',
   'Coba lagi': 'Try again',
   'Duplikat baris': 'Duplicate line',
+  'Hapus baris': 'Delete line',
+  'Pindah baris ke atas / ke bawah': 'Move line up / down',
+  'Sisipkan baris di bawah / di atas': 'Insert line below / above',
+  'Hasil berikutnya / sebelumnya': 'Next / previous match',
+  '{count} karakter dipilih': '{count} characters selected',
+  '{count} baris total': '{count} lines total',
+
   'Komentari / buka komentar baris': 'Comment / uncomment line',
   'Bahasa ini belum mendukung komentar baris.':
       'This language does not support line comments yet.',
@@ -385,6 +392,11 @@ const Map<String, String> kEnglishText = <String, String>{
   'Pohon proyek': 'Project tree',
   'Riwayat file': 'File history',
   'Lompat ke baris': 'Go to line',
+  'Perbesar / perkecil ukuran font editor':
+      'Increase / decrease editor font size',
+  'Kembalikan ukuran font editor': 'Reset editor font size',
+  'Alihkan word wrap': 'Toggle word wrap',
+
   'Perbesar font editor': 'Increase editor font',
   'Perkecil font editor': 'Decrease editor font',
   'Tutup semua tab': 'Close all tabs',

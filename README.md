@@ -222,15 +222,24 @@ sendiri).
 - **Emmet-lite** — ketik `!` lalu pilih saran untuk boilerplate HTML5, atau
   `div.container`, `ul>li*3`, `a#home.link`, `input:text`, dan sejenisnya.
   Ada juga tombol **perluas Emmet** di toolbar HTML.
-- **Baris tombol cepat** (`Tab`, panah kiri/kanan, `{}`, `[]`, `< >`, `=`,
-  `;`, kutip, dll) muncul otomatis saat keyboard terbuka — penting karena
-  keyboard HP tidak punya tombol `Tab`.
+- **Baris tombol cepat** (`Tab`, panah kiri/kanan/atas/bawah, `{}`, `[]`,
+  `< >`, `=`, `;`, kutip, dll) muncul otomatis saat keyboard terbuka — penting
+  karena keyboard HP tidak punya tombol `Tab` atau panah.
 - **Pintasan keyboard fisik** — dengan keyboard Bluetooth/USB: `Ctrl+S`
   simpan, `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` undo/redo, `Ctrl+F` / `Ctrl+H`
-  cari & ganti, `Ctrl+P` quick open, `Ctrl+Shift+F` cari di proyek, `Ctrl+D`
-  duplikat baris, `Ctrl+/` komentar, `Alt+Shift+F` rapikan dokumen, dan
-  `Ctrl+Tab` / `Ctrl+Shift+Tab` pindah tab. Menu **⋮ → Pintasan keyboard**
+  cari & ganti (fokus otomatis ke kolom cari), `F3` / `Shift+F3` hasil
+  berikutnya/sebelumnya, `Esc` tutup pencarian, `Ctrl+P` quick open,
+  `Ctrl+Shift+F` cari di proyek, `Ctrl+G` lompat ke baris, `Ctrl+D` duplikat
+  baris, `Ctrl+Shift+K` hapus baris, `Alt+↑` / `Alt+↓` pindah baris,
+  `Ctrl+Enter` / `Ctrl+Shift+Enter` sisipkan baris di bawah/atas, `Ctrl+/`
+  komentar, `Alt+Shift+F` rapikan dokumen, `Ctrl+Tab` / `Ctrl+Shift+Tab`
+  pindah tab, `Ctrl+W` tutup tab, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` ukuran font
+  editor, dan `Alt+Z` word wrap. Pintasan edit hanya aktif saat fokus di
+  editor supaya tidak mengganggu kolom cari. Menu **⋮ → Pintasan keyboard**
   menampilkan daftar lengkapnya.
+- **Bilah status editor** — menampilkan baris/kolom kursor, jumlah karakter
+  terpilih, jumlah baris dokumen, dan bahasa aktif; ikut berubah saat kursor
+  bergerak atau seleksi berubah.
 - **Syntax highlighting** untuk 20+ bahasa (HTML, CSS, SCSS, JS, JSX, TS,
   TSX, JSON, Dart, Python, Java, Kotlin, C#, C/C++, PHP, SQL, Shell, Markdown,
   YAML, Go, Rust, Swift, Ruby). Tag dan atribut JSX/TSX disorot terpisah dari

@@ -37,4 +37,10 @@ void main() {
     expect(extensionOf('/tmp/tanpa-titik'), '');
     expect(extensionOf('C:\\proyek\\file.css'), 'css');
   });
+
+  test('label bahasa dicari berdasarkan id', () {
+    expect(languageLabelForId('js'), 'JavaScript');
+    expect(languageLabelForId('tsx'), 'TSX');
+    expect(languageLabelForId('tidak-ada'), kPlaintextLanguage.label);
+  });
 }

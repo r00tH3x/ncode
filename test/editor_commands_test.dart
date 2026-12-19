@@ -124,4 +124,150 @@ void main() {
       expect(edit.text, 'a\n// b');
     });
   });
+
+  group('moveCaretVertically', () {
+    test('mempertahankan kolom saat pindah baris', () {
+      const text = 'abcdef\nghi\njklmno';
+      expect(moveCaretVertically(text, 9, -1), 2);
+      expect(moveCaretVertically(text, 7, -1), 0);
+      expect(moveCaretVertically(text, 2, 1), 9);
+    });
+
+    test('berhenti di akhir baris tujuan yang lebih pendek', () {
+      const text = 'abcdef\ngh\nijkl';
+      expect(moveCaretVertically(text, 5, 1), 9);
+      expect(moveCaretVertically(text, 12, -1), 9);
+    });
+
+    test('tidak berpindah di luar batas dokumen', () {
+      expect(moveCaretVertically('a\nb', 0, -1), 0);
+      expect(moveCaretVertically('a\nb', 3, 1), 3);
+      expect(moveCaretVertically('a\nb', 99, 0), 3);
+    });
+
+    test('teks kosong tetap di offset nol', () {
+      expect(moveCaretVertically('', 0, 1), 0);
+    });
+  });
+
+  group('insertLineAt', () {
+    test('menyisipkan baris di bawah dengan indentasi yang sama', () {
+      const text = 'a\n    b\nc';
+      final edit = insertLineAt(text, 6, above: false);
+      expect(edit.text, 'a\n    b\n    \nc');
+      expect(edit.selectionStart, 12);
+      expect(edit.selectionEnd, 12);
+    });
+
+    test('menyisipkan baris di atas dengan indentasi yang sama', () {
+      const text = 'a\n  b\nc';
+      final edit = insertLineAt(text, 4, above: true);
+      expect(edit.text, 'a\n  \n  b\nc');
+      expect(edit.selectionStart, 4);
+    });
+
+    test('menyisipkan baris di bawah baris terakhir tanpa newline', () {
+      final edit = insertLineAt('  akhir', 7, above: false);
+      expect(edit.text, '  akhir\n  ');
+      expect(edit.selectionStart, 10);
+    });
+
+    test('menyisipkan baris di atas baris pertama', () {
+      final edit = insertLineAt('kode', 2, above: true);
+      expect(edit.text, '\nkode');
+      expect(edit.selectionStart, 0);
+    });
+
+    test('teks kosong menghasilkan baris baru', () {
+      final below = insertLineAt('', 0, above: false);
+      expect(below.text, '\n');
+      expect(below.selectionStart, 1);
+    });
+  });
+
+  group('deleteLines', () {
+    test('menghapus baris tengah beserta newline-nya', () {
+      final edit = deleteLines('satu\ndua\ntiga', 6, 6);
+      expect(edit.text, 'satu\ntiga');
+      expect(edit.selectionStart, 5);
+    });
+
+    test('menghapus baris terakhir ikut menghapus newline sebelumnya', () {
+      final edit = deleteLines('satu\ndua', 6, 6);
+      expect(edit.text, 'satu');
+      expect(edit.selectionStart, 4);
+    });
+
+    test('menghapus rentang beberapa baris', () {
+      final edit = deleteLines('a\nb\nc\nd', 2, 5);
+      expect(edit.text, 'a\nd');
+      expect(edit.selectionStart, 2);
+    });
+
+    test('seleksi yang berakhir di awal baris berikut tidak menghapusnya', () {
+      final edit = deleteLines('a\nb\nc\nd', 0, 4);
+      expect(edit.text, 'c\nd');
+      expect(edit.selectionStart, 0);
+    });
+
+    test('menghapus baris kosong terakhir di teks bernewline', () {
+      final edit = deleteLines('a\nb\n', 4, 4);
+      expect(edit.text, 'a\nb');
+      expect(edit.selectionStart, 3);
+    });
+
+    test('semua teks terhapus menyisakan teks kosong', () {
+      final edit = deleteLines('a', 0, 0);
+      expect(edit.text, '');
+      expect(edit.selectionStart, 0);
+      expect(deleteLines('', 0, 0).text, '');
+    });
+  });
+
+  group('moveLines', () {
+    test('memindah baris ke bawah dan mempertahankan kolom kursor', () {
+      const text = 'satu\ndua\ntiga';
+      final edit = moveLines(text, 6, 6, 1);
+      expect(edit.text, 'satu\ntiga\ndua');
+      expect(edit.selectionStart, 11);
+    });
+
+    test('memindah baris ke atas', () {
+      const text = 'satu\ndua\ntiga';
+      final edit = moveLines(text, 10, 10, -1);
+      expect(edit.text, 'satu\ntiga\ndua');
+      expect(edit.selectionStart, 6);
+    });
+
+    test('memindah blok beberapa baris dan menjaga seleksinya', () {
+      const text = 'a\nb\nc\nd';
+      final edit = moveLines(text, 2, 5, 1);
+      expect(edit.text, 'a\nd\nb\nc');
+      expect(
+          edit.text.substring(edit.selectionStart, edit.selectionEnd), 'b\nc');
+    });
+
+    test('di batas atas atau bawah tidak berubah', () {
+      const text = 'a\nb';
+      final top = moveLines(text, 0, 0, -1);
+      expect(top.text, text);
+      expect(top.selectionStart, 0);
+      final bottom = moveLines(text, 2, 2, 1);
+      expect(bottom.text, text);
+      expect(bottom.selectionStart, 2);
+    });
+
+    test('seleksi terbalik tetap dipindah dengan benar', () {
+      const text = 'a\nb\nc';
+      final edit = moveLines(text, 4, 2, 1);
+      expect(edit.text, 'a\nc\nb');
+      expect(edit.selectionStart, 4);
+      expect(edit.selectionEnd, 5);
+    });
+
+    test('baris terakhir tanpa newline dan newline di akhir tetap aman', () {
+      expect(moveLines('a\nb', 0, 0, 1).text, 'b\na');
+      expect(moveLines('a\nb\n', 2, 2, -1).text, 'b\na\n');
+    });
+  });
 }

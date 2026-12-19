@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.37.0)
+## 1. Status sekarang (v1.38.0)
 
 Sudah jalan di source:
 
@@ -37,10 +37,13 @@ Sudah jalan di source:
   redirect, riwayat perintah persisten per proyek, pelengkapan path/perintah
   via `Tab`, warna ANSI, stop, dan `open <file>`; tanpa PTY dan tanpa binary
   tambahan,
-- **pintasan keyboard fisik** — editor (`Ctrl+S`, undo/redo, cari/ganti,
-  quick open, cari proyek, duplikat baris, komentar, format, pindah tab) dan
-  terminal (`Tab`, panah riwayat, `Ctrl+C/L/U`), lengkap dengan dialog daftar
-  pintasan,
+- **pintasan keyboard fisik** — editor (`Ctrl+S`, undo/redo, cari/ganti + fokus
+  otomatis, `F3`/`Shift+F3`, `Esc`, quick open, cari proyek, lompat baris,
+  duplikat/hapus/pindah/sisip baris, komentar, format, pindah/tutup tab,
+  ukuran font, word wrap) dan terminal (`Tab`, panah riwayat, `Ctrl+C/L/U`),
+  lengkap dengan dialog daftar pintasan,
+- **bilah status editor** — baris/kolom kursor, karakter terpilih, total
+  baris, dan bahasa aktif; baris tombol cepat juga punya panah atas/bawah,
 - **plugin deklaratif + sandbox script** — katalog plugin resmi bawaan Ncode
   yang bisa dipasang/uninstal kembali ke daftar tersedia, plus impor ZIP
   `plugin.json` sendiri untuk menambah tema, snippet, template proyek, dan
@@ -776,9 +779,14 @@ memakainya.
     Pull/Merge Request GitHub/GitLab lewat API dengan token tersimpan, Git LFS
     lock/unlock + prune objek lokal, dan grafik riwayat branch/merge sederhana.
     SSH agent tetap ditunda karena tidak praktis di Android.
-33. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
+33. **v1.38 "Pintasan fisik & polish editor"** — pintasan keyboard tambahan
+    (hapus/pindah/sisip baris, lompat baris, `F3`/`Esc`, tutup tab, ukuran
+    font, word wrap), pintasan edit hanya saat fokus di editor, fokus ulang
+    kolom cari, bilah status baris/kolom/seleksi/bahasa, dan panah atas/bawah
+    di baris tombol cepat.
+34. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
     dan plugin tahap lanjut.
-34. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+35. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -793,7 +801,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.37.0+56` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.38.0+57` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

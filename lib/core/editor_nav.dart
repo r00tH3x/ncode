@@ -54,3 +54,39 @@ int columnOfOffset(String text, int offset) {
   final lineStart = limit == 0 ? 0 : text.lastIndexOf('\n', limit - 1) + 1;
   return limit - lineStart + 1;
 }
+
+/// Ringkasan posisi kursor dan seleksi untuk bilah status editor.
+class EditorStatus {
+  const EditorStatus({
+    required this.line,
+    required this.column,
+    required this.totalLines,
+    required this.selectedCharacters,
+  });
+
+  final int line;
+  final int column;
+  final int totalLines;
+  final int selectedCharacters;
+}
+
+/// Menghitung status editor dari teks, posisi kursor, dan batas seleksi.
+EditorStatus editorStatusFor(
+  String text,
+  int caretOffset, {
+  int selectionStart = -1,
+  int selectionEnd = -1,
+}) {
+  final caret = caretOffset.clamp(0, text.length).toInt();
+  final start =
+      selectionStart < 0 ? caret : selectionStart.clamp(0, text.length).toInt();
+  final end =
+      selectionEnd < 0 ? caret : selectionEnd.clamp(0, text.length).toInt();
+  final selected = end > start ? end - start : start - end;
+  return EditorStatus(
+    line: lineOfOffset(text, caret),
+    column: columnOfOffset(text, caret),
+    totalLines: lineCount(text),
+    selectedCharacters: selected,
+  );
+}

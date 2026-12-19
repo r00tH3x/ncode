@@ -13,16 +13,21 @@ class FindReplaceBar extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onClose,
+    this.focusRequest = 0,
   });
 
   final CodeController controller;
   final VoidCallback onClose;
 
+  /// Naikkan nilainya supaya kolom cari langsung mendapat fokus (mis. saat
+  /// Ctrl+F ditekan lagi ketika panel sudah terbuka).
+  final int focusRequest;
+
   @override
-  State<FindReplaceBar> createState() => _FindReplaceBarState();
+  State<FindReplaceBar> createState() => FindReplaceBarState();
 }
 
-class _FindReplaceBarState extends State<FindReplaceBar> {
+class FindReplaceBarState extends State<FindReplaceBar> {
   final TextEditingController _findController = TextEditingController();
   final TextEditingController _replaceController = TextEditingController();
   final FocusNode _findFocus = FocusNode();
@@ -62,6 +67,13 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _recompute(jump: true);
+        }
+      });
+    }
+    if (oldWidget.focusRequest != widget.focusRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _findFocus.requestFocus();
         }
       });
     }
@@ -177,14 +189,16 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
     }
   }
 
-  void _next() {
+  /// Memilih kemunculan berikutnya (dipakai tombol dan F3).
+  void nextMatch() {
     if (_matches.isEmpty) {
       return;
     }
     _select((_current + 1) % _matches.length);
   }
 
-  void _previous() {
+  /// Memilih kemunculan sebelumnya (dipakai tombol dan Shift+F3).
+  void previousMatch() {
     if (_matches.isEmpty) {
       return;
     }
@@ -262,7 +276,7 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
                     controller: _findController,
                     hint: context.tr('Cari di file...'),
                     onChanged: (_) => _recompute(jump: true),
-                    onSubmitted: (_) => _next(),
+                    onSubmitted: (_) => nextMatch(),
                   ),
                 ),
                 SizedBox(
@@ -281,12 +295,12 @@ class _FindReplaceBarState extends State<FindReplaceBar> {
                 _iconButton(
                   icon: Icons.keyboard_arrow_up,
                   tooltip: context.tr('Hasil sebelumnya'),
-                  onPressed: _previous,
+                  onPressed: previousMatch,
                 ),
                 _iconButton(
                   icon: Icons.keyboard_arrow_down,
                   tooltip: context.tr('Hasil berikutnya'),
-                  onPressed: _next,
+                  onPressed: nextMatch,
                 ),
                 _iconButton(
                   icon: Icons.close,
