@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/git_graph.dart';
 import '../core/git_lfs.dart';
+import '../core/git_lfs_client.dart' show GitLfsLock;
+import '../core/git_pull_request.dart';
 import '../core/git_remote.dart';
 import '../core/git_repository.dart';
 import '../core/i18n.dart';
@@ -39,6 +42,9 @@ class _GitScreenState extends State<GitScreen> {
   Map<String, String> _remoteBranches = const <String, String>{};
   List<String> _shallowCommits = const <String>[];
   GitMergeState? _mergeState;
+  List<GitStashEntry> _stashes = const <GitStashEntry>[];
+  GitGraphLayout? _graphLayout;
+  List<String> _lfsPaths = const <String>[];
   ({String name, String email})? _user;
   bool _loading = true;
   bool _working = false;
@@ -88,6 +94,9 @@ class _GitScreenState extends State<GitScreen> {
       Map<String, String> remoteBranches = const <String, String>{};
       List<String> shallowCommits = const <String>[];
       GitMergeState? mergeState;
+      List<GitStashEntry> stashes = const <GitStashEntry>[];
+      List<GitCommitInfo> graphLog = const <GitCommitInfo>[];
+      List<String> lfsPaths = const <String>[];
       ({String name, String email})? user;
       String? remoteUrl;
       var credentials = const GitRemoteCredentials();
@@ -125,6 +134,18 @@ class _GitScreenState extends State<GitScreen> {
           () => GitWorker.shallowCommits(path),
           const <String>[],
         );
+        stashes = await _optional(
+          () => GitWorker.stashList(path),
+          const <GitStashEntry>[],
+        );
+        graphLog = await _optional(
+          () => GitWorker.logGraph(path, limit: 80),
+          const <GitCommitInfo>[],
+        );
+        lfsPaths = await _optional(
+          () => GitWorker.lfsTrackedPaths(path),
+          const <String>[],
+        );
         user = await _optional<({String name, String email})?>(
           () => GitWorker.user(path),
           null,
@@ -149,6 +170,10 @@ class _GitScreenState extends State<GitScreen> {
         _remoteBranches = remoteBranches;
         _shallowCommits = shallowCommits;
         _mergeState = mergeState;
+        _stashes = stashes;
+        _graphLayout =
+            graphLog.isEmpty ? null : GitGraphLayout.fromCommits(graphLog);
+        _lfsPaths = lfsPaths;
         _user = user;
         _remoteUrl = remoteUrl;
         _credentials = credentials;
@@ -548,6 +573,789 @@ class _GitScreenState extends State<GitScreen> {
         SnackBar(content: Text(context.tr('Identitas Git disimpan'))),
       );
     }
+  }
+
+  bool get _canCreatePullRequest {
+    final url = _remoteUrl;
+    return url != null &&
+        _credentials.hasToken &&
+        _status?.hasCommit == true &&
+        GitPullRequestTarget.tryParse(url) != null;
+  }
+
+  String _defaultBaseBranch(String head) {
+    if (_remoteBranches.containsKey('main')) {
+      return 'main';
+    }
+    if (_remoteBranches.containsKey('master')) {
+      return 'master';
+    }
+    return head == 'main' ? 'master' : 'main';
+  }
+
+  Future<void> _stashChanges() async {
+    final status = _status;
+    if (status == null || !mounted) {
+      return;
+    }
+    var message = '';
+    var includeUntracked = false;
+    final untrackedCount = status.untracked.length;
+    final values = await showDialog<({String message, bool includeUntracked})>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(dialogContext.tr('Simpan ke stash')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                dialogContext.tr(
+                  'Perubahan yang disimpan akan dikembalikan ke kondisi '
+                  'commit terakhir.',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                autofocus: true,
+                onChanged: (value) => message = value,
+                decoration: InputDecoration(
+                  labelText: dialogContext.tr('Pesan stash (opsional)'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              if (untrackedCount > 0)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: includeUntracked,
+                  onChanged: (value) => setDialogState(
+                    () => includeUntracked = value ?? false,
+                  ),
+                  title: Text(
+                    dialogContext.tr(
+                      'Ikut sertakan {count} file belum dilacak',
+                      {'count': untrackedCount},
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(dialogContext.tr('Batal')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(
+                (message: message, includeUntracked: includeUntracked),
+              ),
+              child: Text(dialogContext.tr('Simpan')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (values == null || !mounted) {
+      return;
+    }
+    await context.read<EditorSession>().saveAll();
+    if (!mounted) {
+      return;
+    }
+    final path = _rootPath!;
+    final saved = await _run<bool>(() async {
+      await GitWorker.createStash(
+        path,
+        message: values.message,
+        includeUntracked: values.includeUntracked,
+      );
+      return true;
+    });
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('Perubahan disimpan ke stash'))),
+      );
+    }
+  }
+
+  Future<void> _openStashSheet() async {
+    if (_stashes.isEmpty || !mounted) {
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+              child: Row(
+                children: <Widget>[
+                  const Icon(Icons.inventory_2_outlined),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      sheetContext.tr('Stash ({count})', {
+                        'count': _stashes.length,
+                      }),
+                      style: Theme.of(sheetContext).textTheme.titleMedium,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      _clearStashes();
+                    },
+                    child: Text(sheetContext.tr('Hapus semua')),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: <Widget>[
+                  for (final entry in _stashes)
+                    ListTile(
+                      title: Text(
+                        entry.message,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        'stash@{${entry.index}} • ${entry.shortHash} • '
+                        '${formatRelativeTime(entry.time, languageCode: AppStrings.current.languageCode)}',
+                      ),
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (value) {
+                          Navigator.of(sheetContext).pop();
+                          switch (value) {
+                            case 'apply':
+                              _applyStashEntry(entry, pop: false);
+                            case 'pop':
+                              _applyStashEntry(entry, pop: true);
+                            case 'drop':
+                              _dropStash(entry);
+                          }
+                        },
+                        itemBuilder: (_) => <PopupMenuEntry<String>>[
+                          PopupMenuItem<String>(
+                            value: 'apply',
+                            child: Text(sheetContext.tr('Terapkan')),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'pop',
+                            child: Text(
+                              sheetContext.tr('Terapkan & hapus (pop)'),
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'drop',
+                            child: Text(sheetContext.tr('Hapus stash')),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _applyStashEntry(
+    GitStashEntry entry, {
+    required bool pop,
+  }) async {
+    final path = _rootPath!;
+    final applied = await _run<bool>(() async {
+      await context.read<EditorSession>().saveAll();
+      if (pop) {
+        await GitWorker.popStash(path, entry.index);
+      } else {
+        await GitWorker.applyStash(path, entry.index);
+      }
+      return true;
+    });
+    if (applied != true || !mounted) {
+      return;
+    }
+    await context.read<EditorSession>().closeAll();
+    if (!mounted) {
+      return;
+    }
+    await _reload(silent: true);
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          pop
+              ? context.tr('Stash diterapkan dan dihapus')
+              : context.tr('Stash diterapkan'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _dropStash(GitStashEntry entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Hapus stash?')),
+        content: Text(
+          dialogContext.tr(
+            'Entri stash "{message}" akan dihapus dan tidak bisa diterapkan '
+            'lagi lewat stash.',
+            {'message': entry.message},
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Hapus stash')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final path = _rootPath!;
+    final dropped = await _run<bool>(() async {
+      await GitWorker.dropStash(path, entry.index);
+      return true;
+    });
+    if (dropped == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('Stash dihapus'))),
+      );
+    }
+  }
+
+  Future<void> _clearStashes() async {
+    if (_stashes.isEmpty || !mounted) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Hapus semua stash?')),
+        content: Text(
+          dialogContext.tr(
+            '{count} entri stash akan dihapus dan tidak bisa diterapkan lagi '
+            'lewat stash.',
+            {'count': _stashes.length},
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Hapus semua')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final path = _rootPath!;
+    final cleared = await _run<bool>(() async {
+      await GitWorker.clearStashes(path);
+      return true;
+    });
+    if (cleared == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('Semua stash dihapus'))),
+      );
+    }
+  }
+
+  Future<void> _createPullRequest() async {
+    final url = _remoteUrl;
+    if (url == null || !mounted) {
+      return;
+    }
+    final target = GitPullRequestTarget.tryParse(url);
+    if (target == null) {
+      return;
+    }
+    if (!_credentials.hasToken) {
+      _showError(
+        context.tr('Token GitHub/GitLab belum diatur untuk remote ini.'),
+      );
+      return;
+    }
+    final isGitLab = target.provider == GitPullRequestProvider.gitlab;
+    final head = _status?.branch ?? '';
+    final lastMessage = _log.isNotEmpty ? _log.first.message : '';
+    final firstLine = lastMessage.split('\n').first;
+    final rest = lastMessage.contains('\n')
+        ? lastMessage.substring(lastMessage.indexOf('\n') + 1).trim()
+        : '';
+    final titleController = TextEditingController(text: firstLine);
+    final bodyController = TextEditingController(text: rest);
+    final baseController = TextEditingController(
+      text: _defaultBaseBranch(head),
+    );
+    var draft = false;
+    final values = await showDialog<
+        ({String title, String body, String base, String head, bool draft})>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(
+            dialogContext.tr(
+              isGitLab
+                  ? 'Buat Merge Request {provider}'
+                  : 'Buat Pull Request {provider}',
+              {'provider': target.providerName},
+            ),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  dialogContext.tr(
+                    'Permintaan dikirim lewat API {provider} memakai token '
+                    'tersimpan. Pastikan branch {head} sudah di-push.',
+                    {'provider': target.providerName, 'head': head},
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: titleController,
+                  decoration: InputDecoration(
+                    labelText: dialogContext.tr('Judul'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: bodyController,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: dialogContext.tr('Deskripsi'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: baseController,
+                  decoration: InputDecoration(
+                    labelText: dialogContext.tr('Branch tujuan (base)'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  dialogContext.tr('Branch sumber: {head}', {'head': head}),
+                  style: Theme.of(dialogContext).textTheme.bodySmall,
+                ),
+                if (!isGitLab)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: draft,
+                    onChanged: (value) => setDialogState(
+                      () => draft = value ?? false,
+                    ),
+                    title: Text(dialogContext.tr('Draft')),
+                  ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(dialogContext.tr('Batal')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop((
+                title: titleController.text,
+                body: bodyController.text,
+                base: baseController.text,
+                head: head,
+                draft: draft,
+              )),
+              child: Text(dialogContext.tr('Kirim')),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleController.dispose();
+    bodyController.dispose();
+    baseController.dispose();
+    if (values == null || !mounted) {
+      return;
+    }
+    try {
+      final result = await _runRemote(
+        () => GitWorker.createPullRequest(
+          url,
+          _credentials,
+          title: values.title,
+          body: values.body,
+          base: values.base,
+          head: values.head,
+          draft: values.draft,
+        ),
+        progressLabel: context.tr(
+          'Mengirim Pull Request ke {provider}…',
+          {'provider': target.providerName},
+        ),
+      );
+      if (result == null || !mounted) {
+        return;
+      }
+      await _showPullRequestResult(result);
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+    }
+  }
+
+  Future<void> _showPullRequestResult(GitPullRequestResult result) async {
+    final isGitLab = result.provider == GitPullRequestProvider.gitlab;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          dialogContext.tr(
+            isGitLab ? 'Merge Request dibuat' : 'Pull Request dibuat',
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              dialogContext.tr(
+                'Permintaan #{number} dibuat di {provider}.',
+                {
+                  'number': result.number,
+                  'provider': isGitLab ? 'GitLab' : 'GitHub',
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+            SelectableText(result.url),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: result.url));
+              Navigator.of(dialogContext).pop();
+            },
+            child: Text(dialogContext.tr('Salin tautan')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(dialogContext.tr('Tutup')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _lockLfsFile() async {
+    if (_lfsPaths.isEmpty || !mounted) {
+      return;
+    }
+    final path = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Row(
+                children: <Widget>[
+                  const Icon(Icons.lock_outline),
+                  const SizedBox(width: 8),
+                  Text(
+                    sheetContext.tr('Kunci file LFS'),
+                    style: Theme.of(sheetContext).textTheme.titleMedium,
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: <Widget>[
+                  for (final file in _lfsPaths)
+                    ListTile(
+                      leading: const Icon(Icons.lock_outline),
+                      title: Text(file),
+                      onTap: () => Navigator.of(sheetContext).pop(file),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (path == null || !mounted) {
+      return;
+    }
+    try {
+      final lock = await _runRemote(
+        () => GitWorker.lfsLock(_rootPath!, _credentials, path),
+        progressLabel: context.tr('Mengunci file LFS…'),
+      );
+      if (lock == null || !mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('File {path} dikunci di remote', {'path': lock.path}),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+    }
+  }
+
+  Future<void> _manageLfsLocks() async {
+    final List<GitLfsLock>? locks;
+    try {
+      locks = await _runRemote(
+        () => GitWorker.lfsLocks(_rootPath!, _credentials),
+        progressLabel: context.tr('Memuat kunci LFS…'),
+      );
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+      return;
+    }
+    if (locks == null || !mounted) {
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.lock_outline, color: scheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        sheetContext.tr('Kunci LFS di remote ({count})', {
+                          'count': locks!.length,
+                        }),
+                        style: Theme.of(sheetContext).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (locks.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    sheetContext.tr('Tidak ada kunci LFS di remote'),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: <Widget>[
+                      for (final lock in locks)
+                        ListTile(
+                          leading: Icon(Icons.lock, color: scheme.primary),
+                          title: Text(lock.path),
+                          subtitle: Text(
+                            <String>[
+                              'ID ${lock.id}',
+                              if (lock.owner.isNotEmpty)
+                                sheetContext.tr('Pemilik: {owner}', {
+                                  'owner': lock.owner,
+                                }),
+                            ].join(' • '),
+                          ),
+                          trailing: PopupMenuButton<String>(
+                            onSelected: (value) {
+                              Navigator.of(sheetContext).pop();
+                              _unlockLfsLock(
+                                lock,
+                                force: value == 'force',
+                              );
+                            },
+                            itemBuilder: (_) => <PopupMenuEntry<String>>[
+                              PopupMenuItem<String>(
+                                value: 'unlock',
+                                child: Text(
+                                  sheetContext.tr('Buka kunci'),
+                                ),
+                              ),
+                              PopupMenuItem<String>(
+                                value: 'force',
+                                child: Text(
+                                  sheetContext.tr('Buka paksa'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _unlockLfsLock(
+    GitLfsLock lock, {
+    required bool force,
+  }) async {
+    if (force) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(dialogContext.tr('Buka paksa kunci LFS?')),
+          content: Text(
+            dialogContext.tr(
+              'Kunci file "{path}" milik {owner} akan dibuka paksa. '
+              'Perubahan orang lain bisa tertimpa bila mereka mengunggah file '
+              'yang sama.',
+              {
+                'path': lock.path,
+                'owner': lock.owner.isEmpty ? '-' : lock.owner,
+              },
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(dialogContext.tr('Batal')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(dialogContext.tr('Buka paksa')),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) {
+        return;
+      }
+    }
+    try {
+      final done = await _runRemote(
+        () async {
+          await GitWorker.lfsUnlock(
+            _rootPath!,
+            _credentials,
+            lock.id,
+            force: force,
+          );
+          return true;
+        },
+        progressLabel: context.tr('Membuka kunci LFS…'),
+      );
+      if (done != true || !mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Kunci {path} dibuka', {'path': lock.path}),
+          ),
+        ),
+      );
+      if (mounted) {
+        await _manageLfsLocks();
+      }
+    } catch (error) {
+      if (mounted) {
+        _showError(_friendlyError(error));
+      }
+    }
+  }
+
+  Future<void> _pruneLfsObjects() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Bersihkan objek LFS lokal?')),
+        content: Text(
+          dialogContext.tr(
+            'Objek LFS yang tidak lagi dirujuk riwayat branch/tag atau file '
+            'ter-stage akan dihapus dari penyimpanan lokal. Isi file di '
+            'working tree tidak berubah.',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Bersihkan')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    final result = await _run<GitLfsPruneResult>(
+      () => GitWorker.pruneLfsObjects(_rootPath!),
+      progress: true,
+      progressLabel: context.tr('Membersihkan objek LFS lokal…'),
+    );
+    if (result == null || !mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.tr('Objek LFS dihapus: {count} ({bytes} byte)', {
+            'count': result.removed,
+            'bytes': result.bytesFreed,
+          }),
+        ),
+      ),
+    );
   }
 
   Future<T?> _runRemote<T>(
@@ -2233,6 +3041,12 @@ class _GitScreenState extends State<GitScreen> {
                       _amend();
                     case 'undo':
                       _undoLastCommit();
+                    case 'stash':
+                      _stashChanges();
+                    case 'stashes':
+                      _openStashSheet();
+                    case 'pull_request':
+                      _createPullRequest();
                     case 'identity':
                       _editIdentity();
                   }
@@ -2258,6 +3072,28 @@ class _GitScreenState extends State<GitScreen> {
                     value: 'undo',
                     enabled: _log.isNotEmpty && _mergeState == null,
                     child: Text(menuContext.tr('Batalkan commit terakhir')),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<String>(
+                    value: 'stash',
+                    enabled: status != null &&
+                        !status.isClean &&
+                        _mergeState == null,
+                    child: Text(menuContext.tr('Simpan ke stash…')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'stashes',
+                    enabled: _stashes.isNotEmpty,
+                    child: Text(
+                      menuContext.tr('Daftar stash ({count})', {
+                        'count': _stashes.length,
+                      }),
+                    ),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'pull_request',
+                    enabled: _canCreatePullRequest,
+                    child: Text(menuContext.tr('Buat Pull Request…')),
                   ),
                   const PopupMenuDivider(),
                   PopupMenuItem<String>(
@@ -2466,6 +3302,80 @@ class _GitScreenState extends State<GitScreen> {
     );
   }
 
+  Widget _buildLfsCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final paths = _lfsPaths;
+    final canLock = !_working &&
+        _credentials.hasToken &&
+        _remoteUrl != null &&
+        paths.isNotEmpty;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(Icons.lock_outline, color: scheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.tr('Git LFS'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                Text(
+                  context.tr('{count} file dilacak', {'count': paths.length}),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              paths.isEmpty
+                  ? context.tr(
+                      'Belum ada file LFS di commit terakhir. Tandai pola di '
+                      '.gitattributes dan commit file untuk memakai LFS.',
+                    )
+                  : context.tr(
+                      'Kunci file di remote agar tidak ditimpa orang lain, '
+                      'lalu bersihkan objek lokal yang tidak lagi dirujuk.',
+                    ),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                OutlinedButton.icon(
+                  onPressed: canLock ? _lockLfsFile : null,
+                  icon: const Icon(Icons.lock_outline, size: 18),
+                  label: Text(context.tr('Kunci file LFS')),
+                ),
+                OutlinedButton.icon(
+                  onPressed:
+                      _working || !_credentials.hasToken || _remoteUrl == null
+                          ? null
+                          : _manageLfsLocks,
+                  icon: const Icon(Icons.key_outlined, size: 18),
+                  label: Text(context.tr('Kunci di remote')),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _working ? null : _pruneLfsObjects,
+                  icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+                  label: Text(context.tr('Bersihkan objek LFS')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMergeCard(BuildContext context, GitMergeState state) {
     final scheme = Theme.of(context).colorScheme;
     final conflicts = state.conflicts;
@@ -2566,6 +3476,7 @@ class _GitScreenState extends State<GitScreen> {
           _buildRemoteCard(context),
           if (_shallowCommits.isNotEmpty) _buildShallowCard(context),
           if (mergeState != null) _buildMergeCard(context, mergeState),
+          _buildLfsCard(context),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Row(
@@ -2781,6 +3692,18 @@ class _GitScreenState extends State<GitScreen> {
         ),
       );
     }
+    final layout = _graphLayout;
+    final laneCount = layout?.laneCount ?? 1;
+    final gutterWidth = 12.0 + laneCount * 10.0;
+    final scheme = Theme.of(context).colorScheme;
+    final palette = <Color>[
+      scheme.primary,
+      scheme.tertiary,
+      Colors.orange.shade600,
+      Colors.green.shade600,
+      scheme.secondary,
+      Colors.purple.shade400,
+    ];
     return RefreshIndicator(
       onRefresh: () => _reload(silent: true),
       child: ListView.separated(
@@ -2789,30 +3712,60 @@ class _GitScreenState extends State<GitScreen> {
         separatorBuilder: (_, __) => const Divider(height: 1),
         itemBuilder: (context, index) {
           final commit = _log[index];
-          return ListTile(
-            leading: CircleAvatar(
-              radius: 16,
-              child: Text(
-                '${_log.length - index}',
-                style: const TextStyle(fontSize: 11),
+          final row = layout != null && index < layout.rows.length
+              ? layout.rows[index]
+              : null;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              if (row != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 2),
+                  child: SizedBox(
+                    width: gutterWidth,
+                    height: 64,
+                    child: CustomPaint(
+                      painter: _HistoryGraphPainter(
+                        row: row,
+                        colors: palette,
+                        lineColor: scheme.outlineVariant,
+                      ),
+                      size: Size(gutterWidth, 64),
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: ListTile(
+                  contentPadding: EdgeInsets.only(
+                    left: row != null ? 4 : 16,
+                    right: 12,
+                  ),
+                  leading: CircleAvatar(
+                    radius: 16,
+                    child: Text(
+                      '${_log.length - index}',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  title: Text(
+                    commit.message.split('\n').first,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '${commit.shortHash} • ${commit.author} • '
+                    '${formatRelativeTime(commit.time, languageCode: AppStrings.current.languageCode)}'
+                    '${_tagsForCommit(commit.hash).isEmpty ? '' : '\n${context.tr('Tag: {names}', {
+                            'names': _tagsForCommit(commit.hash)
+                                .map((tag) => tag.name)
+                                .join(', ')
+                          })}'}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openHistory(commit),
+                ),
               ),
-            ),
-            title: Text(
-              commit.message.split('\n').first,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              '${commit.shortHash} • ${commit.author} • '
-              '${formatRelativeTime(commit.time, languageCode: AppStrings.current.languageCode)}'
-              '${_tagsForCommit(commit.hash).isEmpty ? '' : '\n${context.tr('Tag: {names}', {
-                      'names': _tagsForCommit(commit.hash)
-                          .map((tag) => tag.name)
-                          .join(', ')
-                    })}'}',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _openHistory(commit),
+            ],
           );
         },
       ),
@@ -2862,6 +3815,116 @@ class _GitScreenState extends State<GitScreen> {
       'state': label,
       'path': oldPath,
     });
+  }
+}
+
+class _HistoryGraphPainter extends CustomPainter {
+  const _HistoryGraphPainter({
+    required this.row,
+    required this.colors,
+    required this.lineColor,
+  });
+
+  final GitGraphRow row;
+  final List<Color> colors;
+  final Color lineColor;
+
+  static const double _laneWidth = 10;
+
+  Offset _point(int lane, double y) {
+    return Offset(
+      8 + lane * _laneWidth,
+      y,
+    );
+  }
+
+  Color _colorFor(int lane) => colors[lane % colors.length];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final midY = size.height / 2;
+    const topY = 4.0;
+    final bottomY = size.height - 4;
+    final commitPaint = Paint()
+      ..color = _colorFor(row.lane)
+      ..style = PaintingStyle.fill;
+
+    for (final lane in row.activeLanes) {
+      if (lane == row.lane) {
+        continue;
+      }
+      canvas.drawLine(
+        _point(lane, topY),
+        _point(lane, bottomY),
+        Paint()
+          ..color = _colorFor(lane)
+          ..strokeWidth = 1.8
+          ..style = PaintingStyle.stroke,
+      );
+    }
+    if (row.lane >= 0) {
+      canvas.drawLine(
+        _point(row.lane, topY),
+        _point(row.lane, midY),
+        Paint()
+          ..color = _colorFor(row.lane)
+          ..strokeWidth = 1.8
+          ..style = PaintingStyle.stroke,
+      );
+    }
+
+    if (row.edges.isEmpty) {
+      canvas.drawLine(
+        _point(row.lane, midY),
+        _point(row.lane, bottomY),
+        Paint()
+          ..color = lineColor
+          ..strokeWidth = 1.4
+          ..style = PaintingStyle.stroke,
+      );
+    } else {
+      for (final edge in row.edges) {
+        final paint = Paint()
+          ..color = _colorFor(edge.toLane)
+          ..strokeWidth = 1.8
+          ..style = PaintingStyle.stroke;
+        final start = _point(row.lane, midY);
+        final end = _point(edge.toLane, bottomY);
+        if (edge.fromLane == edge.toLane) {
+          canvas.drawLine(start, end, paint);
+        } else {
+          final path = Path()
+            ..moveTo(start.dx, start.dy)
+            ..cubicTo(
+              start.dx,
+              start.dy + (end.dy - start.dy) * 0.45,
+              end.dx,
+              end.dy - (end.dy - start.dy) * 0.45,
+              end.dx,
+              end.dy,
+            );
+          canvas.drawPath(path, paint);
+        }
+      }
+    }
+
+    canvas.drawCircle(
+      _point(row.lane, midY),
+      3.4,
+      Paint()..color = Colors.white,
+    );
+    canvas.drawCircle(
+      _point(row.lane, midY),
+      2.4,
+      commitPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _HistoryGraphPainter oldDelegate) {
+    return oldDelegate.row != row ||
+        oldDelegate.lineColor != lineColor ||
+        oldDelegate.colors != colors;
   }
 }
 

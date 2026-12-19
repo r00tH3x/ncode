@@ -98,6 +98,7 @@ class GitCommitInfo {
     required this.email,
     required this.time,
     this.parent,
+    this.parents = const <String>[],
   });
 
   final String hash;
@@ -106,9 +107,47 @@ class GitCommitInfo {
   final String author;
   final String email;
   final DateTime time;
+
+  /// Induk pertama (kompatibel dengan `git log --first-parent`).
   final String? parent;
 
+  /// Semua induk commit, termasuk induk kedua dan seterusnya untuk merge.
+  final List<String> parents;
+
   String get shortHash => hash.length > 7 ? hash.substring(0, 7) : hash;
+}
+
+/// Satu entri stash (setara `git stash list`).
+class GitStashEntry {
+  const GitStashEntry({
+    required this.index,
+    required this.hash,
+    required this.branch,
+    required this.message,
+    required this.time,
+  });
+
+  /// Posisi stash, sama dengan `stash@{index}` (0 paling baru).
+  final int index;
+  final String hash;
+  final String branch;
+  final String message;
+  final DateTime time;
+
+  String get shortHash => hash.length > 7 ? hash.substring(0, 7) : hash;
+}
+
+/// Ringkasan pembersihan objek Git LFS lokal.
+class GitLfsPruneResult {
+  const GitLfsPruneResult({
+    required this.removed,
+    required this.bytesFreed,
+    required this.kept,
+  });
+
+  final int removed;
+  final int bytesFreed;
+  final int kept;
 }
 
 /// Satu branch lokal.
@@ -899,6 +938,357 @@ class GitRepository {
     await _writeIndex(tree);
   }
 
+  File get _stashRefLogFile => File('$gitPath/logs/refs/stash');
+
+  /// Menyimpan semua perubahan (tracked, opsional untracked) ke stash lalu
+  /// mengembalikan working tree + index ke HEAD.
+  ///
+  /// Format commit stash mengikuti Git asli (commit tree working tree dengan
+  /// induk HEAD + commit index), sehingga `git stash list/apply` tetap membaca
+  /// entri yang dibuat Ncode.
+  Future<GitStashEntry> createStash({
+    String? message,
+    bool includeUntracked = false,
+  }) async {
+    if (await mergeState() != null) {
+      throw const GitMergeConflictPending(
+        'Selesaikan atau batalkan merge dulu sebelum stash.',
+      );
+    }
+    final head = await headCommit();
+    if (head == null) {
+      throw const GitObjectException('Belum ada commit untuk di-stash');
+    }
+    final changes = await status();
+    final hasTrackedChanges =
+        changes.staged.isNotEmpty || changes.unstaged.isNotEmpty;
+    if (!hasTrackedChanges &&
+        (!includeUntracked || changes.untracked.isEmpty)) {
+      throw const GitObjectException('Tidak ada perubahan untuk di-stash');
+    }
+    final headTree = await _flattenEntries((await readCommit(head)).tree);
+    final index = await _indexEntries();
+    final tracked = <String>{...headTree.keys, ...index.keys};
+    final working = await _scanWorkingTree(
+      writeObjects: true,
+      trackedPaths: tracked,
+      cachedEntries: index,
+      hashUntracked: includeUntracked,
+    );
+    if (!includeUntracked) {
+      working.removeWhere((path, _) => !tracked.contains(path));
+    }
+    final workingTree = await _writeTree(working);
+    final indexTree = await _writeTree(index);
+
+    final branch = await currentBranch();
+    final user = await _readUser();
+    final now = DateTime.now();
+    final offset = _formatOffset(now.timeZoneOffset);
+    final seconds = now.millisecondsSinceEpoch ~/ 1000;
+    final headInfo = await readCommit(head);
+    final subject = headInfo.message.split('\n').first;
+    final headShort = head.length > 7 ? head.substring(0, 7) : head;
+    final customMessage = message?.trim() ?? '';
+    final reflogMessage = customMessage.isNotEmpty
+        ? 'On $branch: $customMessage'
+        : 'WIP on $branch: $headShort $subject';
+
+    Future<String> writeStashCommit(
+      String tree,
+      List<String> parents,
+      String commitMessage,
+    ) async {
+      final buffer = StringBuffer()..write('tree $tree\n');
+      for (final parentHash in parents) {
+        buffer.write('parent $parentHash\n');
+      }
+      buffer
+        ..write('author ${user.name} <${user.email}> $seconds $offset\n')
+        ..write('committer ${user.name} <${user.email}> $seconds $offset\n')
+        ..write('\n')
+        ..write(commitMessage)
+        ..write('\n');
+      return _writeObject('commit', utf8.encode(buffer.toString()));
+    }
+
+    final indexCommit = await writeStashCommit(
+      indexTree,
+      <String>[head],
+      'index on $branch: $headShort $subject',
+    );
+    final stashCommit = await writeStashCommit(
+      workingTree,
+      <String>[head, indexCommit],
+      reflogMessage,
+    );
+
+    final oldTip = await _readRef('refs/stash') ?? ('0' * 40);
+    await _writeRef('refs/stash', stashCommit);
+    await _appendStashRefLog(
+      oldTip: oldTip,
+      newTip: stashCommit,
+      name: user.name,
+      email: user.email,
+      seconds: seconds,
+      offset: offset,
+      message: reflogMessage,
+    );
+
+    // Kembalikan working tree + index ke HEAD. Path yang tidak ada di HEAD
+    // (file baru yang ikut di-stash) dihapus karena sudah tersimpan.
+    for (final path in working.keys) {
+      if (headTree.containsKey(path)) {
+        continue;
+      }
+      await _deleteWorkingPath(path);
+      await _removeEmptyParents(Directory('$rootPath/$path').parent);
+    }
+    await _checkoutTree(headTree, force: true);
+    await _writeIndex(headTree);
+
+    return GitStashEntry(
+      index: 0,
+      hash: stashCommit,
+      branch: branch,
+      message: reflogMessage,
+      time: now,
+    );
+  }
+
+  /// Daftar stash, indeks 0 paling baru (setara `git stash list`).
+  Future<List<GitStashEntry>> stashList() async {
+    final lines = await _readStashRefLogLines();
+    final entries = <GitStashEntry>[];
+    for (var i = lines.length - 1; i >= 0; i--) {
+      final parsed = _parseStashRefLogLine(lines[i]);
+      if (parsed == null) {
+        continue;
+      }
+      final branchMatch =
+          RegExp(r'^(?:WIP on|On) ([^:]+):').firstMatch(parsed.message);
+      entries.add(
+        GitStashEntry(
+          index: entries.length,
+          hash: parsed.newHash,
+          branch: branchMatch?.group(1)?.trim() ?? '',
+          message: parsed.message,
+          time: parsed.time,
+        ),
+      );
+    }
+    return entries;
+  }
+
+  /// Menerapkan perubahan dari stash ke working tree tanpa menghapus entrinya.
+  ///
+  /// Perubahan dihitung relatif terhadap induk stash (HEAD saat stash dibuat),
+  /// lalu digabung hanya bila file di HEAD sekarang belum berubah sejak itu.
+  Future<void> applyStash(int index) async {
+    if (await mergeState() != null) {
+      throw const GitMergeConflictPending(
+        'Selesaikan atau batalkan merge dulu sebelum menerapkan stash.',
+      );
+    }
+    final entries = await stashList();
+    if (index < 0 || index >= entries.length) {
+      throw GitObjectException(
+        'Stash tidak ditemukan: {index}',
+        <String, Object?>{'index': index},
+      );
+    }
+    final commit = await readCommit(entries[index].hash);
+    final stashTree = await _flattenEntries(commit.tree);
+    final changes = await status();
+    final untrackedOverlap = changes.untracked.any(
+      (entry) => stashTree.containsKey(entry.path),
+    );
+    if (changes.staged.isNotEmpty ||
+        changes.unstaged.isNotEmpty ||
+        untrackedOverlap) {
+      throw const GitWorkingTreeDirty(
+        'Working tree belum bersih. Commit atau stash perubahan dulu sebelum '
+        'menerapkan stash.',
+      );
+    }
+    final currentIndex = await _indexEntries();
+    final head = await headCommit();
+    final currentTree = head == null
+        ? <String, _GitFileEntry>{}
+        : await _flattenEntries((await readCommit(head)).tree);
+    final baseTree = commit.parents.isNotEmpty &&
+            await hasObject(commit.parents.first)
+        ? await _flattenEntries((await readCommit(commit.parents.first)).tree)
+        : <String, _GitFileEntry>{};
+    final stashIndexTree =
+        commit.parents.length >= 2 && await hasObject(commit.parents[1])
+            ? await _flattenEntries((await readCommit(commit.parents[1])).tree)
+            : <String, _GitFileEntry>{};
+
+    bool same(_GitFileEntry? a, _GitFileEntry? b) {
+      if (a == null || b == null) {
+        return a == null && b == null;
+      }
+      return a.sameAs(b);
+    }
+
+    // Validasi dulu sebelum menulis apa pun ke working tree/index.
+    final pathsToTouch = <String>{
+      for (final path in <String>{...stashTree.keys, ...baseTree.keys})
+        if (!same(stashTree[path], baseTree[path])) path,
+      for (final path in <String>{...stashIndexTree.keys, ...baseTree.keys})
+        if (!same(stashIndexTree[path], baseTree[path])) path,
+    };
+    final conflicts = <String>[];
+    for (final path in pathsToTouch) {
+      final current = currentTree[path] ?? currentIndex[path];
+      final base = baseTree[path];
+      final workingChanged = !same(stashTree[path], base);
+      final indexChanged = !same(stashIndexTree[path], base);
+      if (workingChanged) {
+        if (!same(current, stashTree[path]) && !same(current, base)) {
+          conflicts.add(path);
+        }
+      } else if (indexChanged &&
+          !same(current, stashIndexTree[path]) &&
+          !same(current, base)) {
+        conflicts.add(path);
+      }
+    }
+    if (conflicts.isNotEmpty) {
+      conflicts.sort();
+      throw GitObjectException(
+        'File "{path}" sudah berubah sejak stash dibuat. Commit atau buang '
+        'perubahan itu dulu sebelum menerapkan stash.',
+        <String, Object?>{'path': conflicts.first},
+      );
+    }
+
+    final attributes = await _lfsAttributesForEntries(stashTree);
+    final newIndex = Map<String, _GitFileEntry>.of(currentIndex);
+    for (final path in pathsToTouch) {
+      final current = currentTree[path] ?? currentIndex[path];
+      final base = baseTree[path];
+      final desiredWorking = stashTree[path];
+      final desiredIndex = stashIndexTree[path];
+      final workingChanged = !same(desiredWorking, base);
+      final indexChanged = !same(desiredIndex, base);
+
+      if (workingChanged) {
+        if (same(current, desiredWorking)) {
+          // Snapshot working tree sudah sama (misalnya sudah di-commit).
+          continue;
+        }
+        if (desiredWorking == null) {
+          await _deleteWorkingPath(path);
+          await _removeEmptyParents(Directory('$rootPath/$path').parent);
+        } else {
+          await _writeWorkingEntry(
+            path,
+            desiredWorking,
+            attributes: attributes,
+          );
+        }
+        if (indexChanged) {
+          if (desiredIndex == null) {
+            newIndex.remove(path);
+          } else {
+            newIndex[path] = desiredIndex;
+          }
+        }
+      } else if (indexChanged && !same(current, desiredIndex)) {
+        if (desiredIndex == null) {
+          newIndex.remove(path);
+        } else {
+          newIndex[path] = desiredIndex;
+        }
+      }
+    }
+    await _writeIndex(newIndex);
+  }
+
+  /// Menerapkan lalu menghapus satu entri stash.
+  Future<void> popStash(int index) async {
+    await applyStash(index);
+    await dropStash(index);
+  }
+
+  /// Menghapus satu entri stash tanpa menerapkannya.
+  Future<void> dropStash(int index) async {
+    final lines = await _readStashRefLogLines();
+    if (index < 0 || index >= lines.length) {
+      throw GitObjectException(
+        'Stash tidak ditemukan: {index}',
+        <String, Object?>{'index': index},
+      );
+    }
+    lines.removeAt(lines.length - 1 - index);
+    if (lines.isEmpty) {
+      await _deleteRef('refs/stash');
+      final file = _stashRefLogFile;
+      if (await file.exists()) {
+        await file.delete();
+      }
+      return;
+    }
+    final tip = _parseStashRefLogLine(lines.last)!.newHash;
+    await _writeRef('refs/stash', tip);
+    await _stashRefLogFile.writeAsString('${lines.join('\n')}\n', flush: true);
+  }
+
+  /// Menghapus semua entri stash.
+  Future<void> clearStashes() async {
+    await _deleteRef('refs/stash');
+    final file = _stashRefLogFile;
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
+
+  Future<List<String>> _readStashRefLogLines() async {
+    final file = _stashRefLogFile;
+    if (!await file.exists()) {
+      return <String>[];
+    }
+    final lines = await file.readAsLines();
+    return lines.where((line) => _parseStashRefLogLine(line) != null).toList();
+  }
+
+  static ({String newHash, String message, DateTime time})?
+      _parseStashRefLogLine(String line) {
+    final tab = line.indexOf('\t');
+    final meta = (tab < 0 ? line : line.substring(0, tab)).trim();
+    final message = tab < 0 ? '' : line.substring(tab + 1);
+    final tokens = meta.split(RegExp(r'\s+'));
+    if (tokens.length < 4 || !_validHash(tokens[1])) {
+      return null;
+    }
+    final seconds = int.tryParse(tokens[tokens.length - 2]);
+    if (seconds == null) {
+      return null;
+    }
+    return (
+      newHash: tokens[1],
+      message: message,
+      time: DateTime.fromMillisecondsSinceEpoch(seconds * 1000),
+    );
+  }
+
+  Future<void> _appendStashRefLog({
+    required String oldTip,
+    required String newTip,
+    required String name,
+    required String email,
+    required int seconds,
+    required String offset,
+    required String message,
+  }) async {
+    final file = _stashRefLogFile;
+    await file.parent.create(recursive: true);
+    final line = '$oldTip $newTip $name <$email> $seconds $offset\t$message\n';
+    await file.writeAsString(line, mode: FileMode.append, flush: true);
+  }
+
   /// Riwayat commit terbaru, mengikuti rantai `parent`.
   Future<List<GitCommitInfo>> log({int limit = 50}) async {
     final commits = <GitCommitInfo>[];
@@ -928,6 +1318,57 @@ class GitRepository {
       current = commit.parent;
     }
     return commits;
+  }
+
+  /// Riwayat semua branch/tag lokal (bukan hanya first-parent HEAD) untuk
+  /// digambar sebagai grafik. Diurutkan dari commit terbaru.
+  Future<List<GitCommitInfo>> logGraph({int limit = 80}) async {
+    final shallow = await shallowCommits();
+    final seen = <String>{};
+    final queue = <GitCommitInfo>[];
+
+    Future<void> addRoot(String? hash) async {
+      if (hash == null || !_validHash(hash) || !seen.add(hash)) {
+        return;
+      }
+      if (!await hasObject(hash)) {
+        return;
+      }
+      final object = await readRawObject(hash);
+      if (object.type == 'tag') {
+        final target = _headerValue(object.data, 'object ');
+        if (target != null && _validHash(target)) {
+          await addRoot(target);
+        }
+        return;
+      }
+      if (object.type != 'commit') {
+        return;
+      }
+      queue.add(await readCommit(hash));
+    }
+
+    await addRoot(await headCommit());
+    for (final ref in await refsUnder('refs/heads/')) {
+      await addRoot(await refHash(ref));
+    }
+    for (final ref in await refsUnder('refs/tags/')) {
+      await addRoot(await refHash(ref));
+    }
+
+    final result = <GitCommitInfo>[];
+    while (queue.isNotEmpty && result.length < limit) {
+      queue.sort((a, b) => b.time.compareTo(a.time));
+      final commit = queue.removeAt(0);
+      result.add(commit);
+      if (shallow.contains(commit.hash)) {
+        continue;
+      }
+      for (final parent in commit.parents) {
+        await addRoot(parent);
+      }
+    }
+    return result;
   }
 
   /// Commit yang mengubah [path], terbaru lebih dulu.
@@ -991,6 +1432,7 @@ class GitRepository {
     }
     String? tree;
     String? parent;
+    final parents = <String>[];
     var author = '';
     String email = '';
     var time = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
@@ -998,7 +1440,11 @@ class GitRepository {
       if (line.startsWith('tree ')) {
         tree = line.substring(5).trim();
       } else if (line.startsWith('parent ')) {
-        parent ??= line.substring(7).trim();
+        final value = line.substring(7).trim();
+        if (_validHash(value)) {
+          parent ??= value;
+          parents.add(value);
+        }
       } else if (line.startsWith('author ')) {
         final parsed = _parseIdentity(line.substring(7));
         author = parsed.$1;
@@ -1020,6 +1466,7 @@ class GitRepository {
       email: email,
       time: time,
       parent: parent,
+      parents: List<String>.unmodifiable(parents),
     );
   }
 
@@ -1335,6 +1782,110 @@ class GitRepository {
       restored++;
     }
     return restored;
+  }
+
+  /// Path yang dilacak Git LFS di commit terakhir (untuk daftar kunci).
+  Future<List<String>> lfsTrackedPaths() async {
+    final head = await _headEntries();
+    if (head.isEmpty) {
+      return const <String>[];
+    }
+    final attributes = await _lfsAttributesForEntries(head);
+    if (attributes.isEmpty) {
+      return const <String>[];
+    }
+    final paths = <String>[];
+    for (final entry in head.entries) {
+      if (entry.value.mode == '120000' || !attributes.isLfsPath(entry.key)) {
+        continue;
+      }
+      final bytes = (await _readObject(entry.value.hash)).data;
+      if (parseGitLfsPointerBytes(bytes) != null) {
+        paths.add(entry.key);
+      }
+    }
+    return paths..sort();
+  }
+
+  /// Menghapus objek LFS lokal yang tidak lagi dirujuk ref mana pun atau
+  /// staging area (setara `git lfs prune`).
+  Future<GitLfsPruneResult> pruneLfsObjects() async {
+    final roots = <String>{};
+    for (final ref in await refsUnder('refs/')) {
+      final hash = await refHash(ref);
+      if (hash != null) {
+        roots.add(hash);
+      }
+    }
+    final keep = <String>{};
+    if (roots.isNotEmpty) {
+      for (final ref in await lfsObjectsInObjects(roots)) {
+        keep.add(ref.digest);
+      }
+    }
+    final indexPaths = (await _indexEntries()).keys.toList();
+    if (indexPaths.isNotEmpty) {
+      for (final ref in await lfsObjectsForPaths(indexPaths)) {
+        keep.add(ref.digest);
+      }
+    }
+
+    final objectsDir = Directory('$gitPath/lfs/objects');
+    if (!await objectsDir.exists()) {
+      return GitLfsPruneResult(
+        removed: 0,
+        bytesFreed: 0,
+        kept: keep.length,
+      );
+    }
+    final basePath = objectsDir.absolute.path;
+    var removed = 0;
+    var bytesFreed = 0;
+    final directories = <Directory>[];
+    await for (final entity in objectsDir.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      if (entity is Directory) {
+        directories.add(entity);
+        continue;
+      }
+      if (entity is! File) {
+        continue;
+      }
+      final absolute = entity.absolute.path;
+      final relative =
+          absolute.substring(basePath.length + 1).replaceAll('\\', '/');
+      final parts = relative.split('/');
+      if (parts.length < 3) {
+        continue;
+      }
+      // Layout: objects/aa/bb/<digest lengkap>.
+      final digest = parts.sublist(2).join();
+      if (!isValidGitLfsDigest(digest) || keep.contains(digest)) {
+        continue;
+      }
+      final size = await entity.length();
+      await entity.delete();
+      removed++;
+      bytesFreed += size;
+    }
+    // Hapus folder kosong dari yang paling dalam.
+    directories.sort((a, b) => b.path.length.compareTo(a.path.length));
+    for (final directory in directories) {
+      try {
+        if (await directory.exists() && await directory.list().isEmpty) {
+          await directory.delete();
+        }
+      } catch (_) {
+        // Folder yang masih dipakai atau gagal dihapus dibiarkan.
+      }
+    }
+    return GitLfsPruneResult(
+      removed: removed,
+      bytesFreed: bytesFreed,
+      kept: keep.length,
+    );
   }
 
   Future<List<GitLfsObjectRef>> _lfsRefsInTree(String tree) async {

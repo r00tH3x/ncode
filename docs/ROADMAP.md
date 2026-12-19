@@ -6,7 +6,7 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.36.1)
+## 1. Status sekarang (v1.37.0)
 
 Sudah jalan di source:
 
@@ -200,7 +200,7 @@ Kisaran **Rp 39.000–59.000** (promo launch Rp 29.000):
 - semua tema + tema kustom
 - multi-workspace + impor folder SAF native
 - **ganti massal di seluruh proyek** (bukan cuma cari)
-- Integrasi Git lanjutan (SSH agent, alur PR, Git LFS lock/prune)
+- Git lanjutan (stash, alur PR, Git LFS lock/prune, grafik riwayat)
 - plugin deklaratif (tema/snippet/template)
 
 ### Pro+ / Langganan (fitur server)
@@ -772,8 +772,13 @@ memakainya.
     objek `.git/lfs/objects`, batch API unduh/unggah/verifikasi (SHA-256),
     unduh ulang dari editor, integrasi clone/pull/push/tag, konflik merge LFS
     manual, dan proteksi header saat redirect lintas host.
-32. **v2.0 "Git lanjutan"** — SSH agent, alur PR, dan Git LFS lock/prune.
-33. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+32. **v1.37 "Git lanjutan"** — stash (simpan/terapkan/pop/hapus), alur
+    Pull/Merge Request GitHub/GitLab lewat API dengan token tersimpan, Git LFS
+    lock/unlock + prune objek lokal, dan grafik riwayat branch/merge sederhana.
+    SSH agent tetap ditunda karena tidak praktis di Android.
+33. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
+    dan plugin tahap lanjut.
+34. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -788,7 +793,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.36.1+55` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.37.0+56` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
@@ -820,9 +825,10 @@ memakainya.
 5. Rapikan signing + CI + rilis **closed testing**.
 6. Kumpulkan feedback, baru tentukan fitur Pro.
 
-Kalau sudah ada 100+ penguji aktif, baru masuk AI/plugin dan Git lanjutan
-(SSH agent, alur PR). Membangun plugin system sebelum ada pengguna
-biasanya membuang waktu.
+Kalau sudah ada 100+ penguji aktif, baru masuk AI dan plugin tahap lanjut.
+SSH agent tetap ditunda; alur PR dan Git LFS lock/prune sudah tersedia
+sejak v1.37. Membangun plugin system sebelum ada pengguna biasanya membuang
+waktu.
 
 ---
 

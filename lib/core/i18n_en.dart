@@ -1741,4 +1741,140 @@ const Map<String, String> kEnglishText = <String, String>{
           'download.',
   'File ini bukan file yang dilacak Git LFS di commit terakhir.':
       'This file is not tracked by Git LFS in the latest commit.',
+  'Belum ada file LFS di commit terakhir. Tandai pola di .gitattributes dan commit file untuk memakai LFS.':
+      'There are no LFS files in the latest commit. Mark patterns in .gitattributes and commit files to use LFS.',
+  'Bersihkan objek LFS': 'Clean up LFS objects',
+  'Bersihkan objek LFS lokal?': 'Clean up local LFS objects?',
+  'Branch sumber: {head}': 'Source branch: {head}',
+  'Branch tujuan (base)': 'Target branch (base)',
+  'Buat Pull Request…': 'Create Pull Request…',
+  'Buka kunci': 'Unlock',
+  'Buka paksa': 'Force unlock',
+  'Buka paksa kunci LFS?': 'Force unlock LFS lock?',
+  'Daftar stash ({count})': 'Stash list ({count})',
+  'Deskripsi': 'Description',
+  'Draft': 'Draft',
+  'Entri stash "{message}" akan dihapus dan tidak bisa diterapkan lagi lewat stash.':
+      'The stash entry "{message}" will be deleted and can no longer be applied from stash.',
+  'File {path} dikunci di remote': 'File {path} locked on remote',
+  'Git LFS': 'Git LFS',
+  'Hapus semua': 'Delete all',
+  'Hapus semua stash?': 'Delete all stashes?',
+  'Hapus stash': 'Delete stash',
+  'Hapus stash?': 'Delete stash?',
+  'Ikut sertakan {count} file belum dilacak': 'Include {count} untracked files',
+  'Judul': 'Title',
+  'Kunci LFS di remote ({count})': 'LFS locks on remote ({count})',
+  'Kunci di remote': 'Locks on remote',
+  'Kunci file "{path}" milik {owner} akan dibuka paksa. Perubahan orang lain bisa tertimpa bila mereka mengunggah file yang sama.':
+      'The lock on "{path}" owned by {owner} will be force unlocked. Other people\'s changes may be overwritten if they upload the same file.',
+  'Kunci file LFS': 'Lock LFS file',
+  'Kunci file di remote agar tidak ditimpa orang lain, lalu bersihkan objek lokal yang tidak lagi dirujuk.':
+      'Lock files on the remote to keep others from overwriting them, then clean up local objects that are no longer referenced.',
+  'Kunci {path} dibuka': 'Lock on {path} released',
+  'Membersihkan objek LFS lokal…': 'Cleaning up local LFS objects…',
+  'Membuka kunci LFS…': 'Unlocking LFS…',
+  'Memuat kunci LFS…': 'Loading LFS locks…',
+  'Mengirim Pull Request ke {provider}…': 'Sending Pull Request to {provider}…',
+  'Mengunci file LFS…': 'Locking LFS file…',
+  'Objek LFS dihapus: {count} ({bytes} byte)':
+      'LFS objects removed: {count} ({bytes} bytes)',
+  'Objek LFS yang tidak lagi dirujuk riwayat branch/tag atau file ter-stage akan dihapus dari penyimpanan lokal. Isi file di working tree tidak berubah.':
+      'LFS objects no longer referenced by branch/tag history or staged files will be removed from local storage. The contents of files in the working tree are unchanged.',
+  'Pemilik: {owner}': 'Owner: {owner}',
+  'Permintaan #{number} dibuat di {provider}.':
+      'Request #{number} was created on {provider}.',
+  'Permintaan dikirim lewat API {provider} memakai token tersimpan. Pastikan branch {head} sudah di-push.':
+      'The request is sent through the {provider} API using the stored token. Make sure branch {head} has been pushed.',
+  'Perubahan disimpan ke stash': 'Changes saved to stash',
+  'Perubahan yang disimpan akan dikembalikan ke kondisi commit terakhir.':
+      'The saved changes will be reverted to the latest commit state.',
+  'Pesan stash (opsional)': 'Stash message (optional)',
+  'Salin tautan': 'Copy link',
+  'Semua stash dihapus': 'All stashes deleted',
+  'Simpan ke stash': 'Save to stash',
+  'Simpan ke stash…': 'Save to stash…',
+  'Stash ({count})': 'Stash ({count})',
+  'Stash dihapus': 'Stash deleted',
+  'Stash diterapkan': 'Stash applied',
+  'Stash diterapkan dan dihapus': 'Stash applied and deleted',
+  'Terapkan': 'Apply',
+  'Terapkan & hapus (pop)': 'Apply & delete (pop)',
+  'Tidak ada kunci LFS di remote': 'There are no LFS locks on the remote',
+  'Token GitHub/GitLab belum diatur untuk remote ini.':
+      'The GitHub/GitLab token has not been set for this remote.',
+  '{count} entri stash akan dihapus dan tidak bisa diterapkan lagi lewat stash.':
+      '{count} stash entries will be deleted and can no longer be applied from stash.',
+  '{count} file dilacak': '{count} tracked files',
+  'Selesaikan atau batalkan merge dulu sebelum stash.':
+      'Finish or abort the merge before stashing.',
+  'Belum ada commit untuk di-stash': 'There is no commit to stash yet',
+  'Tidak ada perubahan untuk di-stash': 'There are no changes to stash',
+  'Selesaikan atau batalkan merge dulu sebelum menerapkan stash.':
+      'Finish or abort the merge before applying a stash.',
+  'Stash tidak ditemukan: {index}': 'Stash not found: {index}',
+  'Working tree belum bersih. Commit atau stash perubahan dulu sebelum menerapkan stash.':
+      'The working tree is not clean. Commit or stash changes before applying a stash.',
+  'Balasan daftar kunci Git LFS tidak valid.':
+      'The Git LFS lock list response is invalid.',
+  'Path file yang akan dikunci tidak boleh kosong.':
+      'The path of the file to lock cannot be empty.',
+  'File {path} sudah dikunci di remote{detail}.':
+      'File {path} is already locked on the remote{detail}.',
+  'Server Git LFS tidak mengembalikan data kunci.':
+      'The Git LFS server did not return lock data.',
+  'Data kunci Git LFS dari server tidak lengkap.':
+      'The Git LFS lock data from the server is incomplete.',
+  'ID kunci Git LFS tidak boleh kosong.':
+      'The Git LFS lock ID cannot be empty.',
+  'Remote Git belum diatur. Atur URL dan token dulu untuk mengelola kunci LFS.':
+      'The Git remote is not configured yet. Set the URL and token before managing LFS locks.',
+  'Remote Git belum diatur. Atur URL dan token dulu untuk mengunci file LFS.':
+      'The Git remote is not configured yet. Set the URL and token before locking an LFS file.',
+  'Remote Git belum diatur. Atur URL dan token dulu untuk membuka kunci LFS.':
+      'The Git remote is not configured yet. Set the URL and token before unlocking LFS.',
+  'Remote ini bukan GitHub atau GitLab. Alur Pull Request hanya mendukung keduanya.':
+      'This remote is not GitHub or GitLab. The Pull Request flow only supports both.',
+  'Judul Pull Request tidak boleh kosong.':
+      'The Pull Request title cannot be empty.',
+  'Branch tujuan dan branch sumber Pull Request wajib diisi.':
+      'The Pull Request target branch and source branch are required.',
+  'Branch tujuan dan branch sumber tidak boleh sama.':
+      'The target branch and source branch cannot be the same.',
+  'Balasan GitHub untuk Pull Request tidak valid.':
+      'The GitHub Pull Request response is invalid.',
+  'GitHub tidak mengembalikan tautan Pull Request.':
+      'GitHub did not return a Pull Request link.',
+  'Balasan GitLab untuk Merge Request tidak valid.':
+      'The GitLab Merge Request response is invalid.',
+  'GitLab tidak mengembalikan tautan Merge Request.':
+      'GitLab did not return a Merge Request link.',
+  'Server {provider} mengalihkan permintaan tanpa alamat tujuan (HTTP {status}).':
+      'The {provider} server redirected the request without a destination (HTTP {status}).',
+  'Server terlalu sering mengalihkan permintaan Pull Request.':
+      'The server redirected the Pull Request request too many times.',
+  'Koneksi ke server hosting habis waktu. Periksa jaringan lalu coba lagi.':
+      'The connection to the hosting server timed out. Check your network and try again.',
+  'Koneksi aman ke server hosting gagal: {detail}':
+      'The secure connection to the hosting server failed: {detail}',
+  'Tidak dapat terhubung ke server hosting: {detail}':
+      'Could not connect to the hosting server: {detail}',
+  'Komunikasi dengan server hosting gagal: {detail}':
+      'Communication with the hosting server failed: {detail}',
+  'Balasan server hosting terlalu besar untuk diproses.':
+      'The hosting server response is too large to process.',
+  'Balasan server hosting bukan JSON yang valid.':
+      'The hosting server response is not valid JSON.',
+  'Autentikasi {provider} gagal atau token tidak punya izin (HTTP {status}). Periksa token di Pengaturan remote.':
+      '{provider} authentication failed or the token lacks permission (HTTP {status}). Check the token in Remote settings.',
+  '{provider}: repositori atau branch tidak ditemukan (HTTP 404){detail}.':
+      '{provider}: repository or branch not found (HTTP 404){detail}.',
+  '{provider} menolak Pull Request (HTTP {status}){detail}.':
+      '{provider} rejected the Pull Request (HTTP {status}){detail}.',
+  '{provider} mengembalikan HTTP {status}{detail}.':
+      '{provider} returned HTTP {status}{detail}.',
+  'File "{path}" sudah berubah sejak stash dibuat. Commit atau buang '
+          'perubahan itu dulu sebelum menerapkan stash.':
+      'File "{path}" has changed since the stash was created. Commit or '
+          'discard that change before applying the stash.',
 };

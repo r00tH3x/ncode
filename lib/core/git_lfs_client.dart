@@ -39,6 +39,34 @@ class GitLfsAction {
   final Map<String, String> headers;
 }
 
+/// Satu kunci file Git LFS di server (setara `git lfs locks`).
+class GitLfsLock {
+  const GitLfsLock({
+    required this.id,
+    required this.path,
+    this.owner = '',
+    this.lockedAt,
+  });
+
+  factory GitLfsLock.fromJson(Map<dynamic, dynamic> json) {
+    final rawTime = json['locked_at'];
+    final rawOwner = json['owner'];
+    final owner =
+        rawOwner is Map ? '${rawOwner['name'] ?? ''}' : '${rawOwner ?? ''}';
+    return GitLfsLock(
+      id: '${json['id'] ?? ''}'.trim(),
+      path: '${json['path'] ?? ''}'.trim(),
+      owner: owner.trim(),
+      lockedAt: rawTime is String ? DateTime.tryParse(rawTime) : null,
+    );
+  }
+
+  final String id;
+  final String path;
+  final String owner;
+  final DateTime? lockedAt;
+}
+
 class _GitLfsBatchObject {
   const _GitLfsBatchObject({
     required this.ref,
@@ -116,6 +144,16 @@ class GitLfsClient {
   }
 
   Uri get batchUri => batchUriForRemote(remoteUrl);
+
+  /// Endpoint lock API (`<remote>/info/lfs/locks`).
+  static Uri locksUriForRemote(String remoteInput) {
+    final batch = batchUriForRemote(remoteInput);
+    return batch.replace(
+      path: batch.path.replaceFirst(RegExp(r'/objects/batch$'), '/locks'),
+    );
+  }
+
+  Uri get locksUri => locksUriForRemote(remoteUrl);
 
   void close() {
     if (_ownsClient) {
@@ -277,6 +315,142 @@ class GitLfsClient {
       uploaded: uploaded,
       skipped: skipped,
       bytes: bytesSent,
+    );
+  }
+
+  /// Semua kunci LFS di remote (mengikuti `next_cursor` sampai habis).
+  Future<List<GitLfsLock>> listLocks({String? path, String? ref}) async {
+    final locks = <GitLfsLock>[];
+    String? cursor;
+    for (var page = 0; page < 20; page++) {
+      final query = <String, String>{
+        if (path != null && path.trim().isNotEmpty) 'path': path.trim(),
+        if (ref != null && ref.trim().isNotEmpty) 'ref': ref.trim(),
+        if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+      };
+      final uri = locksUri.replace(
+        queryParameters: query.isEmpty ? null : query,
+      );
+      final response = await _send(
+        method: 'GET',
+        uri: uri,
+        headers: const <String, String>{
+          HttpHeaders.acceptHeader: _mediaType,
+        },
+        includeRemoteAuth: true,
+        maxResponseBytes: _maxBatchResponseBytes,
+      );
+      final decoded = _decodeJson(response.bytes);
+      if (decoded is! Map) {
+        throw const GitRemoteException(
+          'Balasan daftar kunci Git LFS tidak valid.',
+        );
+      }
+      final rawLocks = decoded['locks'];
+      if (rawLocks is List) {
+        for (final raw in rawLocks) {
+          if (raw is Map) {
+            final lock = GitLfsLock.fromJson(raw);
+            if (lock.id.isNotEmpty || lock.path.isNotEmpty) {
+              locks.add(lock);
+            }
+          }
+        }
+      }
+      final next = decoded['next_cursor'];
+      if (next is! String || next.trim().isEmpty) {
+        break;
+      }
+      cursor = next.trim();
+    }
+    return locks;
+  }
+
+  /// Mengunci satu file LFS di remote (setara `git lfs lock`).
+  Future<GitLfsLock> createLock(String path, {String? ref}) async {
+    final cleanPath = path.trim();
+    if (cleanPath.isEmpty) {
+      throw const GitRemoteException(
+        'Path file yang akan dikunci tidak boleh kosong.',
+      );
+    }
+    final body = utf8.encode(
+      jsonEncode(<String, Object?>{
+        'path': cleanPath,
+        if (ref != null && ref.trim().isNotEmpty) 'ref': ref.trim(),
+      }),
+    );
+    final response = await _send(
+      method: 'POST',
+      uri: locksUri,
+      headers: const <String, String>{
+        HttpHeaders.acceptHeader: _mediaType,
+        HttpHeaders.contentTypeHeader: _mediaType,
+      },
+      body: Uint8List.fromList(body),
+      includeRemoteAuth: true,
+      acceptedStatuses: const <int>{200, 201, 409},
+    );
+    if (response.status == 409) {
+      var detail = '';
+      try {
+        final decoded = jsonDecode(utf8.decode(response.bytes));
+        if (decoded is Map) {
+          final lock = decoded['lock'];
+          final message = decoded['message'];
+          if (lock is Map && lock['owner'] is Map) {
+            final owner = (lock['owner'] as Map)['name'];
+            if (owner is String && owner.trim().isNotEmpty) {
+              detail = ', pemilik: ${owner.trim()}';
+            }
+          } else if (message is String && message.trim().isNotEmpty) {
+            detail = ': ${message.trim()}';
+          }
+        }
+      } catch (_) {
+        // Pakai pesan bawaan kalau balasan bukan JSON.
+      }
+      throw GitRemoteException(
+        'File {path} sudah dikunci di remote{detail}.',
+        <String, Object?>{'path': cleanPath, 'detail': detail},
+      );
+    }
+    final decoded = _decodeJson(response.bytes);
+    final rawLock = decoded is Map ? decoded['lock'] : null;
+    if (rawLock is! Map) {
+      throw const GitRemoteException(
+        'Server Git LFS tidak mengembalikan data kunci.',
+      );
+    }
+    final lock = GitLfsLock.fromJson(rawLock);
+    if (lock.id.isEmpty || lock.path.isEmpty) {
+      throw const GitRemoteException(
+        'Data kunci Git LFS dari server tidak lengkap.',
+      );
+    }
+    return lock;
+  }
+
+  /// Membuka kunci LFS (setara `git lfs unlock`, dengan [force] bila perlu).
+  Future<void> unlock(String id, {bool force = false}) async {
+    final cleanId = id.trim();
+    if (cleanId.isEmpty) {
+      throw const GitRemoteException('ID kunci Git LFS tidak boleh kosong.');
+    }
+    final uri = locksUri.replace(
+      path: '${locksUri.path}/${Uri.encodeComponent(cleanId)}/unlock',
+    );
+    final body = utf8.encode(jsonEncode(<String, Object?>{'force': force}));
+    await _send(
+      method: 'POST',
+      uri: uri,
+      headers: const <String, String>{
+        HttpHeaders.acceptHeader: _mediaType,
+        HttpHeaders.contentTypeHeader: _mediaType,
+      },
+      body: Uint8List.fromList(body),
+      includeRemoteAuth: true,
+      acceptedStatuses: const <int>{200, 204},
     );
   }
 
@@ -517,7 +691,7 @@ class GitLfsClient {
     int maxResponseBytes = 1024 * 1024 * 1024,
   }) async {
     var baseHeaders = <String, String>{
-      HttpHeaders.userAgentHeader: 'Ncode/1.36.1',
+      HttpHeaders.userAgentHeader: 'Ncode/1.37.0',
       ...headers,
     };
     if (includeRemoteAuth) {

@@ -2,6 +2,7 @@ import 'dart:isolate';
 
 import '../core/git_lfs.dart';
 import '../core/git_lfs_client.dart';
+import '../core/git_pull_request.dart';
 import '../core/git_remote.dart';
 import '../core/git_repository.dart';
 import '../core/ssh_profile.dart';
@@ -17,6 +18,166 @@ class GitWorker {
 
   static Future<GitStatus> status(String rootPath) {
     return Isolate.run(() => GitRepository(rootPath).status());
+  }
+
+  static Future<List<GitCommitInfo>> logGraph(
+    String rootPath, {
+    int limit = 80,
+  }) {
+    return Isolate.run(
+      () => GitRepository(rootPath).logGraph(limit: limit),
+    );
+  }
+
+  static Future<GitStashEntry> createStash(
+    String rootPath, {
+    String? message,
+    bool includeUntracked = false,
+  }) {
+    return Isolate.run(
+      () => GitRepository(rootPath).createStash(
+        message: message,
+        includeUntracked: includeUntracked,
+      ),
+    );
+  }
+
+  static Future<List<GitStashEntry>> stashList(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).stashList());
+  }
+
+  static Future<void> applyStash(String rootPath, int index) {
+    return Isolate.run(() => GitRepository(rootPath).applyStash(index));
+  }
+
+  static Future<void> popStash(String rootPath, int index) {
+    return Isolate.run(() => GitRepository(rootPath).popStash(index));
+  }
+
+  static Future<void> dropStash(String rootPath, int index) {
+    return Isolate.run(() => GitRepository(rootPath).dropStash(index));
+  }
+
+  static Future<void> clearStashes(String rootPath) {
+    return Isolate.run(() => GitRepository(rootPath).clearStashes());
+  }
+
+  static Future<List<String>> lfsTrackedPaths(String rootPath) {
+    return Isolate.run(
+      () => GitRepository(rootPath).lfsTrackedPaths(),
+    );
+  }
+
+  static Future<GitLfsPruneResult> pruneLfsObjects(String rootPath) {
+    return Isolate.run(
+      () => GitRepository(rootPath).pruneLfsObjects(),
+    );
+  }
+
+  static Future<List<GitLfsLock>> lfsLocks(
+    String rootPath,
+    GitRemoteCredentials credentials,
+  ) {
+    return Isolate.run(() async {
+      final repository = GitRepository(rootPath);
+      final rawUrl = await repository.remoteUrl();
+      if (rawUrl == null || rawUrl.trim().isEmpty) {
+        throw const GitRemoteException(
+          'Remote Git belum diatur. Atur URL dan token dulu untuk mengelola '
+          'kunci LFS.',
+        );
+      }
+      final client = GitLfsClient(
+        remoteUrl: normalizeGitRemoteUrl(rawUrl),
+        credentials: credentials,
+      );
+      try {
+        return await client.listLocks();
+      } finally {
+        client.close();
+      }
+    });
+  }
+
+  static Future<GitLfsLock> lfsLock(
+    String rootPath,
+    GitRemoteCredentials credentials,
+    String path,
+  ) {
+    return Isolate.run(() async {
+      final repository = GitRepository(rootPath);
+      final rawUrl = await repository.remoteUrl();
+      if (rawUrl == null || rawUrl.trim().isEmpty) {
+        throw const GitRemoteException(
+          'Remote Git belum diatur. Atur URL dan token dulu untuk mengunci '
+          'file LFS.',
+        );
+      }
+      final client = GitLfsClient(
+        remoteUrl: normalizeGitRemoteUrl(rawUrl),
+        credentials: credentials,
+      );
+      try {
+        return await client.createLock(path);
+      } finally {
+        client.close();
+      }
+    });
+  }
+
+  static Future<void> lfsUnlock(
+    String rootPath,
+    GitRemoteCredentials credentials,
+    String id, {
+    bool force = false,
+  }) {
+    return Isolate.run(() async {
+      final repository = GitRepository(rootPath);
+      final rawUrl = await repository.remoteUrl();
+      if (rawUrl == null || rawUrl.trim().isEmpty) {
+        throw const GitRemoteException(
+          'Remote Git belum diatur. Atur URL dan token dulu untuk membuka '
+          'kunci LFS.',
+        );
+      }
+      final client = GitLfsClient(
+        remoteUrl: normalizeGitRemoteUrl(rawUrl),
+        credentials: credentials,
+      );
+      try {
+        await client.unlock(id, force: force);
+      } finally {
+        client.close();
+      }
+    });
+  }
+
+  static Future<GitPullRequestResult> createPullRequest(
+    String remoteUrl,
+    GitRemoteCredentials credentials, {
+    required String title,
+    required String body,
+    required String base,
+    required String head,
+    bool draft = false,
+  }) {
+    return Isolate.run(() async {
+      final client = GitPullRequestClient(
+        remoteUrl: remoteUrl,
+        credentials: credentials,
+      );
+      try {
+        return await client.create(
+          title: title,
+          body: body,
+          base: base,
+          head: head,
+          draft: draft,
+        );
+      } finally {
+        client.close();
+      }
+    });
   }
 
   static Future<List<GitCommitInfo>> log(

@@ -173,6 +173,10 @@ sendiri).
   satu perubahan (`Renamed · from ...`) di status, staging, dan riwayat commit.
   **Clone dangkal (depth 1)** tersedia lewat pilihan di form clone, dan tombol
   **Ambil riwayat penuh** di layar Git melengkapi riwayat yang terlewat.
+  **Git lanjutan** (v1.37): **stash** (simpan/terapkan/pop/hapus), **alur
+  Pull/Merge Request GitHub/GitLab** lewat API dengan token tersimpan (aksi
+  eksplisit), **Git LFS lock/unlock + prune** objek lokal, dan **grafik
+  riwayat** branch/merge sederhana di tab Riwayat.
   **Git LFS penuh** (`filter=lfs` di `.gitattributes`): clean/smudge saat
   stage, status, diff, checkout, discard, dan restore; objek disimpan lokal
   di `.git/lfs/objects`; clone/pull mengunduh objek yang dirujuk lewat batch
@@ -603,11 +607,33 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
     kerja, dan objek dari pack lokal (`git gc`) bisa dibaca.
   - Menu **⋮** berisi **Stage semua**, **Unstage semua**, **Amend commit
     terakhir**, **Batalkan commit terakhir** (perubahan tetap di file dan
-    kembali belum di-stage), dan **Identitas Git** (nama/email author).
-  - Di tab **Riwayat**, ketuk commit untuk melihat file yang berubah dan
-    diff antar-commit. Tombol **Pulihkan proyek ke commit ini** menyamakan
-    seluruh file dengan commit lama lalu menyimpannya sebagai commit baru,
-    jadi riwayat tidak hilang.
+    kembali belum di-stage), **Simpan ke stash…**, **Daftar stash**,
+    **Buat Pull Request…**, dan **Identitas Git** (nama/email author).
+  - **Stash** menyimpan perubahan ter-stage dan working tree (opsional ikut
+    file belum dilacak) lalu mengembalikan proyek ke commit terakhir. Entri
+    stash bisa diterapkan, di-pop (terapkan + hapus), dihapus, atau dibersihkan
+    semua dari lembar **Stash**. Format commit stash mengikuti Git asli
+    (dua induk: HEAD dan index) sehingga tetap terbaca oleh `git stash` di
+    komputer; menerapkan stash mensyaratkan working tree bersih.
+  - Di tab **Riwayat**, setiap commit punya **grafik jalur** sederhana: jalur
+    utama dan cabang samping/merge digambar di kiri daftar (sampai 80 commit
+    terbaru dari HEAD, branch lokal, dan tag). Ketuk commit untuk melihat file
+    yang berubah dan diff antar-commit. Tombol **Pulihkan proyek ke commit
+    ini** menyamakan seluruh file dengan commit lama lalu menyimpannya sebagai
+    commit baru, jadi riwayat tidak hilang.
+  - **Pull/Merge Request**: pada remote GitHub/GitLab (termasuk instance
+    mandiri yang nama host-nya mengandung `github` atau `gitlab`), menu
+    **Buat Pull Request…** membuka formulir judul, deskripsi,
+    branch tujuan, dan opsi draft (GitHub). Permintaan dikirim lewat API
+    hosting memakai token remote yang tersimpan hanya saat Anda menekan
+    **Kirim**; tautan hasilnya bisa disalin. Belum ada operasi jaringan
+    latar belakang.
+  - **Git LFS lock/prune**: kartu **Git LFS** menampilkan file LFS di commit
+    terakhir. **Kunci file LFS** mengunci path di remote, **Kunci di remote**
+    menampilkan daftar kunci beserta pemilik dengan aksi **Buka kunci** atau
+    **Buka paksa**, dan **Bersihkan objek LFS** menghapus objek lokal yang
+    tidak lagi dirujuk riwayat/tag atau file ter-stage. Semua aksi remote
+    hanya berjalan dari tekanan tombol Anda.
 
   **Remote Git (HTTPS + token atau SSH + profil SSH):**
 
@@ -1103,9 +1129,11 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   clean/smudge, tombol unduh ulang di editor) sudah ada; **SSH agent belum
   didukung**. Remote SSH memakai host HTTPS yang sama untuk endpoint LFS
   (port SSH tidak dipakai), dan clone/pull tetap selesai dengan pointer +
-  peringatan bila server LFS gagal/tidak menyediakan batch API. Belum ada
-  `git lfs lock`/prune atau dukungan filter `.gitattributes` selain
-  `filter=lfs`. Konflik merge (termasuk file LFS) diselesaikan manual di layar
+  peringatan bila server LFS gagal/tidak menyediakan batch API. `git lfs
+  lock`/unlock dan prune objek lokal ada di kartu **Git LFS**, alur PR/MR
+  mendukung GitHub dan GitLab (termasuk instance mandiri), dan stash mengikuti
+  format commit Git asli. Filter `.gitattributes` selain `filter=lfs` belum
+  didukung. Konflik merge (termasuk file LFS) diselesaikan manual di layar
   Git (lihat keterbatasan merge di atas). Tag yang sudah ada di remote dengan
   nama sama tetapi isi berbeda tidak ditimpa otomatis saat fetch; hapus ubah
   manual atau push paksa lewat alur terpisah. Token dan ID profil SSH disimpan
@@ -1129,7 +1157,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Breadcrumb file dan go to line.
-- Git lanjutan: SSH agent, alur PR, dan `git lfs lock`/prune.
+- SSH agent (ditunda; alur PR, Git LFS lock/unlock + prune, dan stash sudah ada).
 - AI completion opsional (endpoint sendiri + API key).
 - Plugin tahap 3: dukungan QuickJS/WASM atau API editor yang lebih kaya.
 

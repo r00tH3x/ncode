@@ -1205,6 +1205,151 @@ void main() {
     expect((await repo.status()).isClean, isTrue);
   });
 
+  test('stash menyimpan perubahan ter-stage dan working tree lalu pop',
+      () async {
+    await write('a.txt', 'awal\n');
+    await write('b.txt', 'hapus aku\n');
+    await repo.commitAll('Awal');
+
+    await write('a.txt', 'awal\nubah\n');
+    await write('baru.txt', 'file baru\n');
+    await repo.stageFile('baru.txt');
+    await File('${temp.path}/b.txt').delete();
+
+    final created = await repo.createStash(message: 'simpan dulu');
+    expect(created.message, 'On main: simpan dulu');
+    expect((await repo.status()).isClean, isTrue);
+    expect(await File('${temp.path}/baru.txt').exists(), isFalse);
+    expect(await File('${temp.path}/b.txt').readAsString(), 'hapus aku\n');
+
+    final list = await repo.stashList();
+    expect(list, hasLength(1));
+    expect(list.single.message, 'On main: simpan dulu');
+    expect(list.single.branch, 'main');
+
+    await repo.applyStash(0);
+    expect(await File('${temp.path}/a.txt').readAsString(), 'awal\nubah\n');
+    expect(await File('${temp.path}/baru.txt').readAsString(), 'file baru\n');
+    expect(await File('${temp.path}/b.txt').exists(), isFalse);
+    final applied = await repo.status();
+    expect(stagedOf(applied)['baru.txt'], GitChangeKind.added);
+    expect(unstagedOf(applied)['a.txt'], GitChangeKind.modified);
+    expect(await repo.stashList(), hasLength(1));
+
+    // Simpan hasil apply dulu supaya working tree bersih, lalu pop stash.
+    await repo.stageAll();
+    await repo.commitStaged('Simpan hasil apply');
+    await repo.popStash(0);
+    expect(await repo.stashList(), isEmpty);
+    expect(await File('${temp.path}/a.txt').readAsString(), 'awal\nubah\n');
+    expect(await File('${temp.path}/b.txt').exists(), isFalse);
+  });
+
+  test('stash hanya menghapus untracked bila diminta', () async {
+    await write('a.txt', 'awal\n');
+    await repo.commitAll('Awal');
+    await write('catatan.txt', 'belum dilacak\n');
+
+    // Hanya untracked, tanpa includeUntracked: tidak ada yang di-stash.
+    await expectLater(
+      repo.createStash(),
+      throwsA(isA<GitObjectException>()),
+    );
+
+    final created = await repo.createStash(includeUntracked: true);
+    expect(created.message, contains('WIP on main:'));
+    expect(await File('${temp.path}/catatan.txt').exists(), isFalse);
+    expect((await repo.status()).isClean, isTrue);
+
+    await repo.applyStash(0);
+    expect(
+      await File('${temp.path}/catatan.txt').readAsString(),
+      'belum dilacak\n',
+    );
+    final restored = await repo.status();
+    expect(restored.untracked.map((entry) => entry.path), <String>[
+      'catatan.txt',
+    ]);
+    expect(restored.staged, isEmpty);
+    expect(restored.unstaged, isEmpty);
+
+    await repo.dropStash(0);
+    expect(await repo.stashList(), isEmpty);
+    expect((await repo.status()).isClean, isFalse);
+  });
+
+  test('stash mempertahankan isi asli file Git LFS', () async {
+    await write('.gitattributes', '*.bin filter=lfs\n');
+    final content = Uint8List.fromList(<int>[7, 8, 9, 10]);
+    await File('${temp.path}/data.bin').writeAsBytes(content);
+    await repo.commitAll('Data LFS');
+
+    final changed = Uint8List.fromList(<int>[1, 2, 3, 4, 5]);
+    await File('${temp.path}/data.bin').writeAsBytes(changed);
+    await repo.createStash();
+    expect(await File('${temp.path}/data.bin').readAsBytes(), content);
+
+    await repo.applyStash(0);
+    expect(await File('${temp.path}/data.bin').readAsBytes(), changed);
+    expect(await repo.lfsTrackedPaths(), <String>['data.bin']);
+  });
+
+  test('prune menghapus objek LFS yang tidak dirujuk lagi', () async {
+    await write('.gitattributes', '*.bin filter=lfs\n');
+    final kept = Uint8List.fromList(<int>[1, 1, 1, 1]);
+    await File('${temp.path}/tetap.bin').writeAsBytes(kept);
+    await repo.commitAll('Simpan LFS');
+
+    final orphan = Uint8List.fromList(<int>[2, 2, 2, 2]);
+    await File('${temp.path}/sementara.bin').writeAsBytes(orphan);
+    await repo.stageFile('sementara.bin');
+    await repo.unstageFile('sementara.bin');
+    await File('${temp.path}/sementara.bin').delete();
+
+    final storeDir = Directory('${temp.path}/.git/lfs/objects');
+    final before = await storeDir
+        .list(recursive: true)
+        .where((entity) => entity is File)
+        .length;
+    expect(before, 2);
+
+    final result = await repo.pruneLfsObjects();
+    expect(result.removed, 1);
+    expect(result.bytesFreed, 4);
+    expect(result.kept, 1);
+    final after = await storeDir
+        .list(recursive: true)
+        .where((entity) => entity is File)
+        .length;
+    expect(after, 1);
+
+    // Objek yang masih dirujuk HEAD tetap bisa dipakai untuk checkout.
+    await File('${temp.path}/tetap.bin').delete();
+    await repo.restoreFile('tetap.bin');
+    expect(await File('${temp.path}/tetap.bin').readAsBytes(), kept);
+  });
+
+  test('logGraph memuat merge dan branch samping dengan semua induk', () async {
+    await write('a.txt', 'awal\n');
+    await repo.commitAll('Awal');
+    await repo.createBranch('fitur', checkout: true);
+    await write('fitur.txt', 'fitur\n');
+    final feature = await repo.commitAll('Fitur');
+    await repo.switchBranch('main');
+    await write('main.txt', 'main\n');
+    final mainCommit = await repo.commitAll('Main');
+    final merged = await repo.merge(feature.hash, otherLabel: 'fitur');
+
+    final graph = await repo.logGraph();
+    final hashes = graph.map((commit) => commit.hash).toList();
+    expect(hashes, contains(merged.commitHash));
+    expect(hashes, contains(feature.hash));
+    expect(hashes, contains(mainCommit.hash));
+    final mergeCommit =
+        graph.firstWhere((commit) => commit.hash == merged.commitHash);
+    expect(mergeCommit.parents, <String>[mainCommit.hash, feature.hash]);
+  });
+
   test('exception Git mengisi placeholder argumen', () {
     const error = GitObjectException(
       'Objek {hash} tidak ditemukan',
