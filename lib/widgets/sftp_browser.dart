@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../core/file_utils.dart';
 import '../core/i18n.dart';
+import '../core/language_registry.dart';
 import '../core/remote_file.dart';
 import '../core/sftp_path.dart';
 import '../core/ssh_profile.dart';
@@ -194,26 +195,37 @@ class _SftpBrowserState extends State<SftpBrowser> {
   }
 
   Future<void> _openInEditor(SftpName entry) async {
+    final remotePath = joinSftpPath(_path, entry.filename);
+    final viewerCandidate = isBinaryFile(remotePath);
     final size = entry.attr.size ?? 0;
-    if (size > RemoteEditService.maxEditBytes) {
+    final limit = viewerCandidate
+        ? RemoteEditService.maxViewerBytes
+        : RemoteEditService.maxEditBytes;
+    if (size > limit) {
       _showMessage(
-        context.tr(
-          'File terlalu besar untuk diedit langsung (maksimal 2 MB).',
-        ),
+        viewerCandidate
+            ? context.tr(
+                'File terlalu besar untuk dilihat langsung (maksimal 32 MB).',
+              )
+            : context.tr(
+                'File terlalu besar untuk diedit langsung (maksimal 2 MB).',
+              ),
       );
       return;
     }
     final remote = context.read<RemoteEditService>();
     final ref = RemoteFileRef(
       profileId: widget.profile.id,
-      remotePath: joinSftpPath(_path, entry.filename),
+      remotePath: remotePath,
       host: widget.profile.host,
       username: widget.profile.username,
       port: widget.profile.port,
       profileName: widget.profile.name,
     );
     await _runBusy(() async {
-      final bytes = await remote.readFile(ref);
+      final bytes = viewerCandidate
+          ? await remote.readViewerFile(ref)
+          : await remote.readFile(ref);
       if (!mounted) {
         return;
       }
@@ -675,7 +687,11 @@ class _SftpBrowserState extends State<SftpBrowser> {
                       if (!isDir)
                         PopupMenuItem<String>(
                           value: 'open_remote',
-                          child: Text(menuContext.tr('Buka di editor')),
+                          child: Text(
+                            isBinaryFile(entry.filename)
+                                ? menuContext.tr('Buka di penampil')
+                                : menuContext.tr('Buka di editor'),
+                          ),
                         ),
                       if (!isDir)
                         PopupMenuItem<String>(
@@ -722,8 +738,16 @@ class _SftpBrowserState extends State<SftpBrowser> {
             ),
             const Divider(height: 1),
             ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: Text(sheetContext.tr('Buka di editor')),
+              leading: Icon(
+                isBinaryFile(entry.filename)
+                    ? Icons.visibility_outlined
+                    : Icons.edit_outlined,
+              ),
+              title: Text(
+                isBinaryFile(entry.filename)
+                    ? sheetContext.tr('Buka di penampil')
+                    : sheetContext.tr('Buka di editor'),
+              ),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 _openInEditor(entry);

@@ -27,7 +27,12 @@ void main() {
 
   test('file biner dikenali', () {
     expect(isBinaryFile('/tmp/gambar.png'), isTrue);
+    expect(isBinaryFile('/tmp/foto.avif'), isTrue);
+    expect(isBinaryFile('/tmp/foto.heic'), isTrue);
     expect(isBinaryFile('/tmp/arsip.zip'), isTrue);
+    expect(isBinaryFile('/tmp/kode.dex'), isTrue);
+    expect(isBinaryFile('/tmp/modul.wasm'), isTrue);
+    expect(isBinaryFile('/tmp/data.sqlite3'), isTrue);
     expect(isBinaryFile('/tmp/index.html'), isFalse);
     expect(isBinaryFile('/tmp/logo.svg'), isFalse);
   });

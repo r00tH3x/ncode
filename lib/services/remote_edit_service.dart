@@ -54,6 +54,9 @@ class RemoteEditService extends ChangeNotifier {
   /// remote. Transfer SFTP manual tetap bisa sampai 64 MB.
   static const int maxEditBytes = 2 * 1024 * 1024;
 
+  /// Batas salinan sementara untuk penampil gambar/biner remote.
+  static const int maxViewerBytes = 32 * 1024 * 1024;
+
   final SshService? _profiles;
   final Map<String, RemoteConnection> _connections =
       <String, RemoteConnection>{};
@@ -276,6 +279,37 @@ class RemoteEditService extends ChangeNotifier {
       _errors.remove(_fileKey(ref));
       _conflicts.remove(_fileKey(ref));
       notifyListeners();
+      return bytes;
+    } finally {
+      await file.close();
+    }
+  }
+
+  /// Membaca file remote untuk penampil gambar/biner tanpa mengubah cap
+  /// sinkronisasi editor.
+  Future<Uint8List> readViewerFile(RemoteFileRef ref) async {
+    final connection = connectionFor(ref.profileId);
+    if (connection == null) {
+      throw const RemoteEditException(
+        'Koneksi SSH tidak aktif. Buka SSH / SFTP untuk menyambung lagi.',
+      );
+    }
+    final path = normalizeSftpPath(ref.remotePath);
+    final attrs = await connection.sftp.stat(path);
+    final size = attrs.size ?? 0;
+    if (size > maxViewerBytes) {
+      throw const RemoteEditException(
+        'File terlalu besar untuk dilihat langsung (maksimal 32 MB).',
+      );
+    }
+    final file = await connection.sftp.open(path);
+    try {
+      final bytes = await file.readBytes();
+      if (bytes.length > maxViewerBytes) {
+        throw const RemoteEditException(
+          'File terlalu besar untuk dilihat langsung (maksimal 32 MB).',
+        );
+      }
       return bytes;
     } finally {
       await file.close();

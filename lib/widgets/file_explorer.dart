@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../core/file_icons.dart';
 import '../core/file_utils.dart';
 import '../core/i18n.dart';
-import '../core/language_registry.dart';
 import '../models/workspace_entry.dart';
 import '../services/editor_session.dart';
 import '../services/workspace_service.dart';
@@ -232,17 +231,10 @@ class _FileExplorerState extends State<FileExplorer> {
       });
       return;
     }
-    await _openFile(workspace, entry);
+    await _openFile(entry);
   }
 
-  Future<void> _openFile(
-    WorkspaceService workspace,
-    WorkspaceEntry entry,
-  ) async {
-    if (isBinaryFile(entry.path)) {
-      _snack(context.tr('File biner belum bisa dibuka di editor'));
-      return;
-    }
+  Future<void> _openFile(WorkspaceEntry entry) async {
     await widget.onOpenDocument(entry.path);
   }
 

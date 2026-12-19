@@ -1889,4 +1889,26 @@ const Map<String, String> kEnglishText = <String, String>{
           'perubahan itu dulu sebelum menerapkan stash.':
       'File "{path}" has changed since the stash was created. Commit or '
           'discard that change before applying the stash.',
+
+  // Penampil gambar & file biner (v1.39)
+  'Memuat…': 'Loading…',
+  'Gambar terlalu besar untuk ditampilkan (maksimal {size}).':
+      'The image is too large to display (max {size}).',
+  'Gambar tidak bisa ditampilkan': 'The image could not be displayed',
+  'Gambar SVG tidak bisa ditampilkan': 'The SVG image could not be displayed',
+  'Buka sebagai teks': 'Open as text',
+  'Edit sebagai teks': 'Edit as text',
+  'Format: {format}': 'Format: {format}',
+  'Dimensi: {width} × {height}': 'Dimensions: {width} × {height}',
+  'Lompat ke offset': 'Jump to offset',
+  'Offset byte': 'Byte offset',
+  'Contoh: 0x1000 atau 4096': 'Example: 0x1000 or 4096',
+  'Offset tidak valid': 'Invalid offset',
+  'Offset harus antara 0 dan {max}': 'Offset must be between 0 and {max}',
+  'File kosong': 'Empty file',
+  'Tidak dikenal': 'Unknown',
+  'Byte {start}–{end} dari {total}': 'Bytes {start}–{end} of {total}',
+  'File terlalu besar untuk dilihat langsung (maksimal 32 MB).':
+      'The file is too large to view directly (32 MB max).',
+  'Buka di penampil': 'Open in viewer',
 };

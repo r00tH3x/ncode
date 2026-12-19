@@ -6,9 +6,16 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.38.0)
+## 1. Status sekarang (v1.39.0)
 
 Sudah jalan di source:
+
+- **penampil gambar** (PNG/JPEG/GIF/WebP/BMP/ICO/AVIF + SVG) dengan zoom,
+  info format/dimensi/ukuran, muat ulang, bagikan, dan batas ukuran aman
+  (raster 32 MB, SVG 4 MB); SVG tetap bisa dibuka sebagai teks dari penampil,
+- **penampil file biner heksadesimal** hanya-baca: halaman 4 KB, 8 byte/baris
+  di layar sempit atau 16 di layar lebar, lompat ke offset desimal/heks,
+  salin halaman, bagikan, deteksi format dari header, dan buka sebagai teks,
 
 - editor multi-tab + auto-save + undo/redo, urutan tab bisa diseret, dan
   kursor/scroll tiap tab dipulihkan,
@@ -54,6 +61,8 @@ Sudah jalan di source:
 - **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
 - **penampil file besar** (hanya-baca per halaman + pencarian) dan editor
   *mode ringan* otomatis untuk file kode berat (bukan hanya 1–5 MB),
+- **penampil gambar & biner heksadesimal** — zoom gambar/SVG, paged hex
+  4 KB dengan lompat offset, salin halaman, berbagi, dan deteksi format,
 - **impor folder via SAF** — isi folder dan subfolder ikut tersalin, tanpa
   izin "semua file",
 - **terakhir dibuka** (20 file terakhir, dengan waktu relatif) dan
@@ -784,9 +793,14 @@ memakainya.
     font, word wrap), pintasan edit hanya saat fokus di editor, fokus ulang
     kolom cari, bilah status baris/kolom/seleksi/bahasa, dan panah atas/bawah
     di baris tombol cepat.
-34. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
+34. **v1.39 "Penampil gambar & file biner"** — penampil gambar lokal/remote
+    dengan zoom, info, bagikan, dan SVG aman lewat WebView tanpa JavaScript;
+    penampil heksadesimal hanya-baca per halaman 4 KB untuk file biner
+    (lompat offset, salin halaman, deteksi format, buka sebagai teks); file
+    biner/gambar SFTP sampai 32 MB dibuka lewat salinan cache sementara.
+35. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
     dan plugin tahap lanjut.
-35. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+36. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -801,7 +815,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.38.0+57` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.39.0+58` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

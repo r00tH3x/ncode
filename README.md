@@ -7,7 +7,8 @@ proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **dukungan JSX/TSX**, **formatter seluruh proyek**, **terminal lokal**,
 **plugin deklaratif** (bawaan maupun impor ZIP sendiri), **SQLite Studio**,
 **SSH/SFTP client**, **Git lokal + remote dengan clone dangkal dan Git LFS
-penuh**, serta **antarmuka dua bahasa** (Indonesia / English).
+penuh**, **penampil gambar & file biner heksadesimal**, serta **antarmuka dua
+bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
@@ -24,8 +25,8 @@ sendiri).
 > Emmet, find & replace, project-wide search and formatting, a local shell
 > terminal, project templates, custom snippets, declarative plugins (themes,
 > snippets, and templates), local file history, live
-> preview, an HTTP/API client, large-file viewer, and an Indonesian/English
-> UI. Local Git plus
+> preview, an HTTP/API client, large-file viewer, image viewer, hex binary
+> viewer, and an Indonesian/English UI. Local Git plus
 > clone/fetch/pull/push (including shallow clone with full-history fetch and
 > full Git LFS download/upload), branches, tags, and merge/conflict handling
 > over HTTPS or SSH are built in. Files stay on your device; the
@@ -67,6 +68,16 @@ sendiri).
 - **Ikon tipe file** — logo/ikon khas (Python, JavaScript, HTML, CSS, Dart,
   PHP, Java, Go, Rust, Swift, Markdown, JSON, SQL, gambar, ZIP, dsb.) tampil
   di tab editor, judul editor, preview, pohon proyek, dan quick open.
+- **Penampil gambar** — PNG, JPEG, GIF, WebP, BMP, ICO, dan AVIF tampil dengan
+  zoom/geser, info format, dimensi, ukuran, dan waktu ubah, muat ulang, serta
+  bagikan. SVG ditampilkan lewat WebView tanpa JavaScript dan tanpa navigasi
+  jaringan (batas 4 MB), dengan opsi **Edit sebagai teks**. Gambar raster
+  dibatasi 32 MB agar memori aman.
+- **Penampil file biner** — file biner seperti APK, ZIP, PDF, SQLite, ELF,
+  DEX, font, atau audio/video dibuka hanya-baca dalam tampilan heksadesimal
+  per halaman 4 KB (8 byte/baris di layar sempit, 16 byte di layar lebar).
+  Ada lompat ke offset desimal/heksadesimal (`0x1000` atau `4096`), salin
+  halaman, bagikan, deteksi format dari header, dan **Buka sebagai teks**.
 - **Auto-save** (debounce 900 ms) + tombol simpan manual.
 - **Pratinjau di samping editor** — tombol *split* di app bar membuka preview
   HTML/Markdown/CSS/JS di samping (tablet/landscape) atau di bawah editor (HP).
@@ -918,8 +929,10 @@ Buka **⋮ → SSH / SFTP** dari beranda atau editor, lalu **Tambah koneksi**:
    manual. Ncode menyimpan salinan di cache aplikasi; auto-save mengunggah
    perubahan ke server. Ikon awan di toolbar menunjukkan status koneksi:
    ketuk untuk **Simpan sekarang**, **Muat ulang dari server**, atau membuka
-   kembali sesi SSH bila koneksi terputus. Batas edit langsung 2 MB dan file
-   biner tetap ditolak.
+   kembali sesi SSH bila koneksi terputus. Batas edit langsung 2 MB. File
+   gambar dan biner dikenali lewat ekstensi/header lalu dibuka di penampil
+   hanya-baca memakai salinan cache sementara (maksimal 32 MB, tanpa
+   sinkronisasi balik ke server).
 
 > Kata sandi, kunci privat, dan fingerprint host disimpan di preferensi privat
 > aplikasi (bukan di file proyek), tetapi belum memakai Android Keystore.
@@ -1099,10 +1112,13 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   sistem. Plugin disimpan di folder privat aplikasi dan divalidasi ketat (ID,
   path, sintaks script, ukuran, jumlah file); plugin rusak ditandai dan bisa
   dihapus dari layar plugin.
-- File biner tidak bisa dibuka. File ≥ 5 MB tidak bisa diedit: dibuka di
-  penampil halaman hanya-baca; file kode berat dan file 1–5 MB memakai mode ringan
-  tanpa highlight,
-  dan file dengan baris > 50.000 karakter juga masuk penampil.
+- File biner dan gambar tidak diedit di penampil: gambar dibuka di penampil
+  zoom (raster maks. 32 MB, SVG maks. 4 MB) dan file biner dibuka di penampil
+  heksadesimal per halaman 4 KB yang hanya-baca. SVG dan file biner tetap bisa
+  dipaksa ke editor lewat **Edit/Buka sebagai teks** bila perlu. File teks
+  ≥ 5 MB tidak bisa diedit penuh: dibuka di penampil halaman hanya-baca; file
+  kode berat dan file 1–5 MB memakai mode ringan tanpa highlight, dan file
+  dengan baris > 50.000 karakter juga masuk penampil.
 - Mengedit file besar secara penuh (seperti Acode) belum didukung — penampil
   halaman adalah kompromi agar aplikasi tidak kehabisan memori.
 - **Impor folder** memakai SAF dan menyalin isi folder ke penyimpanan aplikasi
@@ -1194,7 +1210,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Ikon awan merah di file remote / gagal simpan | koneksi SSH terputus. Ketuk ikon awan → **Buka sesi SSH**, tunggu tersambung, lalu **Simpan sekarang**. Perubahan tetap tersimpan di cache lokal, jadi tidak hilang |
 | File di server berubah saat tab remote dibuka | ikon awan berubah menjadi tanda sinkronisasi bermasalah. Ketuk ikon → pilih **Muat ulang dari server** untuk mengambil versi server, atau **Timpa versi server** untuk memakai isi editor |
 | Remote SSH menolak / "Profil SSH ... tidak cocok" | pastikan URL memakai host:port yang sama dengan profil SSH di menu SSH / SFTP dan kunci host sudah diverifikasi dengan membuka sesi ke host itu sekali. Profil dengan kunci privat harus berisi kunci + passphrase yang benar |
-| File remote tidak mau dibuka di editor | hanya file teks sampai 2 MB. File lebih besar atau biner silakan **Unduh ke proyek** lalu buka dari pohon proyek |
+| File remote tidak mau dibuka di editor | file teks hanya sampai 2 MB; gambar/biner sampai 32 MB dibuka di penampil lewat salinan cache sementara. File lebih besar silakan **Unduh ke proyek** lalu buka dari pohon proyek atau SFTP |
+| Gambar gagal ditampilkan / "Gambar terlalu besar" | gambar raster dibatasi 32 MB dan SVG 4 MB agar memori aman. Perkecil gambar, atau untuk SVG pilih **Edit sebagai teks** |
+| File biner tampil sebagai teks acak di penampil hex | itu memang isi byte-mentahnya; gunakan **Info** untuk melihat format hasil deteksi header, atau **Buka sebagai teks** untuk membuka editor biasa |
 | Pull atau merge menghasilkan konflik | buka file yang ditandai di kartu **Merge belum selesai**, selesaikan bagian `<<<<<<<` / `=======` / `>>>>>>>`, lalu ketuk **Tandai selesai** (atau **Stage semua**). Setelah semua konflik ditandai selesai, tekan **Selesaikan merge** untuk membuat merge commit. Untuk membatalkan seluruh merge, tekan **Batalkan merge** |
 | Tombol Selesaikan merge tidak aktif | masih ada file konflik yang belum di-stage/ditandai selesai. Selesaikan semuanya lalu ketuk **Tandai selesai** pada tiap file atau **Stage semua**. File biner/file >2 MB tidak punya penanda: pilih versi yang diinginkan di file, atau hapus file untuk memilih sisi yang menghapus, lalu stage |
 | Pull/push ditolak karena merge belum selesai | selesaikan konflik lalu commit, atau tekan **Batalkan merge**, sebelum pull/push berikutnya |
