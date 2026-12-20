@@ -22,6 +22,7 @@ import '../core/git_remote.dart';
 import '../core/i18n.dart';
 import '../core/large_file.dart' show formatByteSize;
 import '../core/language_registry.dart';
+import '../core/plugin.dart';
 import '../core/plugin_script.dart';
 import '../core/ssh_profile.dart';
 import '../models/editor_document.dart';
@@ -1128,6 +1129,27 @@ class _EditorScreenState extends State<EditorScreen> {
     if (entry == null || !mounted) {
       return;
     }
+    final pluginService = context.read<PluginService>();
+    if (!pluginService.hasApprovedPermissions(
+      entry.pluginId,
+      entry.permissions,
+    )) {
+      final approved = await _confirmPluginPermissions(entry);
+      if (!mounted) {
+        return;
+      }
+      if (!approved) {
+        _notify(context.tr('Perintah plugin dibatalkan.'));
+        return;
+      }
+      await pluginService.approvePermissions(
+        entry.pluginId,
+        entry.permissions,
+      );
+      if (!mounted) {
+        return;
+      }
+    }
     final controller = active.controller;
     final text = controller.fullText;
     final selection = controller.selection;
@@ -1256,6 +1278,46 @@ class _EditorScreenState extends State<EditorScreen> {
           ? context.tr('Perintah plugin dijalankan.')
           : notices.join(' · '),
     );
+  }
+
+  Future<bool> _confirmPluginPermissions(PluginCommandEntry entry) async {
+    final permissionLines = entry.permissions
+        .map(
+          (permission) => '• ${context.tr(pluginPermissionLabel(permission))}',
+        )
+        .join('\n');
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          dialogContext.tr('Izinkan plugin "{name}"?', {
+            'name': dialogContext.tr(entry.pluginName),
+          }),
+        ),
+        content: Text(
+          dialogContext.tr(
+            'Perintah "{command}" meminta izin:\n\n{permissions}\n\nIzin tetap '
+            'tanpa akses jaringan atau proses, dan diminta ulang bila plugin '
+            'diperbarui atau dihapus.',
+            {
+              'command': dialogContext.tr(entry.command.name),
+              'permissions': permissionLines,
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Izinkan')),
+          ),
+        ],
+      ),
+    );
+    return approved ?? false;
   }
 
   Future<bool> _confirmPluginAction(String message) async {

@@ -228,7 +228,8 @@ sendiri).
   dan penanda kursor `$0`. Snippet muncul di autocomplete bersama saran bawaan.
 - **Plugin + perintah sandbox** — **Pengaturan → Plugin** punya katalog
   **Plugin tersedia** berisi plugin resmi bawaan Ncode (tema, snippet web,
-  template proyek, perintah teks sandbox) yang bisa dipasang dan dihapus
+  template proyek, perintah teks sandbox, dan **Alat API Ncode** yang memakai
+  API host dengan izin) yang bisa dipasang dan dihapus
   kapan saja untuk dikembalikan ke katalog. Kamu juga tetap bisa **Impor
   plugin sendiri** berupa ZIP berisi `plugin.json` untuk menambah tema editor,
   snippet, template proyek, dan perintah **Ncode Script** (`.ncs`), atau
@@ -452,7 +453,8 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
   `console.log($0);`.
 - **Kelola plugin** — **Pengaturan → Plugin → Kelola plugin**. Di layar plugin
   ada bagian **Plugin tersedia** (plugin resmi bawaan Ncode: tema, snippet,
-  template, perintah teks) dengan tombol **Pasang**, serta bagian **Plugin
+  template, perintah teks, dan **Alat API Ncode**) dengan tombol **Pasang**,
+  serta bagian **Plugin
   terpasang** untuk menonaktifkan, menghapus/uninstal, atau melihat detail.
   Plugin bawaan yang dihapus akan kembali muncul di daftar tersedia tanpa perlu
   internet. Ketuk **Impor plugin** untuk memakai ZIP buatan sendiri yang
@@ -494,6 +496,14 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
   konfirmasi, lalu menjalankan ulang script dengan jawaban `true` bila kamu
   menyetujui (atau membatalkan perintah bila tidak). Izin yang tidak dikenal
   ditolak saat impor.
+
+  Saat perintah dari plugin berizin pertama kali dijalankan, Ncode meminta
+  persetujuan lewat dialog **Izinkan plugin "…"?** yang mendaftar izinnya;
+  persetujuan disimpan per plugin + rangkaian izin, jadi tidak ditanya berulang
+  kali. Plugin yang diperbarui, dihapus, atau diminta izinnya berubah akan
+  ditanya lagi. Plugin bawaan **Alat API Ncode** (`ncode.perintah.api`) adalah
+  contoh siap pakai: urutkan baris via `editor`, balik urutan baris dengan
+  `ui.confirm`, salin daftar file proyek, dan salin isi `README.md`.
 
 - **Perintah plugin (Ncode Script)** — tambahkan `commands` di
   `contributes`:

@@ -1524,6 +1524,14 @@ const Map<String, String> kEnglishText = <String, String>{
       'Failed to run plugin command: {error}',
   'Konfirmasi perintah plugin': 'Confirm plugin command',
   'Perintah plugin dibatalkan.': 'Plugin command cancelled.',
+  'Izinkan plugin "{name}"?': 'Allow plugin "{name}"?',
+  'Izinkan': 'Allow',
+  'Perintah "{command}" meminta izin:\n\n{permissions}\n\nIzin tetap '
+          'tanpa akses jaringan atau proses, dan diminta ulang bila plugin '
+          'diperbarui atau dihapus.':
+      'The command "{command}" requests permissions:\n\n{permissions}\n\n'
+          'Permissions still grant no network or process access, and are '
+          'requested again when the plugin is updated or removed.',
   'Lanjutkan': 'Continue',
   'Izin': 'Permissions',
   'Ubah isi editor': 'Edit editor content',

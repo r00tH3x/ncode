@@ -47,6 +47,15 @@ String pluginPermissionLabel(String permission) {
   return permission;
 }
 
+/// Tanda tangan izin plugin untuk menyimpan persetujuan pengguna.
+///
+/// Urutan dan duplikat izin tidak mengubah tanda tangan, sehingga plugin yang
+/// dimuat ulang dengan izin sama tidak perlu meminta persetujuan lagi.
+String pluginPermissionSignature(String pluginId, List<String> permissions) {
+  final sorted = permissions.toSet().toList()..sort();
+  return '$pluginId|${sorted.join(',')}';
+}
+
 /// Kesalahan format plugin. [message] adalah kunci teks Indonesia yang juga
 /// tersedia terjemahannya di `i18n_en.dart`; [detail] berisi info teknis.
 class PluginFormatException implements Exception {

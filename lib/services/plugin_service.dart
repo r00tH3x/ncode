@@ -60,6 +60,7 @@ class PluginLoadError {
 /// proses. Service ini sendiri tidak menyentuh file proyek.
 class PluginService extends ChangeNotifier {
   static const String _disabledKey = 'plugins_disabled_v1';
+  static const String _consentKey = 'plugins_consent_v1';
 
   SharedPreferences? _prefs;
   Directory? _pluginsDir;
@@ -67,6 +68,7 @@ class PluginService extends ChangeNotifier {
   final Map<String, String> _folderById = <String, String>{};
   List<PluginLoadError> _errors = const <PluginLoadError>[];
   Set<String> _disabled = <String>{};
+  Set<String> _consents = <String>{};
   bool _initialized = false;
 
   bool get isInitialized => _initialized;
@@ -109,8 +111,53 @@ class PluginService extends ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     _disabled =
         (_prefs?.getStringList(_disabledKey) ?? const <String>[]).toSet();
+    _consents =
+        (_prefs?.getStringList(_consentKey) ?? const <String>[]).toSet();
     _initialized = true;
     await _scan();
+  }
+
+  /// True bila plugin sudah pernah disetujui untuk rangkaian izin ini.
+  ///
+  /// Plugin tanpa izin selalu dianggap disetujui.
+  bool hasApprovedPermissions(String pluginId, List<String> permissions) {
+    if (permissions.isEmpty) {
+      return true;
+    }
+    return _consents.contains(
+      pluginPermissionSignature(pluginId, permissions),
+    );
+  }
+
+  /// Menyimpan persetujuan pengguna untuk izin plugin.
+  Future<void> approvePermissions(
+    String pluginId,
+    List<String> permissions,
+  ) async {
+    if (permissions.isEmpty) {
+      return;
+    }
+    final signature = pluginPermissionSignature(pluginId, permissions);
+    if (_consents.add(signature)) {
+      await _persistConsents();
+    }
+  }
+
+  /// Mencabut semua persetujuan izin milik [pluginId].
+  Future<void> revokePermissions(String pluginId) async {
+    final prefix = '$pluginId|';
+    final removed =
+        _consents.where((signature) => signature.startsWith(prefix)).toList();
+    if (removed.isEmpty) {
+      return;
+    }
+    _consents.removeAll(removed);
+    await _persistConsents();
+  }
+
+  Future<void> _persistConsents() async {
+    final list = _consents.toList()..sort();
+    await _prefs?.setStringList(_consentKey, list);
   }
 
   /// Tema dari plugin yang aktif, siap dipakai [CodeTheme].
@@ -246,6 +293,7 @@ class PluginService extends ChangeNotifier {
       }
     }
     _disabled.remove(id);
+    await revokePermissions(id);
     await _persistDisabled();
     await _scan();
     return decoded.definition;
@@ -265,6 +313,10 @@ class PluginService extends ChangeNotifier {
       }
     }
     _disabled.remove(targetName);
+    await revokePermissions(id);
+    if (targetName != id) {
+      await revokePermissions(targetName);
+    }
     await _persistDisabled();
     await _scan();
   }

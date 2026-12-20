@@ -362,6 +362,76 @@ return { text: out.join("\n"), message: "Nomor baris ditambahkan." };''',
     'scripts/huruf-kecil.ncs':
         r'''return { text: text.toLowerCase(), message: "Teks diubah ke huruf kecil." };''',
   },
+  'ncode.perintah.api': <String, String>{
+    'plugin.json': r'''{
+  "id": "ncode.perintah.api",
+  "name": "Alat API Ncode",
+  "version": "1.0.0",
+  "author": "Nusacode",
+  "description": "Contoh perintah Ncode Script yang memakai API host: editor, ui, workspace baca-saja, dan clipboard.",
+  "permissions": [
+    "editor:write",
+    "ui:notify",
+    "workspace:read",
+    "clipboard:write"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "urutkan-baris-api",
+        "name": "Urutkan baris (API editor)",
+        "description": "Urutkan baris lewat editor, kursor pindah ke akhir",
+        "script": "scripts/urutkan-baris-api.ncs"
+      },
+      {
+        "id": "balik-teks-konfirmasi",
+        "name": "Balik urutan baris (konfirmasi)",
+        "description": "Minta konfirmasi dulu sebelum membalik urutan baris",
+        "script": "scripts/balik-teks-konfirmasi.ncs"
+      },
+      {
+        "id": "salin-daftar-file",
+        "name": "Salin daftar file proyek",
+        "description": "Salin path relatif semua file proyek ke clipboard",
+        "script": "scripts/salin-daftar-file.ncs"
+      },
+      {
+        "id": "salin-readme",
+        "name": "Salin isi README.md",
+        "description": "Baca README.md di akar proyek lalu salin ke clipboard",
+        "script": "scripts/salin-readme.ncs"
+      }
+    ]
+  }
+}''',
+    'scripts/urutkan-baris-api.ncs': r'''let lines = editor.text.lines();
+lines.sort();
+editor.selectAll();
+editor.replaceSelection(lines.join("\n"));
+ui.notify("Baris diurutkan lewat API editor.");''',
+    'scripts/balik-teks-konfirmasi.ncs':
+        r'''if (ui.confirm("Balik urutan semua baris di dokumen ini?")) {
+  let lines = editor.text.lines();
+  lines.reverse();
+  editor.selectAll();
+  editor.replaceSelection(lines.join("\n"));
+  ui.notify("Urutan baris dibalik.");
+}''',
+    'scripts/salin-daftar-file.ncs': r'''let files = workspace.listFiles();
+clipboard.write(files.join("\n"));
+if (len(files) == 0) {
+  ui.notify("Proyek belum memiliki file.");
+} else {
+  ui.notify("Daftar " + str(len(files)) + " file disalin ke clipboard.");
+}''',
+    'scripts/salin-readme.ncs': r'''let isi = workspace.readText("README.md");
+if (isi == null) {
+  ui.notify("README.md di akar proyek tidak ditemukan atau tidak bisa dibaca.");
+} else {
+  clipboard.write(isi);
+  ui.notify("Isi README.md disalin (" + str(len(isi)) + " karakter).");
+}''',
+  },
 };
 
 /// Plugin bawaan yang sudah divalidasi dengan parser plugin yang sama.

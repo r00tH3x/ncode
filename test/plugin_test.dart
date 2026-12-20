@@ -560,6 +560,17 @@ void main() {
           hasLength(2));
       expect(builtinPluginById('ncode.perintah.teks')?.definition.commands,
           hasLength(8));
+      final apiPlugin = builtinPluginById('ncode.perintah.api')!.definition;
+      expect(apiPlugin.commands, hasLength(4));
+      expect(
+        apiPlugin.permissions,
+        <String>[
+          'editor:write',
+          'ui:notify',
+          'workspace:read',
+          'clipboard:write',
+        ],
+      );
       expect(builtinPluginById('tidak.ada'), isNull);
       expect(isBuiltinPluginId('tidak.ada'), isFalse);
     });
@@ -584,6 +595,82 @@ void main() {
       expect(run('nomor-baris', 'a\nb').text, '1. a\n2. b');
       expect(run('huruf-besar', 'Halo').text, 'HALO');
       expect(run('huruf-kecil', 'Halo').text, 'halo');
+    });
+
+    test('perintah plugin API bawaan berjalan dengan izinnya', () {
+      final plugin = builtinPluginById('ncode.perintah.api')!;
+      final permissions = plugin.definition.permissions.toSet();
+      PluginCommandDefinition command(String id) =>
+          plugin.definition.commands.firstWhere((item) => item.id == id);
+
+      PluginScriptOutcome run(
+        String id, {
+        String text = '',
+        int selectionStart = 0,
+        int selectionEnd = 0,
+        List<String> files = const <String>[],
+        String? Function(String path)? readText,
+        bool confirmAll = false,
+        Set<String> extraPermissions = const <String>{},
+      }) {
+        return runPluginScript(
+          command(id).source,
+          environment: PluginScriptEnvironment(
+            text: text,
+            selectionStart: selectionStart,
+            selectionEnd: selectionEnd,
+            permissions: <String>{...permissions, ...extraPermissions},
+            workspaceFiles: () => files,
+            readWorkspaceText: readText,
+            confirmAll: confirmAll,
+          ),
+        );
+      }
+
+      final sorted = run('urutkan-baris-api', text: 'c\na\nb');
+      expect(sorted.text, 'a\nb\nc');
+      expect(sorted.selectionStart, 5);
+      expect(sorted.messages, contains('Baris diurutkan lewat API editor.'));
+
+      Object? pending;
+      try {
+        run('balik-teks-konfirmasi', text: 'a\nb');
+      } on PluginScriptConfirmationRequired catch (error) {
+        pending = error;
+      }
+      expect(pending, isA<PluginScriptConfirmationRequired>());
+      final reversed =
+          run('balik-teks-konfirmasi', text: 'a\nb', confirmAll: true);
+      expect(reversed.text, 'b\na');
+
+      final listed = run(
+        'salin-daftar-file',
+        files: <String>['lib/a.dart', 'lib/b.dart'],
+      );
+      expect(listed.clipboardText, 'lib/a.dart\nlib/b.dart');
+      expect(listed.messages, contains('Daftar 2 file disalin ke clipboard.'));
+
+      final readme = run(
+        'salin-readme',
+        files: <String>['README.md'],
+        readText: (path) => path == 'README.md' ? '# Halo' : null,
+      );
+      expect(readme.clipboardText, '# Halo');
+      expect(
+        readme.messages,
+        contains('Isi README.md disalin (6 karakter).'),
+      );
+      final missing = run(
+        'salin-readme',
+        files: <String>[],
+        readText: (path) => null,
+      );
+      expect(missing.clipboardText, isNull);
+      expect(
+        missing.messages,
+        contains(
+            'README.md di akar proyek tidak ditemukan atau tidak bisa dibaca.'),
+      );
     });
 
     test('template bawaan memakai path file yang aman', () {
@@ -633,6 +720,22 @@ void main() {
           reason: '$value',
         );
       }
+    });
+
+    test('tanda tangan izin tidak bergantung urutan atau duplikat', () {
+      final a = pluginPermissionSignature(
+        'com.contoh',
+        <String>['ui:notify', 'editor:write', 'ui:notify'],
+      );
+      final b = pluginPermissionSignature(
+        'com.contoh',
+        <String>['editor:write', 'ui:notify'],
+      );
+      expect(a, b);
+      expect(
+        pluginPermissionSignature('com.lain', <String>['editor:write']),
+        isNot(b),
+      );
     });
   });
 }
