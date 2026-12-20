@@ -1,5 +1,15 @@
 /// Jenis saran yang muncul di bar autocomplete.
-enum CompletionKind { keyword, tag, attribute, snippet, word, property }
+enum CompletionKind {
+  keyword,
+  tag,
+  attribute,
+  snippet,
+  word,
+  property,
+  symbol,
+  file,
+  selector,
+}
 
 /// Satu saran autocomplete.
 class CompletionItem {

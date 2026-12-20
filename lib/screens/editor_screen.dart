@@ -8,7 +8,9 @@ import 'package:provider/provider.dart';
 import '../autocomplete/emmet.dart';
 import '../autocomplete/engine.dart';
 import '../autocomplete/models.dart';
+import '../autocomplete/snippet_tab.dart';
 import '../autocomplete/specs.dart' show kCursorMarker;
+import '../core/definition_resolver.dart';
 import '../core/editor_nav.dart';
 import '../core/editor_theme.dart';
 import '../core/editor_commands.dart';
@@ -29,6 +31,7 @@ import '../services/git_credentials_service.dart';
 import '../services/git_worker.dart';
 import '../services/outline_service.dart';
 import '../services/plugin_service.dart';
+import '../services/project_index_service.dart';
 import '../services/settings_service.dart';
 import '../services/snippet_service.dart';
 import '../services/ssh_service.dart';
@@ -162,6 +165,7 @@ class _EditorScreenState extends State<EditorScreen> {
                     ? () => _formatActive(doc)
                     : null,
                 onOutline: doc.plainMode ? null : () => _openOutline(doc),
+                onDefinition: doc.plainMode ? null : () => _goToDefinition(doc),
                 onEmmet: doc.languageId == 'html' && !doc.plainMode
                     ? () => _expandEmmet(doc)
                     : null,
@@ -216,6 +220,7 @@ class _EditorScreenState extends State<EditorScreen> {
         },
         const SingleActivator(LogicalKeyboardKey.keyG, control: true):
             _goToLineShortcut,
+        const SingleActivator(LogicalKeyboardKey.f12): _goToDefinitionShortcut,
         const SingleActivator(LogicalKeyboardKey.keyD, control: true):
             _duplicateLineShortcut,
         const SingleActivator(
@@ -342,6 +347,11 @@ class _EditorScreenState extends State<EditorScreen> {
                     if (active != null) {
                       await _goToLine(active);
                     }
+                  } else if (value == 'go_to_definition') {
+                    final active = context.read<EditorSession>().active;
+                    if (active != null) {
+                      await _goToDefinition(active);
+                    }
                   } else if (value == 'history') {
                     final active = context.read<EditorSession>().active;
                     if (active != null) {
@@ -404,6 +414,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   PopupMenuItem<String>(
                     value: 'go_to_line',
                     child: Text(menuContext.tr('Lompat ke baris')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'go_to_definition',
+                    child: Text(menuContext.tr('Ke definisi')),
                   ),
                   PopupMenuItem<String>(
                     value: 'duplicate_line',
@@ -542,6 +556,12 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  void _goToDefinitionShortcut() {
+    _withActiveEditor((doc) {
+      unawaited(_goToDefinition(doc));
+    });
+  }
+
   void _duplicateLineShortcut() {
     _withActiveEditor(_duplicateLine);
   }
@@ -677,6 +697,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
         ShortcutHelpItem('Ctrl+Shift+F', context.tr('Cari di proyek')),
         ShortcutHelpItem('Ctrl+G', context.tr('Lompat ke baris')),
+        ShortcutHelpItem('F12', context.tr('Ke definisi')),
         ShortcutHelpItem('Ctrl+D', context.tr('Duplikat baris')),
         ShortcutHelpItem('Ctrl+Shift+K', context.tr('Hapus baris')),
         ShortcutHelpItem(
@@ -1025,6 +1046,52 @@ class _EditorScreenState extends State<EditorScreen> {
     doc.controller.setCursor(offset);
   }
 
+  /// Melompat ke definisi simbol di posisi kursor (offline, berbasis indeks).
+  Future<void> _goToDefinition(EditorDocument doc) async {
+    if (doc.plainMode) {
+      _notify(
+          context.tr('Mode ringan: definisi tidak tersedia untuk file ini'));
+      return;
+    }
+    final projectIndex = context.read<ProjectIndexService>();
+    final text = doc.controller.fullText;
+    final selection = doc.controller.selection;
+    final cursor = selection.isValid ? selection.baseOffset : 0;
+    final target = resolveDefinition(
+      index: projectIndex.index,
+      languageId: doc.languageId,
+      text: text,
+      cursor: cursor,
+      currentPath: projectIndex.relativePathFor(doc.path),
+    );
+    if (target == null) {
+      _notify(context.tr('Definisi tidak ditemukan untuk simbol ini'));
+      return;
+    }
+    if (target.isCurrentFile || target.path.isEmpty) {
+      if (doc.isDisposed) {
+        return;
+      }
+      doc.controller.setCursor(
+        target.offset.clamp(0, doc.controller.text.length).toInt(),
+      );
+      return;
+    }
+    final root = projectIndex.rootPath;
+    if (root.isEmpty) {
+      _notify(context.tr('Definisi berada di luar proyek'));
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    await FileOpenService.openEditor(
+      context,
+      '$root/${target.path}',
+      selectionOffset: target.offset,
+    );
+  }
+
   Future<void> _openOutline(EditorDocument doc) async {
     final symbols = extractOutline(
       languageId: doc.languageId,
@@ -1213,6 +1280,7 @@ class _EditorToolbar extends StatelessWidget {
     required this.onPreview,
     required this.onFind,
     required this.onOutline,
+    this.onDefinition,
     this.onEmmet,
     this.onFormat,
   });
@@ -1222,6 +1290,7 @@ class _EditorToolbar extends StatelessWidget {
   final VoidCallback onPreview;
   final VoidCallback onFind;
   final VoidCallback? onOutline;
+  final VoidCallback? onDefinition;
   final VoidCallback? onEmmet;
   final VoidCallback? onFormat;
 
@@ -1275,6 +1344,14 @@ class _EditorToolbar extends StatelessWidget {
               iconSize: 20,
               icon: const Icon(Icons.list_alt),
               onPressed: onOutline,
+            ),
+          if (onDefinition != null)
+            IconButton(
+              tooltip: context.tr('Ke definisi'),
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              icon: const Icon(Icons.arrow_outward),
+              onPressed: onDefinition,
             ),
           if (onEmmet != null)
             IconButton(
@@ -1541,6 +1618,9 @@ class _EditorBodyState extends State<_EditorBody> {
   final GlobalKey _editorViewportKey = GlobalKey();
   bool _restoringScroll = false;
   int _restoreToken = 0;
+  List<SnippetStop> _snippetStops = const <SnippetStop>[];
+  int _snippetStopIndex = -1;
+  String? _snippetSnapshot;
 
   CodeController get _controller => widget.doc.controller;
 
@@ -1563,6 +1643,7 @@ class _EditorBodyState extends State<_EditorBody> {
       _items = const <CompletionItem>[];
       _prefix = '';
       _dismissed = false;
+      _clearSnippetState();
       _lfsPointer = parseGitLfsPointer(_controller.fullText);
       _scheduleRestoreScroll();
     }
@@ -1754,6 +1835,12 @@ class _EditorBodyState extends State<_EditorBody> {
       return;
     }
     _syncLfsPointer();
+    final text = _controller.text;
+    final snapshot = _snippetSnapshot;
+    if (snapshot != null && snapshot != text) {
+      _shiftSnippetStops(snapshot, text);
+      _snippetSnapshot = text;
+    }
     if (widget.doc.plainMode) {
       return;
     }
@@ -1764,7 +1851,6 @@ class _EditorBodyState extends State<_EditorBody> {
       return;
     }
 
-    final text = _controller.text;
     final cursor = selection.baseOffset;
     if (cursor < 0 || cursor > text.length) {
       _setSuggestions(const <CompletionItem>[], '');
@@ -1807,16 +1893,19 @@ class _EditorBodyState extends State<_EditorBody> {
       }
     }
 
-    if (prefix.isEmpty || _dismissed) {
+    if (_dismissed) {
       _setSuggestions(const <CompletionItem>[], prefix);
       return;
     }
 
+    final projectIndex = context.read<ProjectIndexService>();
     final items = _engine.suggest(
       text: text,
       cursor: cursor,
       spec: widget.doc.spec,
       languageId: widget.doc.languageId,
+      index: projectIndex.index,
+      filePath: projectIndex.relativePathFor(widget.doc.path),
     );
     _setSuggestions(
       _withUserSnippets(items, prefix, widget.doc.languageId, cursor),
@@ -1902,7 +1991,8 @@ class _EditorBodyState extends State<_EditorBody> {
     for (var i = 0; i < a.length; i++) {
       if (a[i].label != b[i].label ||
           a[i].insertText != b[i].insertText ||
-          a[i].kind != b[i].kind) {
+          a[i].kind != b[i].kind ||
+          a[i].detail != b[i].detail) {
         return false;
       }
     }
@@ -1945,24 +2035,146 @@ class _EditorBodyState extends State<_EditorBody> {
       insert = insert.replaceAll('\n', '\n$indent');
     }
 
-    var caret = start + insert.length;
-    final marker = insert.indexOf(kCursorMarker);
-    if (marker >= 0) {
-      insert = insert.replaceFirst(kCursorMarker, '');
-      caret = start + marker;
-    }
+    final parsed = parseSnippet(insert);
+    insert = parsed.text;
 
     controller.selection = TextSelection(
       baseOffset: start,
       extentOffset: cursor,
     );
     controller.insertStr(insert);
-    controller.setCursor(caret.clamp(0, controller.text.length).toInt());
+
+    final insertedEnd =
+        (start + insert.length).clamp(0, controller.text.length).toInt();
+    if (parsed.hasMarkers && parsed.stops.length > 1) {
+      _startSnippetSession(start, parsed);
+    } else {
+      _clearSnippetState();
+      var caret = insertedEnd;
+      if (parsed.hasMarkers && parsed.stops.isNotEmpty) {
+        caret = (start + parsed.stops.last.offset)
+            .clamp(0, controller.text.length)
+            .toInt();
+      }
+      controller.setCursor(caret);
+    }
 
     setState(() {
       _items = const <CompletionItem>[];
       _prefix = '';
     });
+  }
+
+  void _startSnippetSession(int start, ParsedSnippet parsed) {
+    _snippetStops = parsed.stops
+        .map(
+          (stop) => SnippetStop(
+            order: stop.order,
+            offset: start + stop.offset,
+            length: stop.length,
+            placeholder: stop.placeholder,
+          ),
+        )
+        .toList(growable: false);
+    _snippetStopIndex = -1;
+    _snippetSnapshot = _controller.text;
+    _selectSnippetStop(0);
+  }
+
+  void _selectSnippetStop(int index) {
+    if (index < 0 || index >= _snippetStops.length) {
+      _clearSnippetState();
+      setState(() {});
+      return;
+    }
+    final stop = _snippetStops[index];
+    final text = _controller.text;
+    final offset = stop.offset.clamp(0, text.length).toInt();
+    final end = (stop.offset + stop.length).clamp(offset, text.length).toInt();
+    _snippetStopIndex = index;
+    _snippetSnapshot = text;
+    _controller.selection = TextSelection(
+      baseOffset: offset,
+      extentOffset: end,
+    );
+    setState(() {});
+  }
+
+  void _nextSnippetStop() {
+    if (_snippetStops.isEmpty) {
+      return;
+    }
+    final next = _snippetStopIndex + 1;
+    if (next >= _snippetStops.length) {
+      _finishSnippetSession();
+      return;
+    }
+    _selectSnippetStop(next);
+  }
+
+  void _finishSnippetSession() {
+    final stops = _snippetStops;
+    final index = _snippetStopIndex;
+    var caret = _controller.selection.extentOffset;
+    if (index >= 0 && index < stops.length) {
+      final stop = stops[index];
+      caret = stop.offset + stop.length;
+    }
+    _clearSnippetState();
+    _controller.setCursor(
+      caret.clamp(0, _controller.text.length).toInt(),
+    );
+    setState(() {});
+  }
+
+  void _clearSnippetState() {
+    _snippetStops = const <SnippetStop>[];
+    _snippetStopIndex = -1;
+    _snippetSnapshot = null;
+  }
+
+  void _shiftSnippetStops(String oldText, String newText) {
+    if (_snippetStops.isEmpty || oldText == newText) {
+      return;
+    }
+    final minLength =
+        oldText.length < newText.length ? oldText.length : newText.length;
+    var start = 0;
+    while (start < minLength &&
+        oldText.codeUnitAt(start) == newText.codeUnitAt(start)) {
+      start++;
+    }
+    var oldEnd = oldText.length;
+    var newEnd = newText.length;
+    while (oldEnd > start &&
+        newEnd > start &&
+        oldText.codeUnitAt(oldEnd - 1) == newText.codeUnitAt(newEnd - 1)) {
+      oldEnd--;
+      newEnd--;
+    }
+    final delta = newText.length - oldText.length;
+    _snippetStops = _snippetStops.map((stop) {
+      var offset = stop.offset;
+      var length = stop.length;
+      final editedInside =
+          stop.offset < oldEnd && stop.offset + stop.length > start;
+      if (offset >= oldEnd) {
+        offset += delta;
+      } else if (offset > start) {
+        offset = start;
+      }
+      if (editedInside) {
+        length = 0;
+      }
+      final safeOffset = offset.clamp(0, newText.length).toInt();
+      final safeLength = length.clamp(0, newText.length - safeOffset).toInt();
+      return SnippetStop(
+        order: stop.order,
+        offset: safeOffset,
+        length: safeLength,
+        placeholder: stop.placeholder,
+      );
+    }).toList(growable: false);
   }
 
   @override
@@ -2042,7 +2254,18 @@ class _EditorBodyState extends State<_EditorBody> {
             onSelected: _insert,
             onDismiss: _dismiss,
           ),
-        if (keyboardVisible) _QuickKeysBar(controller: _controller),
+        if (_snippetStops.isNotEmpty)
+          _SnippetNavBar(
+            current: _snippetStopIndex,
+            total: _snippetStops.length,
+            onNext: _nextSnippetStop,
+            onDone: _finishSnippetSession,
+          ),
+        if (keyboardVisible)
+          _QuickKeysBar(
+            controller: _controller,
+            onTab: _snippetStops.isEmpty ? null : _nextSnippetStop,
+          ),
       ],
     );
   }
@@ -2229,10 +2452,78 @@ class _EditorStatusBar extends StatelessWidget {
   }
 }
 
+class _SnippetNavBar extends StatelessWidget {
+  const _SnippetNavBar({
+    required this.current,
+    required this.total,
+    required this.onNext,
+    required this.onDone,
+  });
+
+  final int current;
+  final int total;
+  final VoidCallback onNext;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final shown = (current < 0 ? 0 : current) + 1;
+    final isLast = current >= total - 1;
+    return Material(
+      color: scheme.secondaryContainer,
+      child: SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            Icon(
+              Icons.keyboard_tab,
+              size: 16,
+              color: scheme.onSecondaryContainer,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                context.tr('Tab {current}/{total}', {
+                  'current': shown > total ? total : shown,
+                  'total': total,
+                }),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onSecondaryContainer,
+                ),
+              ),
+            ),
+            if (!isLast)
+              TextButton(
+                onPressed: onNext,
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.onSecondaryContainer,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(context.tr('Berikutnya')),
+              ),
+            TextButton(
+              onPressed: onDone,
+              style: TextButton.styleFrom(
+                foregroundColor: scheme.onSecondaryContainer,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: Text(context.tr('Selesai')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _QuickKeysBar extends StatelessWidget {
-  const _QuickKeysBar({required this.controller});
+  const _QuickKeysBar({required this.controller, this.onTab});
 
   final CodeController controller;
+  final VoidCallback? onTab;
 
   static const List<String> _keys = <String>[
     'Tab',
@@ -2274,7 +2565,11 @@ class _QuickKeysBar extends StatelessWidget {
 
     switch (key) {
       case 'Tab':
-        controller.insertStr('  ');
+        if (onTab != null) {
+          onTab!();
+        } else {
+          controller.insertStr('  ');
+        }
       case '←':
         final back = selection.baseOffset - 1;
         controller.setCursor(back < 0 ? 0 : back);

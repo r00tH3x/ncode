@@ -691,7 +691,7 @@ class GitLfsClient {
     int maxResponseBytes = 1024 * 1024 * 1024,
   }) async {
     var baseHeaders = <String, String>{
-      HttpHeaders.userAgentHeader: 'Ncode/1.40.0',
+      HttpHeaders.userAgentHeader: 'Ncode/1.41.0',
       ...headers,
     };
     if (includeRemoteAuth) {

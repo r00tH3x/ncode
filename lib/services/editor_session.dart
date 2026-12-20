@@ -24,6 +24,7 @@ class EditorSession extends ChangeNotifier {
     required this.workspace,
     this.history,
     this.remoteEdit,
+    this.onSaved,
     SessionStore? store,
   })  : store = store ?? SessionStore(),
         _workspaceId = workspace.activeId {
@@ -37,6 +38,10 @@ class EditorSession extends ChangeNotifier {
 
   /// Kalau diisi, dokumen remote diunggah balik ke server saat disimpan.
   final RemoteEditService? remoteEdit;
+
+  /// Dipanggil setelah teks berhasil disimpan, untuk memperbarui indeks
+  /// semantik proyek tanpa memindai ulang seluruh workspace.
+  final void Function(String path, String text)? onSaved;
 
   /// Penyimpanan daftar tab untuk dipulihkan saat aplikasi dibuka lagi.
   final SessionStore store;
@@ -153,6 +158,7 @@ class EditorSession extends ChangeNotifier {
       if (wasDirty) {
         notifyListeners();
       }
+      onSaved?.call(doc.path, text);
       if (remote == null) {
         PreviewServer.instance.notifyFileChanged();
         if (!doc.plainMode) {
@@ -195,6 +201,7 @@ class EditorSession extends ChangeNotifier {
       );
       final wasDirty = doc.isDirty;
       doc.markSaved();
+      onSaved?.call(path, text);
       if (wasDirty) {
         notifyListeners();
       }

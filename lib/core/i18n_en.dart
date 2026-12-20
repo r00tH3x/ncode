@@ -1974,4 +1974,13 @@ const Map<String, String> kEnglishText = <String, String>{
   'CORS tidak membuka akses LAN. Pilih Alamat bind "Jaringan lokal (0.0.0.0)" agar perangkat lain bisa membuka URL IP HP.':
       'CORS does not open LAN access. Choose bind address "Local network '
           '(0.0.0.0)" so other devices can open the phone IP URL.',
+  'Ke definisi': 'Go to definition',
+  'Definisi tidak ditemukan untuk simbol ini':
+      'Definition not found for this symbol',
+  'Definisi berada di luar proyek': 'Definition is outside the project',
+  'Mode ringan: definisi tidak tersedia untuk file ini':
+      'Light mode: definitions are unavailable for this file',
+  'Berikutnya': 'Next',
+  'Selesai': 'Done',
+  'Tab {current}/{total}': 'Tab {current}/{total}',
 };

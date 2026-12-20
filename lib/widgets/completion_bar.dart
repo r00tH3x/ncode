@@ -104,6 +104,12 @@ class _CompletionChip extends StatelessWidget {
         return Icons.tune;
       case CompletionKind.word:
         return Icons.text_fields;
+      case CompletionKind.symbol:
+        return Icons.functions;
+      case CompletionKind.file:
+        return Icons.insert_drive_file_outlined;
+      case CompletionKind.selector:
+        return Icons.tag;
       case CompletionKind.keyword:
         return Icons.key;
     }
@@ -120,6 +126,12 @@ class _CompletionChip extends StatelessWidget {
         return const Color(0xFFF59E0B);
       case CompletionKind.word:
         return scheme.onSurfaceVariant;
+      case CompletionKind.symbol:
+        return const Color(0xFF60A5FA);
+      case CompletionKind.file:
+        return const Color(0xFF34D399);
+      case CompletionKind.selector:
+        return const Color(0xFFF472B6);
       case CompletionKind.keyword:
         return const Color(0xFFA78BFA);
     }

@@ -6,10 +6,18 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.40.0)
+## 1. Status sekarang (v1.41.0)
 
 Sudah jalan di source:
 
+- **autocomplete semantik offline**: indeks simbol proyek untuk JS/TS/JSX/TSX,
+  HTML, CSS/SCSS tanpa server atau type checker; saran lintas file dengan
+  detail path/baris, pelengkapan path import relatif (ekstensi TS dilepas),
+  member `obj.`/`this.` dari class/tipe/import/kamus bawaan, selector CSS dan
+  atribut `class`/`className`/`id` HTML/JSX, **Ke definisi** lewat toolbar,
+  menu `⋮`, atau `F12`, serta tab stop snippet (`$1`, `${1:nama}`, `$0`)
+  dengan bilah navigasi dan tombol Tab di baris tombol cepat. Indeks dipindai
+  dengan batas jumlah file/ukuran dan diperbarui bertahap saat file disimpan,
 - **pindah/salin item & buat di folder mana pun**: dialog **File baru** /
   **Folder baru** punya pilihan **Folder tujuan**, tombol **⋮** di tiap baris
   membuka **Pindah ke…** / **Salin ke…** untuk file maupun folder (rekursif
@@ -814,9 +822,15 @@ memakainya.
     lama dengan validasi path dan salinan rekursif berakhiran unik; kartu
     status Dev Server menjelaskan CORS vs bind LAN, menampilkan semua URL IP
     LAN saat bind `0.0.0.0`, dan tombol **Buka ke jaringan lokal**.
-36. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
+36. **v1.41 "Offline semantic"** — autocomplete semantik lintas file murni
+    Dart: indeks simbol proyek (JS/TS/JSX/TSX, HTML, CSS/SCSS), saran simbol
+    dari file lain, path import relatif, member `obj.`/`this.`, selector CSS
+    dan atribut class/id HTML/JSX, **Ke definisi** via toolbar/menu/`F12`,
+    serta tab stop snippet (`$1`, `${1:nama}`, `$0`). Tanpa LSP, server, atau
+    pemeriksaan tipe.
+37. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
     dan plugin tahap lanjut.
-37. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+38. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -831,7 +845,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.40.0+59` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.41.0+60` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

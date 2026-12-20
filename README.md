@@ -7,8 +7,9 @@ proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **dukungan JSX/TSX**, **formatter seluruh proyek**, **terminal lokal**,
 **plugin deklaratif** (bawaan maupun impor ZIP sendiri), **SQLite Studio**,
 **SSH/SFTP client**, **Git lokal + remote dengan clone dangkal dan Git LFS
-penuh**, **penampil gambar & file biner heksadesimal**, serta **antarmuka dua
-bahasa** (Indonesia / English).
+penuh**, **penampil gambar & file biner heksadesimal**, **autocomplete
+semantik offline lintas file + ke definisi**, serta **antarmuka dua bahasa**
+(Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
@@ -21,7 +22,9 @@ sendiri).
 > ketersediaan nama/merek di Play Store dan pencarian merek.
 >
 > **English:** Ncode is an Android code editor inspired by Acode/VS Code with
-> offline autocomplete (including JSX/TSX tags, attributes, and snippets),
+> offline autocomplete (including JSX/TSX tags, attributes, snippets, and
+> project-wide semantic suggestions such as cross-file symbols, import paths,
+> member completion, CSS/HTML classes and IDs, plus go-to-definition),
 > Emmet, find & replace, project-wide search and formatting, a local shell
 > terminal, project templates, custom snippets, declarative plugins (themes,
 > snippets, and templates), local file history, live
@@ -255,9 +258,9 @@ sendiri).
   `Ctrl+Shift+F` cari di proyek, `Ctrl+G` lompat ke baris, `Ctrl+D` duplikat
   baris, `Ctrl+Shift+K` hapus baris, `Alt+↑` / `Alt+↓` pindah baris,
   `Ctrl+Enter` / `Ctrl+Shift+Enter` sisipkan baris di bawah/atas, `Ctrl+/`
-  komentar, `Alt+Shift+F` rapikan dokumen, `Ctrl+Tab` / `Ctrl+Shift+Tab`
-  pindah tab, `Ctrl+W` tutup tab, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` ukuran font
-  editor, dan `Alt+Z` word wrap. Pintasan edit hanya aktif saat fokus di
+  komentar, `Alt+Shift+F` rapikan dokumen, `F12` ke definisi, `Ctrl+Tab` /
+  `Ctrl+Shift+Tab` pindah tab, `Ctrl+W` tutup tab, `Ctrl+=` / `Ctrl+-` /
+  `Ctrl+0` ukuran font editor, dan `Alt+Z` word wrap. Pintasan edit hanya aktif saat fokus di
   editor supaya tidak mengganggu kolom cari. Menu **⋮ → Pintasan keyboard**
   menampilkan daftar lengkapnya.
 - **Bilah status editor** — menampilkan baris/kolom kursor, jumlah karakter
@@ -274,8 +277,21 @@ sendiri).
   - properti CSS,
   - kata kunci + snippet setiap bahasa,
   - simbol yang sudah ada di dokumen,
+  - **semantik offline lintas file**: indeks simbol proyek (fungsi, class,
+    variabel, import, komponen JSX/TSX, selector CSS) tanpa server; simbol
+    dari file lain muncul dengan detail path/baris,
+  - **pelengkapan path import** relatif (`import ... from './uti`, `require`)
+    dengan ekstensi `.ts`/`.tsx` dilepas otomatis sesuai bahasa,
+  - **member `obj.` / `this.`** dari class lokal, variabel bertipe, import
+    lintas file, dan kamus member bawaan (`console`, `document`, `window`,
+    `Math`, `JSON`, `Promise`, `localStorage`, dll.),
+  - **selector CSS** (`.kelas`, `#id`) serta atribut `class`/`className`/`id`
+    di HTML/JSX/TSX disarankan dari selector dan pemakaian di proyek,
+  - **Ke definisi** lewat tombol toolbar, menu **⋮ → Ke definisi**, atau
+    `F12` dengan keyboard fisik (fungsi lokal/import/member/CSS),
   - snippet dengan penanda kursor (`div`, `html5`, `flex-center`, `fetch`,
-    `tryc`, `ifmain`, dll).
+    `tryc`, `ifmain`, dll) dan **tab stop snippet** (`$1`, `${1:nama}`,
+    `$0`) dengan bilah navigasi Tab/Berikutnya/Selesai di editor.
 - **Live preview** lewat server HTTP lokal:
   - HTML dimuat apa adanya (CSS/JS/gambar relatif tetap jalan),
   - file JS dijalankan dengan panel **console output**,
@@ -310,6 +326,11 @@ sendiri).
   dibuka lagi. Kartu "Lanjutkan sesi" di beranda membuka kembali editornya.
 - **Lompat ke baris:** menu **⋮ → Lompat ke baris** di editor. Nomor baris
   divalidasi terhadap jumlah baris dokumen.
+- **Ke definisi:** letakkan kursor pada simbol lalu ketuk tombol panah di
+  toolbar, pilih **⋮ → Ke definisi**, atau tekan `F12` dengan keyboard fisik.
+  Resolver offline mengikuti deklarasi lokal, import/member lintas file, dan
+  class/id CSS dari atribut HTML/JSX; definisi di file lain dibuka pada posisi
+  simbolnya.
 - **Duplikat baris & komentar baris:** menu **⋮ → Duplikat baris** dan
   **Komentari / buka komentar baris**. Komentar mengikuti sintaks bahasa
   (`//`, `#`, `--`, atau `<!-- -->`), baris kosong dilewati, dan perubahan

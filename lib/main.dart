@@ -8,6 +8,7 @@ import 'services/http_environment_service.dart';
 import 'services/http_history_service.dart';
 import 'services/local_history_service.dart';
 import 'services/plugin_service.dart';
+import 'services/project_index_service.dart';
 import 'services/recent_files_service.dart';
 import 'services/remote_edit_service.dart';
 import 'services/settings_service.dart';
@@ -59,14 +60,17 @@ Future<void> main() async {
   final remoteEdit = RemoteEditService(profiles: ssh);
   await remoteEdit.initialize();
 
+  final projectIndex = ProjectIndexService(workspace: workspace);
   final session = EditorSession(
     workspace: workspace,
     history: history,
     remoteEdit: remoteEdit,
+    onSaved: projectIndex.updateFromText,
   );
   // Pulihkan tab terakhir supaya pengguna tidak kehilangan konteks setelah
   // aplikasi ditutup sistem.
   await session.restoreTabs();
+  projectIndex.start();
 
   runApp(
     NcodeApp(
@@ -82,6 +86,7 @@ Future<void> main() async {
       devServer: devServer,
       ssh: ssh,
       remoteEdit: remoteEdit,
+      projectIndex: projectIndex,
     ),
   );
 }
