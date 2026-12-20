@@ -2049,4 +2049,41 @@ const Map<String, String> kEnglishText = <String, String>{
   'Gagal mengganti nama simbol: {error}': 'Could not rename symbol: {error}',
   'Simbol "{old}" diganti menjadi "{new}" di {files} file ({count} kemunculan).':
       'Symbol "{old}" renamed to "{new}" in {files} files ({count} occurrences).',
+  // Folder eksternal via SAF (v1.45)
+  'Folder eksternal (SAF)': 'External folders (SAF)',
+  'Akses langsung via SAF': 'Direct access via SAF',
+  'Hapus dari daftar': 'Remove from list',
+  'Hapus dari daftar?': 'Remove from list?',
+  'Tambah folder eksternal (SAF)': 'Add external folder (SAF)',
+  'Belum ada folder eksternal. Tambahkan folder dari penyimpanan HP lewat pemilih folder sistem; Ncode hanya mendapat akses ke folder yang kamu pilih.':
+      'No external folders yet. Add a folder from device storage via the system folder picker; Ncode only gets access to the folder you choose.',
+  'Folder eksternal ditambahkan: {name}': 'External folder added: {name}',
+  'Gagal menambahkan folder eksternal: {error}':
+      'Could not add external folder: {error}',
+  'Folder "{name}" dilepas dari Ncode. File di perangkat tidak dihapus.':
+      'Folder "{name}" removed from Ncode. Files on the device are not deleted.',
+  'Folder eksternal dilepas: {name}': 'External folder removed: {name}',
+  'File dibuka lewat salinan kerja lokal lalu disimpan balik ke folder ini. Terminal, Git, dan Dev Server tetap memakai proyek internal.':
+      'Files are opened via a local working copy and saved back to this folder. Terminal, Git, and Dev Server still use internal projects.',
+  'Folder': 'Folder',
+  'Folder kosong': 'Empty folder',
+  'File dibuat: {name}': 'File created: {name}',
+  'Item di folder eksternal akan dihapus permanen.':
+      'The item in the external folder will be permanently deleted.',
+  'Path file eksternal tidak valid.': 'Invalid external file path.',
+  'File terlalu besar untuk dibuka dari folder eksternal (maks. 16 MB).':
+      'File is too large to open from an external folder (max. 16 MB).',
+  'Gagal membuka file eksternal: {error}':
+      'Could not open external file: {error}',
+  'Salin ke proyek aktif': 'Copy to active project',
+  'Disalin ke proyek: {name}': 'Copied to project: {name}',
+  'Gagal menyalin file: {error}': 'Could not copy file: {error}',
+  'Sebagian isi folder tidak ditampilkan (batas daftar).':
+      'Some folder contents are not shown (list limit).',
+  'Gagal membuka folder eksternal: {error}':
+      'Could not open external folder: {error}',
+  'Gagal menyimpan ke folder eksternal: {error}':
+      'Could not save to external folder: {error}',
+  'Setiap proyek punya folder dan tab sendiri. Proyek disimpan di penyimpanan internal aplikasi; ekspor ZIP untuk memindahkannya ke perangkat lain. Fitur Proyek dari folder menyalin folder dari penyimpanan HP menjadi proyek baru tanpa mengubah folder aslinya. Clone dari remote mengambil repositori Git HTTPS menjadi proyek baru. Folder eksternal (SAF) dibaca/ditulis langsung lewat izin folder dari sistem tanpa izin storage luas.':
+      'Each project has its own folder and tabs. Projects are stored in the app\'s internal storage; export a ZIP to move them to another device. Project from folder copies a folder from device storage into a new project without changing the original folder. Remote clone fetches a Git HTTPS repository into a new project. External folders (SAF) are read/written directly through system folder permissions without broad storage access.',
 };

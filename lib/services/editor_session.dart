@@ -15,6 +15,7 @@ import '../models/editor_document.dart';
 import 'local_history_service.dart';
 import 'preview_server.dart';
 import 'remote_edit_service.dart';
+import 'saf_folder_service.dart';
 import 'session_store.dart';
 import 'workspace_service.dart';
 
@@ -24,6 +25,7 @@ class EditorSession extends ChangeNotifier {
     required this.workspace,
     this.history,
     this.remoteEdit,
+    this.safFolders,
     this.onSaved,
     SessionStore? store,
   })  : store = store ?? SessionStore(),
@@ -38,6 +40,9 @@ class EditorSession extends ChangeNotifier {
 
   /// Kalau diisi, dokumen remote diunggah balik ke server saat disimpan.
   final RemoteEditService? remoteEdit;
+
+  /// Kalau diisi, file dari cermin folder eksternal SAF ditulis balik ke SAF.
+  final SafFolderService? safFolders;
 
   /// Dipanggil setelah teks berhasil disimpan, untuk memperbarui indeks
   /// semantik proyek tanpa memindai ulang seluruh workspace.
@@ -152,6 +157,7 @@ class EditorSession extends ChangeNotifier {
 
     try {
       await workspace.writeText(doc.path, text);
+      await safFolders?.syncSavedFile(doc.path, text);
       _lastSavedText[doc.path] = text;
       final wasDirty = doc.isDirty;
       doc.markSaved();
@@ -322,8 +328,15 @@ class EditorSession extends ChangeNotifier {
         continue;
       }
       final remoteFile = remoteEdit?.refForLocalPath(path);
-      // Tab dari proyek lain tidak boleh ikut terbuka, kecuali cermin file
-      // remote yang memang disimpan di luar folder proyek.
+      final safMirror = safFolders?.ownsMirrorPath(path) ?? false;
+      // Cermin SAF tidak dipulihkan langsung: folder asli bisa berubah saat
+      // aplikasi tertutup, jadi file dibuka ulang lewat penjelajah SAF agar
+      // salinan kerjanya selalu segar.
+      if (safMirror) {
+        continue;
+      }
+      // Tab dari proyek lain tidak boleh ikut terbuka, kecuali file remote
+      // yang memang disimpan di luar folder proyek.
       if (remoteFile == null &&
           rootPath.isNotEmpty &&
           !_isSameOrInside(path, rootPath)) {

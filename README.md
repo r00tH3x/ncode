@@ -9,7 +9,7 @@ proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **SSH/SFTP client**, **Git lokal + remote dengan clone dangkal dan Git LFS
 penuh**, **penampil gambar & file biner heksadesimal**, **autocomplete
 semantik offline lintas file + ke definisi + cari referensi & rename
-simbol**, serta **antarmuka dua bahasa**
+simbol**, **folder eksternal via SAF**, serta **antarmuka dua bahasa**
 (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
@@ -33,7 +33,12 @@ sendiri).
 > viewer, and an Indonesian/English UI. Local Git plus
 > clone/fetch/pull/push (including shallow clone with full-history fetch and
 > full Git LFS download/upload), branches, tags, and merge/conflict handling
-> over HTTPS or SSH are built in. Files stay on your device; the
+> over HTTPS or SSH are built in. External folders can be added through the
+system SAF folder picker: Ncode browses, opens, creates, and deletes files
+via persisted folder permissions (no broad storage permission); files are
+edited through a local working copy and saved back to the chosen folder,
+and can be copied into the active internal project for Terminal, Git, Dev
+Server, or ZIP extraction. Files stay on your device; the
 > app only uses the network for the local `127.0.0.1` preview, the optional
 > Dev Server you start yourself (including LAN access and reverse proxy),
 > requests you send yourself from the HTTP client, and remote Git operations
@@ -65,6 +70,14 @@ sendiri).
   atau SSH menjadi proyek baru tanpa perlu aplikasi Git terpisah; aktifkan
   **Clone dangkal (depth 1)** di dialog clone untuk hanya mengambil commit
   terbaru dan melengkapi riwayatnya nanti.
+- **Folder eksternal (SAF)** — di layar **Proyek** tambahkan folder dari
+  penyimpanan HP lewat pemilih folder sistem (`ACTION_OPEN_DOCUMENT_TREE`).
+  Ncode memakai izin folder persisten dari Android (tanpa izin storage luas)
+  untuk menelusuri, membuka, membuat, dan menghapus file lewat content URI.
+  File dibuka melalui salinan kerja lokal lalu disimpan balik ke folder asli;
+  **Salin ke proyek aktif** menyalin file ke proyek internal. Terminal, Git,
+  Dev Server, dan ekstrak ZIP tetap bekerja di proyek internal (gunakan
+  salinan bila perlu).
 - **Multi-tab** dengan indikator file belum tersimpan yang jelas, **geser
   urutan tab** (tekan lama lalu seret), serta pemulihan **kursor dan posisi
   scroll** tiap tab saat berpindah tab atau membuka aplikasi kembali.

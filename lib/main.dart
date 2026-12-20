@@ -10,6 +10,7 @@ import 'services/local_history_service.dart';
 import 'services/plugin_service.dart';
 import 'services/project_index_service.dart';
 import 'services/recent_files_service.dart';
+import 'services/saf_folder_service.dart';
 import 'services/remote_edit_service.dart';
 import 'services/settings_service.dart';
 import 'services/snippet_service.dart';
@@ -35,6 +36,9 @@ Future<void> main() async {
 
   final history = LocalHistoryService();
   await history.initialize();
+
+  final safFolders = SafFolderService();
+  await safFolders.initialize();
 
   final snippets = SnippetService();
   await snippets.load();
@@ -65,6 +69,7 @@ Future<void> main() async {
     workspace: workspace,
     history: history,
     remoteEdit: remoteEdit,
+    safFolders: safFolders,
     onSaved: projectIndex.updateFromText,
   );
   // Pulihkan tab terakhir supaya pengguna tidak kehilangan konteks setelah
@@ -86,6 +91,7 @@ Future<void> main() async {
       devServer: devServer,
       ssh: ssh,
       remoteEdit: remoteEdit,
+      safFolders: safFolders,
       projectIndex: projectIndex,
     ),
   );

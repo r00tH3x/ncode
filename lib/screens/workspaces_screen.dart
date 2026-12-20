@@ -4,13 +4,16 @@ import 'package:provider/provider.dart';
 import '../core/git_remote.dart';
 import '../core/git_repository.dart';
 import '../core/i18n.dart';
+import '../core/saf_folder.dart';
 import '../core/workspace_registry.dart';
 import '../services/editor_session.dart';
 import '../services/git_credentials_service.dart';
+import '../services/saf_folder_service.dart';
 import '../services/ssh_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/import_progress_dialog.dart';
 import '../widgets/remote_form_dialog.dart';
+import 'saf_folder_browser_screen.dart';
 
 /// Daftar proyek Ncode: pindah proyek, buat, ganti nama, dan hapus.
 class WorkspacesScreen extends StatelessWidget {
@@ -19,6 +22,7 @@ class WorkspacesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final service = context.watch<WorkspaceService>();
+    final safFolders = context.watch<SafFolderService>();
     final activeId = service.activeId;
 
     return Scaffold(
@@ -55,6 +59,62 @@ class WorkspacesScreen extends StatelessWidget {
               onDuplicate: () => _duplicate(context, workspace),
               onDelete: () => _delete(context, workspace),
             ),
+          if (safFolders.isSupported || safFolders.folders.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Icon(
+                  Icons.folder_shared_outlined,
+                  size: 20,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.tr('Folder eksternal (SAF)'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (safFolders.folders.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  context.tr(
+                    'Belum ada folder eksternal. Tambahkan folder dari '
+                    'penyimpanan HP lewat pemilih folder sistem; Ncode hanya '
+                    'mendapat akses ke folder yang kamu pilih.',
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            for (final folder in safFolders.folders)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.folder_outlined,
+                    color: Color(0xFFFBBF24),
+                  ),
+                  title: Text(context.tr(folder.name)),
+                  subtitle: Text(context.tr('Akses langsung via SAF')),
+                  onTap: () => _openSafFolder(context, folder),
+                  trailing: IconButton(
+                    tooltip: context.tr('Hapus dari daftar'),
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _removeSafFolder(context, folder),
+                  ),
+                ),
+              ),
+            if (safFolders.isSupported)
+              OutlinedButton.icon(
+                onPressed: () => _addSafFolder(context),
+                icon: const Icon(Icons.create_new_folder_outlined),
+                label: Text(context.tr('Tambah folder eksternal (SAF)')),
+              ),
+          ],
           const SizedBox(height: 10),
           Card(
             margin: EdgeInsets.zero,
@@ -67,7 +127,9 @@ class WorkspacesScreen extends StatelessWidget {
                   'untuk memindahkannya ke perangkat lain. Fitur Proyek dari '
                   'folder menyalin folder dari penyimpanan HP menjadi proyek '
                   'baru tanpa mengubah folder aslinya. Clone dari remote '
-                  'mengambil repositori Git HTTPS menjadi proyek baru.',
+                  'mengambil repositori Git HTTPS menjadi proyek baru. '
+                  'Folder eksternal (SAF) dibaca/ditulis langsung lewat izin '
+                  'folder dari sistem tanpa izin storage luas.',
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -213,6 +275,98 @@ class WorkspacesScreen extends StatelessWidget {
         ),
       );
     }
+  }
+
+  Future<void> _openSafFolder(
+    BuildContext context,
+    SafFolderInfo folder,
+  ) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SafFolderBrowserScreen(folder: folder),
+      ),
+    );
+  }
+
+  Future<void> _addSafFolder(BuildContext context) async {
+    final service = context.read<SafFolderService>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final folder = await service.addFolder();
+      if (folder == null) {
+        return;
+      }
+      if (!context.mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Folder eksternal ditambahkan: {name}', {
+              'name': folder.name,
+            }),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Gagal menambahkan folder eksternal: {error}', {
+              'error': error,
+            }),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _removeSafFolder(
+    BuildContext context,
+    SafFolderInfo folder,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Hapus dari daftar?')),
+        content: Text(
+          dialogContext.tr(
+            'Folder "{name}" dilepas dari Ncode. File di perangkat tidak '
+            'dihapus.',
+            {'name': folder.name},
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Hapus dari daftar')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+    await context.read<SafFolderService>().removeFolder(folder.id);
+    if (!context.mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.tr('Folder eksternal dilepas: {name}', {
+            'name': folder.name,
+          }),
+        ),
+      ),
+    );
   }
 
   Future<void> _importFolder(BuildContext context) async {

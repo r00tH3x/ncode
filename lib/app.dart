@@ -13,6 +13,7 @@ import 'services/plugin_service.dart';
 import 'services/project_index_service.dart';
 import 'services/recent_files_service.dart';
 import 'services/remote_edit_service.dart';
+import 'services/saf_folder_service.dart';
 import 'services/settings_service.dart';
 import 'services/snippet_service.dart';
 import 'services/ssh_service.dart';
@@ -34,6 +35,7 @@ class NcodeApp extends StatelessWidget {
     required this.devServer,
     required this.ssh,
     required this.remoteEdit,
+    required this.safFolders,
     required this.projectIndex,
   });
 
@@ -49,6 +51,7 @@ class NcodeApp extends StatelessWidget {
   final DevServerService devServer;
   final SshService ssh;
   final RemoteEditService remoteEdit;
+  final SafFolderService safFolders;
   final ProjectIndexService projectIndex;
 
   @override

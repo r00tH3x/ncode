@@ -39,6 +39,7 @@ import '../services/outline_service.dart';
 import '../services/plugin_service.dart';
 import '../services/plugin_workspace_access.dart';
 import '../services/project_index_service.dart';
+import '../services/saf_folder_service.dart';
 import '../services/settings_service.dart';
 import '../services/snippet_service.dart';
 import '../services/ssh_service.dart';
@@ -78,6 +79,7 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _showSplitPreview = false;
   final FocusNode _editorFocusNode = FocusNode(debugLabel: 'editorCodeField');
   ModalRoute<dynamic>? _route;
+  SafFolderService? _safFolders;
 
   @override
   void initState() {
@@ -89,10 +91,36 @@ class _EditorScreenState extends State<EditorScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
+    final safFolders = context.read<SafFolderService>();
+    if (!identical(safFolders, _safFolders)) {
+      _safFolders?.removeListener(_onSafFolderError);
+      _safFolders = safFolders;
+      safFolders.addListener(_onSafFolderError);
+    }
+  }
+
+  void _onSafFolderError() {
+    final service = _safFolders;
+    final error = service?.lastError;
+    if (service == null || error == null || !mounted) {
+      return;
+    }
+    service.clearError();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _notify(
+        context.tr('Gagal menyimpan ke folder eksternal: {error}', {
+          'error': error,
+        }),
+      );
+    });
   }
 
   @override
   void dispose() {
+    _safFolders?.removeListener(_onSafFolderError);
     HardwareKeyboard.instance.removeHandler(_handleScreenKey);
     _editorFocusNode.dispose();
     super.dispose();

@@ -6,9 +6,16 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.44.0)
+## 1. Status sekarang (v1.45.0)
 
 Sudah jalan di source:
+
+- **Folder eksternal via SAF**: pemilih folder sistem
+  (`ACTION_OPEN_DOCUMENT_TREE`) dengan izin persisten, daftar folder
+  tersimpan, penjelajah folder lewat content URI (`DocumentsContract`) untuk
+  baca/tulis/buat/hapus file, salinan kerja lokal yang disinkronkan balik saat
+  disimpan, dan opsi **Salin ke proyek aktif**. Tanpa izin storage luas;
+  Terminal, Git, Dev Server, dan ekstrak ZIP tetap memakai proyek internal.
 
 - **Cari referensi & rename simbol**: `findSymbolReferences` dan
   `buildRenamePlan` murni Dart di atas `ProjectIndex` — referensi identifier
@@ -877,9 +884,14 @@ memakainya.
     rename simbol `F2`/menu untuk identifier JS/TS/JSX/TSX serta class/id
     CSS/HTML/JSX (validasi nama, ringkasan, rollback, perbarui tab & indeks,
     snapshot Riwayat file). Tetap heuristik tanpa LSP/type checker.
-40. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
-    dan plugin tahap lanjut.
-41. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+40. **v1.45 "Folder eksternal via SAF"** — pemilih folder sistem
+    (`ACTION_OPEN_DOCUMENT_TREE`), izin persisten tanpa izin storage luas,
+    penjelajah folder berbasis content URI (daftar/buka/buat/hapus/salin ke
+    proyek internal), salinan kerja lokal yang ditulis balik ke SAF saat
+    menyimpan, dan penjelasan batas SAF (Terminal/Git/Dev Server/ZIP tetap
+    di proyek internal).
+41. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
+42. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -894,7 +906,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.44.0+63` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.45.0+64` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
