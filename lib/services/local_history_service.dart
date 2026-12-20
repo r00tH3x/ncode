@@ -38,7 +38,10 @@ class LocalHistoryService {
   }
 
   /// Mencatat snapshot kalau sudah lewat [minInterval] sejak snapshot terakhir.
-  Future<void> record(String path, String text) async {
+  ///
+  /// [force] dipakai untuk perubahan massal (mis. rename simbol) supaya
+  /// kondisi sebelum perubahan selalu bisa dipulihkan.
+  Future<void> record(String path, String text, {bool force = false}) async {
     final root = _root;
     if (root == null || text.isEmpty) {
       return;
@@ -46,7 +49,7 @@ class LocalHistoryService {
 
     final now = DateTime.now();
     final last = _lastRecorded[path];
-    if (last != null && now.difference(last) < minInterval) {
+    if (!force && last != null && now.difference(last) < minInterval) {
       return;
     }
     _lastRecorded[path] = now;

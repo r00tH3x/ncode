@@ -6,9 +6,18 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.43.0)
+## 1. Status sekarang (v1.44.0)
 
 Sudah jalan di source:
+
+- **Cari referensi & rename simbol**: `findSymbolReferences` dan
+  `buildRenamePlan` murni Dart di atas `ProjectIndex` — referensi identifier
+  script (komentar/string diabaikan, batas kata utuh, override tab terbuka)
+  serta selector CSS `.kelas`/`#id` dan atribut HTML/JSX/`<style>`; lembar
+  **Referensi** dikelompokkan per file dengan lencana deklarasi dan lompat ke
+  lokasi; **Ganti nama simbol** (`F2`/menu) dengan validasi nama, ringkasan
+  file/kemunculan, rollback kegagalan tulis, pembaruan tab terbuka + indeks,
+  dan snapshot **Riwayat file** sebelum perubahan.
 
 - **Polish Plugin API**: plugin bawaan **Alat API Ncode**
   (`ncode.perintah.api`) dengan 4 perintah contoh (editor, `ui.confirm`,
@@ -863,9 +872,14 @@ memakainya.
     dialog persetujuan izin sekali per plugin + rangkaian izin (disimpan di
     preferensi, direset saat plugin diperbarui/dihapus), dan deskripsi izin di
     lembar perintah plugin.
-39. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
+39. **v1.44 "Cari referensi & rename simbol"** — pencarian referensi lintas
+    file lewat `Shift+F12`/menu dengan lembar per file + lencana deklarasi, dan
+    rename simbol `F2`/menu untuk identifier JS/TS/JSX/TSX serta class/id
+    CSS/HTML/JSX (validasi nama, ringkasan, rollback, perbarui tab & indeks,
+    snapshot Riwayat file). Tetap heuristik tanpa LSP/type checker.
+40. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
     dan plugin tahap lanjut.
-40. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+41. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -880,7 +894,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.43.0+62` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.44.0+63` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

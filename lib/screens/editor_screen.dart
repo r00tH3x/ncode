@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,12 +26,15 @@ import '../core/large_file.dart' show formatByteSize;
 import '../core/language_registry.dart';
 import '../core/plugin.dart';
 import '../core/plugin_script.dart';
+import '../core/project_index.dart';
 import '../core/ssh_profile.dart';
+import '../core/symbol_references.dart';
 import '../models/editor_document.dart';
 import '../services/editor_session.dart';
 import '../services/file_open_service.dart';
 import '../services/git_credentials_service.dart';
 import '../services/git_worker.dart';
+import '../services/local_history_service.dart';
 import '../services/outline_service.dart';
 import '../services/plugin_service.dart';
 import '../services/plugin_workspace_access.dart';
@@ -47,6 +52,7 @@ import '../widgets/plugin_commands_sheet.dart';
 import '../widgets/quick_open_sheet.dart';
 import '../widgets/remote_status_button.dart';
 import '../widgets/shortcuts_dialog.dart';
+import '../widgets/symbol_references_sheet.dart';
 import 'http_client_screen.dart';
 import 'local_terminal_screen.dart';
 import 'preview_screen.dart';
@@ -223,6 +229,11 @@ class _EditorScreenState extends State<EditorScreen> {
         const SingleActivator(LogicalKeyboardKey.keyG, control: true):
             _goToLineShortcut,
         const SingleActivator(LogicalKeyboardKey.f12): _goToDefinitionShortcut,
+        const SingleActivator(
+          LogicalKeyboardKey.f12,
+          shift: true,
+        ): _findReferencesShortcut,
+        const SingleActivator(LogicalKeyboardKey.f2): _renameSymbolShortcut,
         const SingleActivator(LogicalKeyboardKey.keyD, control: true):
             _duplicateLineShortcut,
         const SingleActivator(
@@ -354,6 +365,16 @@ class _EditorScreenState extends State<EditorScreen> {
                     if (active != null) {
                       await _goToDefinition(active);
                     }
+                  } else if (value == 'find_references') {
+                    final active = context.read<EditorSession>().active;
+                    if (active != null) {
+                      await _findReferences(active);
+                    }
+                  } else if (value == 'rename_symbol') {
+                    final active = context.read<EditorSession>().active;
+                    if (active != null) {
+                      await _renameSymbol(active);
+                    }
                   } else if (value == 'history') {
                     final active = context.read<EditorSession>().active;
                     if (active != null) {
@@ -420,6 +441,14 @@ class _EditorScreenState extends State<EditorScreen> {
                   PopupMenuItem<String>(
                     value: 'go_to_definition',
                     child: Text(menuContext.tr('Ke definisi')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'find_references',
+                    child: Text(menuContext.tr('Cari referensi')),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'rename_symbol',
+                    child: Text(menuContext.tr('Ganti nama simbol')),
                   ),
                   PopupMenuItem<String>(
                     value: 'duplicate_line',
@@ -564,6 +593,18 @@ class _EditorScreenState extends State<EditorScreen> {
     });
   }
 
+  void _findReferencesShortcut() {
+    _withActiveEditor((doc) {
+      unawaited(_findReferences(doc));
+    });
+  }
+
+  void _renameSymbolShortcut() {
+    _withActiveEditor((doc) {
+      unawaited(_renameSymbol(doc));
+    });
+  }
+
   void _duplicateLineShortcut() {
     _withActiveEditor(_duplicateLine);
   }
@@ -700,6 +741,8 @@ class _EditorScreenState extends State<EditorScreen> {
         ShortcutHelpItem('Ctrl+Shift+F', context.tr('Cari di proyek')),
         ShortcutHelpItem('Ctrl+G', context.tr('Lompat ke baris')),
         ShortcutHelpItem('F12', context.tr('Ke definisi')),
+        ShortcutHelpItem('Shift+F12', context.tr('Cari referensi')),
+        ShortcutHelpItem('F2', context.tr('Ganti nama simbol')),
         ShortcutHelpItem('Ctrl+D', context.tr('Duplikat baris')),
         ShortcutHelpItem('Ctrl+Shift+K', context.tr('Hapus baris')),
         ShortcutHelpItem(
@@ -1091,6 +1134,438 @@ class _EditorScreenState extends State<EditorScreen> {
       context,
       '$root/${target.path}',
       selectionOffset: target.offset,
+    );
+  }
+
+  Map<String, String> _openDocOverrides(ProjectIndexService projectIndex) {
+    final session = context.read<EditorSession>();
+    final overrides = <String, String>{};
+    for (final open in session.documents) {
+      if (open.isDisposed) {
+        continue;
+      }
+      final relative = projectIndex.relativePathFor(open.path);
+      if (relative != null) {
+        overrides[relative] = open.controller.fullText;
+      }
+    }
+    return overrides;
+  }
+
+  /// Mencari semua referensi simbol di posisi kursor lintas file proyek.
+  Future<void> _findReferences(EditorDocument doc) async {
+    if (doc.plainMode) {
+      _notify(
+        context.tr('Mode ringan: referensi tidak tersedia untuk file ini'),
+      );
+      return;
+    }
+    final projectIndex = context.read<ProjectIndexService>();
+    if (!projectIndex.isReady) {
+      await projectIndex.refresh();
+      if (!mounted || doc.isDisposed) {
+        return;
+      }
+    }
+    final text = doc.controller.fullText;
+    final selection = doc.controller.selection;
+    final cursor = selection.isValid ? selection.baseOffset : 0;
+    final result = findSymbolReferences(
+      index: projectIndex.index,
+      languageId: doc.languageId,
+      text: text,
+      cursor: cursor,
+      currentPath: projectIndex.relativePathFor(doc.path),
+      overrides: _openDocOverrides(projectIndex),
+    );
+    if (result == null) {
+      _notify(context.tr('Tidak ada simbol di posisi kursor.'));
+      return;
+    }
+    if (result.references.isEmpty) {
+      _notify(
+        context.tr('Referensi tidak ditemukan untuk "{name}".', {
+          'name': result.target.name,
+        }),
+      );
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final selected = await showSymbolReferencesSheet(
+      context,
+      result: result,
+      currentLabel: doc.title,
+    );
+    if (selected == null || !mounted) {
+      return;
+    }
+    final currentRelative = projectIndex.relativePathFor(doc.path);
+    final isCurrentFile = selected.path == kCurrentFileReferencePath ||
+        (currentRelative != null && selected.path == currentRelative);
+    if (isCurrentFile) {
+      if (doc.isDisposed) {
+        return;
+      }
+      doc.controller.setCursor(
+        selected.offset.clamp(0, doc.controller.text.length).toInt(),
+      );
+      return;
+    }
+    final root = projectIndex.rootPath;
+    if (root.isEmpty) {
+      _notify(context.tr('Referensi berada di luar proyek'));
+      return;
+    }
+    await FileOpenService.openEditor(
+      context,
+      '$root/${selected.path}',
+      selectionOffset: selected.offset,
+    );
+  }
+
+  /// Mengganti nama simbol di posisi kursor di seluruh file proyek.
+  Future<void> _renameSymbol(EditorDocument doc) async {
+    if (doc.plainMode) {
+      _notify(context.tr('Mode ringan: rename tidak tersedia untuk file ini'));
+      return;
+    }
+    final projectIndex = context.read<ProjectIndexService>();
+    final initialText = doc.controller.fullText;
+    final selection = doc.controller.selection;
+    final cursor = selection.isValid ? selection.baseOffset : 0;
+    final target = referenceTargetAt(
+      languageId: doc.languageId,
+      text: initialText,
+      cursor: cursor,
+    );
+    if (target == null) {
+      _notify(context.tr('Tidak ada simbol di posisi kursor.'));
+      return;
+    }
+
+    final input = TextEditingController(text: target.name)
+      ..selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: target.name.length,
+      );
+    final formKey = GlobalKey<FormState>();
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        void submit() {
+          if (formKey.currentState?.validate() ?? false) {
+            Navigator.of(dialogContext).pop(input.text.trim());
+          }
+        }
+
+        return AlertDialog(
+          title: Text(dialogContext.tr('Ganti nama simbol')),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              controller: input,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: dialogContext.tr('Nama baru'),
+              ),
+              validator: (value) {
+                final trimmed = (value ?? '').trim();
+                if (trimmed.isEmpty) {
+                  return dialogContext.tr('Nama tidak boleh kosong');
+                }
+                if (trimmed == target.name) {
+                  return dialogContext.tr('Nama baru sama dengan nama lama.');
+                }
+                if (!isValidRenameName(target.kind, trimmed)) {
+                  return dialogContext.tr('Nama baru tidak valid.');
+                }
+                return null;
+              },
+              onFieldSubmitted: (_) => submit(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(dialogContext.tr('Batal')),
+            ),
+            FilledButton(
+              onPressed: submit,
+              child: Text(dialogContext.tr('Ganti nama')),
+            ),
+          ],
+        );
+      },
+    );
+    input.dispose();
+    if (newName == null || !mounted || doc.isDisposed) {
+      return;
+    }
+
+    if (!projectIndex.isReady) {
+      await projectIndex.refresh();
+      if (!mounted || doc.isDisposed) {
+        return;
+      }
+    }
+    final overrides = _openDocOverrides(projectIndex);
+    RenamePlan plan;
+    try {
+      plan = buildRenamePlan(
+        index: projectIndex.index,
+        languageId: doc.languageId,
+        text: doc.controller.fullText,
+        cursor: cursor,
+        currentPath: projectIndex.relativePathFor(doc.path),
+        newName: newName,
+        overrides: overrides,
+      );
+    } on SymbolRenameException catch (error) {
+      _notify(context.tr(error.message));
+      return;
+    }
+    if (plan.updatedTexts.isEmpty) {
+      _notify(context.tr('Tidak ada perubahan dari rename simbol.'));
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Ganti nama simbol')),
+        content: Text(
+          dialogContext.tr(
+            'Ganti nama "{old}" menjadi "{new}" di {files} file '
+            '({count} kemunculan)?',
+            {
+              'old': plan.target.name,
+              'new': plan.newName,
+              'files': plan.fileCount,
+              'count': plan.occurrenceCount,
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Ganti nama')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || doc.isDisposed) {
+      return;
+    }
+    await _applyRenamePlan(doc, plan, overrides);
+  }
+
+  Future<void> _applyRenamePlan(
+    EditorDocument activeDoc,
+    RenamePlan plan,
+    Map<String, String> overrides,
+  ) async {
+    final projectIndex = context.read<ProjectIndexService>();
+    final session = context.read<EditorSession>();
+    final workspace = context.read<WorkspaceService>();
+    final history = context.read<LocalHistoryService>();
+    final rootPath = projectIndex.rootPath;
+
+    final operations = <({
+      String path,
+      String? absolutePath,
+      String oldText,
+      String newText,
+      EditorDocument? doc,
+    })>[];
+    try {
+      for (final entry in plan.updatedTexts.entries) {
+        final path = entry.key;
+        final newText = entry.value;
+        if (path == kCurrentFileReferencePath) {
+          operations.add((
+            path: kCurrentFileReferencePath,
+            absolutePath: null,
+            oldText: activeDoc.controller.fullText,
+            newText: newText,
+            doc: activeDoc,
+          ));
+          continue;
+        }
+        final relative = normalizeIndexPath(path);
+        if (relative.isEmpty || relative.split('/').contains('..')) {
+          throw const SymbolRenameException('Path file tidak valid.');
+        }
+        EditorDocument? openDoc;
+        for (final candidate in session.documents) {
+          if (candidate.isDisposed) {
+            continue;
+          }
+          if (projectIndex.relativePathFor(candidate.path) == relative) {
+            openDoc = candidate;
+            break;
+          }
+        }
+        var oldText = openDoc?.controller.fullText ??
+            overrides[relative] ??
+            projectIndex.index.file(relative)?.text;
+        String? absolutePath;
+        if (rootPath.isNotEmpty) {
+          absolutePath = '$rootPath/$relative';
+          final file = File(absolutePath);
+          if (FileSystemEntity.isLinkSync(absolutePath)) {
+            throw const SymbolRenameException(
+              'File berupa tautan simbolik; rename dilewati.',
+            );
+          }
+          if (oldText == null && await file.exists()) {
+            oldText = utf8.decode(
+              await file.readAsBytes(),
+              allowMalformed: true,
+            );
+          }
+        }
+        operations.add((
+          path: relative,
+          absolutePath: absolutePath,
+          oldText: oldText ?? '',
+          newText: newText,
+          doc: openDoc,
+        ));
+      }
+    } on SymbolRenameException catch (error) {
+      _notify(context.tr(error.message));
+      return;
+    } catch (error) {
+      _notify(
+        context.tr('Gagal mengganti nama simbol: {error}', {
+          'error': error,
+        }),
+      );
+      return;
+    }
+
+    final written = <String, String>{};
+    try {
+      for (final operation in operations) {
+        final absolutePath = operation.absolutePath;
+        if (absolutePath == null) {
+          continue;
+        }
+        await history.record(
+          absolutePath,
+          operation.oldText,
+          force: true,
+        );
+        await workspace.writeText(absolutePath, operation.newText);
+        written[absolutePath] = operation.oldText;
+      }
+    } catch (error) {
+      for (final entry in written.entries) {
+        try {
+          await workspace.writeText(entry.key, entry.value);
+        } catch (_) {
+          // Abaikan kegagalan rollback; error asli tetap dilaporkan.
+        }
+      }
+      if (!mounted) {
+        return;
+      }
+      _notify(
+        context.tr('Gagal mengganti nama simbol: {error}', {
+          'error': error,
+        }),
+      );
+      return;
+    }
+
+    for (final operation in operations) {
+      final absolutePath = operation.absolutePath;
+      if (absolutePath != null) {
+        projectIndex.updateFromText(absolutePath, operation.newText);
+      }
+      final openDoc = operation.doc;
+      if (openDoc == null || openDoc.isDisposed) {
+        continue;
+      }
+      _replaceDocumentText(openDoc, operation.newText, plan, operation.path);
+    }
+    if (!mounted) {
+      return;
+    }
+    _notify(
+      context.tr(
+        'Simbol "{old}" diganti menjadi "{new}" di {files} file '
+        '({count} kemunculan).',
+        {
+          'old': plan.target.name,
+          'new': plan.newName,
+          'files': plan.fileCount,
+          'count': plan.occurrenceCount,
+        },
+      ),
+    );
+  }
+
+  void _replaceDocumentText(
+    EditorDocument doc,
+    String newText,
+    RenamePlan plan,
+    String referencePath,
+  ) {
+    final controller = doc.controller;
+    final oldText = controller.fullText;
+    final oldSelection = controller.selection;
+    final references = plan.references
+        .where((reference) => reference.path == referencePath)
+        .toList();
+
+    int mapOffset(int offset) {
+      var delta = 0;
+      for (final reference in references) {
+        if (offset < reference.offset) {
+          break;
+        }
+        if (offset <= reference.offset + reference.length) {
+          final inside =
+              (offset - reference.offset).clamp(0, plan.newName.length).toInt();
+          return (reference.offset + inside + delta)
+              .clamp(0, newText.length)
+              .toInt();
+        }
+        delta += plan.newName.length - reference.length;
+      }
+      return (offset + delta).clamp(0, newText.length).toInt();
+    }
+
+    var base = oldSelection.isValid
+        ? mapOffset(oldSelection.baseOffset)
+        : newText.length;
+    var extent =
+        oldSelection.isValid ? mapOffset(oldSelection.extentOffset) : base;
+
+    // Guard heuristik auto-close bracket CodeController.
+    if (newText.length == oldText.length + 1 &&
+        oldSelection.isValid &&
+        oldSelection.isCollapsed &&
+        newText.isNotEmpty) {
+      final riskyOffset = base.clamp(0, newText.length - 1).toInt();
+      final riskyChar = newText[riskyOffset];
+      if (const <String>{'{', '[', '(', '`', '"', "'"}.contains(riskyChar)) {
+        controller.selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: oldText.length,
+        );
+      }
+    }
+    controller.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection(baseOffset: base, extentOffset: extent),
     );
   }
 

@@ -8,7 +8,8 @@ proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **plugin deklaratif** (bawaan maupun impor ZIP sendiri), **SQLite Studio**,
 **SSH/SFTP client**, **Git lokal + remote dengan clone dangkal dan Git LFS
 penuh**, **penampil gambar & file biner heksadesimal**, **autocomplete
-semantik offline lintas file + ke definisi**, serta **antarmuka dua bahasa**
+semantik offline lintas file + ke definisi + cari referensi & rename
+simbol**, serta **antarmuka dua bahasa**
 (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
@@ -261,7 +262,8 @@ sendiri).
   `Ctrl+Shift+F` cari di proyek, `Ctrl+G` lompat ke baris, `Ctrl+D` duplikat
   baris, `Ctrl+Shift+K` hapus baris, `Alt+↑` / `Alt+↓` pindah baris,
   `Ctrl+Enter` / `Ctrl+Shift+Enter` sisipkan baris di bawah/atas, `Ctrl+/`
-  komentar, `Alt+Shift+F` rapikan dokumen, `F12` ke definisi, `Ctrl+Tab` /
+  komentar, `Alt+Shift+F` rapikan dokumen, `F12` ke definisi, `Shift+F12` cari
+  referensi, `F2` ganti nama simbol, `Ctrl+Tab` /
   `Ctrl+Shift+Tab` pindah tab, `Ctrl+W` tutup tab, `Ctrl+=` / `Ctrl+-` /
   `Ctrl+0` ukuran font editor, dan `Alt+Z` word wrap. Pintasan edit hanya aktif saat fokus di
   editor supaya tidak mengganggu kolom cari. Menu **⋮ → Pintasan keyboard**
@@ -292,6 +294,13 @@ sendiri).
     di HTML/JSX/TSX disarankan dari selector dan pemakaian di proyek,
   - **Ke definisi** lewat tombol toolbar, menu **⋮ → Ke definisi**, atau
     `F12` dengan keyboard fisik (fungsi lokal/import/member/CSS),
+  - **Cari referensi** lewat menu **⋮ → Cari referensi** atau `Shift+F12`:
+    semua pemakaian simbol lintas file dikelompokkan per file dengan nomor
+    baris/kolom dan lencana **Deklarasi**; ketuk untuk melompat,
+  - **Ganti nama simbol** lewat menu **⋮ → Ganti nama simbol** atau `F2`:
+    validasi nama, ringkasan jumlah file/kemunculan, lalu mengganti di semua
+    file proyek (termasuk tab terbuka yang belum disimpan), memperbarui indeks,
+    dan mencatat snapshot **Riwayat file** lebih dulu supaya bisa dipulihkan,
   - snippet dengan penanda kursor (`div`, `html5`, `flex-center`, `fetch`,
     `tryc`, `ifmain`, dll) dan **tab stop snippet** (`$1`, `${1:nama}`,
     `$0`) dengan bilah navigasi Tab/Berikutnya/Selesai di editor.
@@ -334,6 +343,18 @@ sendiri).
   Resolver offline mengikuti deklarasi lokal, import/member lintas file, dan
   class/id CSS dari atribut HTML/JSX; definisi di file lain dibuka pada posisi
   simbolnya.
+- **Cari referensi:** letakkan kursor pada nama fungsi, variabel, member,
+  class/id CSS, atau atribut `class`/`className`/`id`, lalu pilih
+  **⋮ → Cari referensi** atau `Shift+F12`. Lembar referensi mengelompokkan
+  kemunculan per file (komentar dan string diabaikan) dan menandai
+  deklarasinya; ketuk salah satu untuk melompat tepat ke barisnya.
+- **Ganti nama simbol:** pilih **⋮ → Ganti nama simbol** atau `F2`, isi nama
+  baru, periksa ringkasan file/kemunculan, lalu konfirmasi. Ncode mengganti
+  identifier script di semua file, atau selector CSS `.kelas`/`#id` beserta
+  atribut HTML/JSX-nya, memperbarui tab yang terbuka dan indeks proyek, serta
+  menyimpan snapshot sebelum perubahan ke **Riwayat file**. Rename bersifat
+  heuristik (tanpa type checker): nama baru ditolak jika tidak valid, sama,
+  atau sudah dipakai simbol lain.
 - **Duplikat baris & komentar baris:** menu **⋮ → Duplikat baris** dan
   **Komentari / buka komentar baris**. Komentar mengikuti sintaks bahasa
   (`//`, `#`, `--`, atau `<!-- -->`), baris kosong dilewati, dan perubahan

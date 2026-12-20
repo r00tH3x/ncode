@@ -197,7 +197,6 @@ const Map<String, String> kEnglishText = <String, String>{
   'Hasil dipotong. Persempit kata kunci untuk melihat sisanya.':
       'Results truncated. Narrow your keyword to see the rest.',
   '{count} hasil di {files} file': '{count} results in {files} files',
-  'Baris {line}, kolom {column}': 'Line {line}, column {column}',
   'Proyek baru dari template': 'New project from template',
   'Template membuat folder baru di dalam workspace. File yang ada tidak akan tertimpa.':
       'Templates create a new folder inside the workspace. Existing files '
@@ -2019,4 +2018,35 @@ const Map<String, String> kEnglishText = <String, String>{
   'Berikutnya': 'Next',
   'Selesai': 'Done',
   'Tab {current}/{total}': 'Tab {current}/{total}',
+  // Cari referensi & rename simbol (v1.44)
+  'Cari referensi': 'Find references',
+  'Ganti nama simbol': 'Rename symbol',
+  'Mode ringan: referensi tidak tersedia untuk file ini':
+      'Light mode: references are unavailable for this file',
+  'Mode ringan: rename tidak tersedia untuk file ini':
+      'Light mode: rename is unavailable for this file',
+  'Tidak ada simbol di posisi kursor.': 'No symbol at the cursor position.',
+  'Referensi tidak ditemukan untuk "{name}".':
+      'No references found for "{name}".',
+  'Referensi berada di luar proyek': 'Reference is outside the project',
+  'Referensi "{name}" ({count})': 'References for "{name}" ({count})',
+  'Pilih kemunculan untuk melompat ke lokasinya.':
+      'Pick an occurrence to jump to its location.',
+  'Baris {line}, kolom {column}': 'Line {line}, column {column}',
+  'Deklarasi': 'Declaration',
+  'Nama baru sama dengan nama lama.':
+      'The new name is the same as the old name.',
+  'Nama baru tidak valid.': 'The new name is not valid.',
+  'Nama baru sudah dipakai simbol lain.':
+      'The new name is already used by another symbol.',
+  'Tidak ada perubahan dari rename simbol.':
+      'No changes from renaming the symbol.',
+  'Ganti nama "{old}" menjadi "{new}" di {files} file ({count} kemunculan)?':
+      'Rename "{old}" to "{new}" in {files} files ({count} occurrences)?',
+  'Path file tidak valid.': 'Invalid file path.',
+  'File berupa tautan simbolik; rename dilewati.':
+      'The file is a symbolic link; rename skipped.',
+  'Gagal mengganti nama simbol: {error}': 'Could not rename symbol: {error}',
+  'Simbol "{old}" diganti menjadi "{new}" di {files} file ({count} kemunculan).':
+      'Symbol "{old}" renamed to "{new}" in {files} files ({count} occurrences).',
 };
