@@ -74,6 +74,7 @@ class NcodeApp extends StatelessWidget {
         ChangeNotifierProvider<DevServerService>.value(value: devServer),
         ChangeNotifierProvider<SshService>.value(value: ssh),
         ChangeNotifierProvider<RemoteEditService>.value(value: remoteEdit),
+        ChangeNotifierProvider<SafFolderService>.value(value: safFolders),
         ChangeNotifierProvider<ProjectIndexService>.value(value: projectIndex),
       ],
       child: Consumer<SettingsService>(

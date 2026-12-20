@@ -6,9 +6,13 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.45.0)
+## 1. Status sekarang (v1.45.1)
 
 Sudah jalan di source:
+
+- **Perbaikan v1.45.1**: `SafFolderService` didaftarkan di `MultiProvider`
+  aplikasi sehingga membuka layar Proyek/folder eksternal tidak lagi blank
+  putih karena provider tidak ditemukan.
 
 - **Folder eksternal via SAF**: pemilih folder sistem
   (`ACTION_OPEN_DOCUMENT_TREE`) dengan izin persisten, daftar folder
@@ -889,7 +893,8 @@ memakainya.
     penjelajah folder berbasis content URI (daftar/buka/buat/hapus/salin ke
     proyek internal), salinan kerja lokal yang ditulis balik ke SAF saat
     menyimpan, dan penjelasan batas SAF (Terminal/Git/Dev Server/ZIP tetap
-    di proyek internal).
+    di proyek internal). Perbaikan v1.45.1: provider `SafFolderService`
+    didaftarkan di root aplikasi.
 41. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 42. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -906,7 +911,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.45.0+64` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.45.1+65` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
