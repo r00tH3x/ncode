@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/i18n.dart';
+import '../core/plugin.dart';
 import '../services/plugin_service.dart';
 
 /// Menampilkan daftar perintah plugin aktif dan mengembalikan pilihan pengguna.
@@ -31,7 +32,8 @@ Future<PluginCommandEntry?> showPluginCommandsSheet(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: Text(
                   sheetContext.tr(
-                    'Dijalankan di sandbox tanpa akses file atau jaringan.',
+                    'Dijalankan di sandbox tanpa jaringan; file proyek hanya '
+                    'bisa dibaca bila plugin diizinkan.',
                   ),
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
@@ -55,9 +57,19 @@ Future<PluginCommandEntry?> showPluginCommandsSheet(
                           final command = entry.command;
                           final pluginName = context.tr(entry.pluginName);
                           final description = context.tr(command.description);
-                          final details = description.isEmpty
+                          final permissionText = entry.permissions
+                              .map(
+                                (permission) => context.tr(
+                                  pluginPermissionLabel(permission),
+                                ),
+                              )
+                              .join(', ');
+                          final baseDetails = description.isEmpty
                               ? pluginName
                               : '$pluginName · $description';
+                          final details = permissionText.isEmpty
+                              ? baseDetails
+                              : '$baseDetails · $permissionText';
                           return ListTile(
                             leading: CircleAvatar(
                               backgroundColor: scheme.primaryContainer,

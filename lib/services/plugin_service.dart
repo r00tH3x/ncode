@@ -28,11 +28,15 @@ class PluginCommandEntry {
     required this.pluginId,
     required this.pluginName,
     required this.command,
+    this.permissions = const <String>[],
   });
 
   final String pluginId;
   final String pluginName;
   final PluginCommandDefinition command;
+
+  /// Izin plugin asal yang berlaku untuk perintah ini.
+  final List<String> permissions;
 }
 
 /// Plugin yang gagal dibaca dari folder plugin.
@@ -51,8 +55,9 @@ class PluginLoadError {
 /// Mengelola plugin di folder privat aplikasi.
 ///
 /// Plugin berisi tema, snippet, template JSON, dan opsional perintah script
-/// sandbox (`plugin_script.dart`). Script tidak mendapat akses file, jaringan,
-/// atau proses; service ini juga tidak menyentuh file proyek.
+/// sandbox (`plugin_script.dart`). Script hanya mendapat API host sesuai izin
+/// plugin (editor, ui, workspace baca-saja, clipboard); tanpa jaringan atau
+/// proses. Service ini sendiri tidak menyentuh file proyek.
 class PluginService extends ChangeNotifier {
   static const String _disabledKey = 'plugins_disabled_v1';
 
@@ -129,6 +134,7 @@ class PluginService extends ChangeNotifier {
             pluginId: plugin.id,
             pluginName: plugin.name,
             command: command,
+            permissions: plugin.permissions,
           ),
         );
       }

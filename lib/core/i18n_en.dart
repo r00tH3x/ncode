@@ -1516,12 +1516,40 @@ const Map<String, String> kEnglishText = <String, String>{
   'Tidak ada perintah plugin aktif.': 'No active plugin commands.',
   'Tidak ada perubahan dari perintah plugin.':
       'The plugin command made no changes.',
-  'Dijalankan di sandbox tanpa akses file atau jaringan.':
-      'Runs in a sandbox without file or network access.',
+  'Dijalankan di sandbox tanpa jaringan; file proyek hanya '
+          'bisa dibaca bila plugin diizinkan.':
+      'Runs in a sandbox without network; project files can only be read '
+          'when the plugin is permitted.',
   'Gagal menjalankan perintah plugin: {error}':
       'Failed to run plugin command: {error}',
+  'Konfirmasi perintah plugin': 'Confirm plugin command',
+  'Perintah plugin dibatalkan.': 'Plugin command cancelled.',
+  'Lanjutkan': 'Continue',
+  'Izin': 'Permissions',
+  'Ubah isi editor': 'Edit editor content',
+  'Baca file proyek': 'Read project files',
+  'Tulis clipboard': 'Write clipboard',
+  'Tampilkan notifikasi': 'Show notifications',
+  'Plugin berisi JSON dan script sandbox Ncode Script (.ncs). '
+          'Script menerima teks, pilihan, bahasa, dan nama file. '
+          'API host (editor, ui, workspace, clipboard) hanya aktif '
+          'sesuai izin di "permissions": editor:write, workspace:read, '
+          'clipboard:write, ui:notify. Tidak ada akses jaringan, '
+          'proses, atau file di luar proyek. Impor sebagai ZIP berisi '
+          'plugin.json di akar atau dalam satu folder.':
+      'Plugins contain JSON and Ncode Script (.ncs) sandbox scripts. '
+          'Scripts receive text, selection, language, and file name. '
+          'Host APIs (editor, ui, workspace, clipboard) are only active '
+          'according to the "permissions" list: editor:write, workspace:read, '
+          'clipboard:write, ui:notify. There is no network, process, or '
+          'outside-project file access. Import as a ZIP with plugin.json at '
+          'the root or inside one folder.',
 
   // Pesan kesalahan plugin
+  'Izin plugin tidak mencukupi.': 'Plugin permission is insufficient.',
+  'Izin plugin tidak dikenal.': 'Unknown plugin permission.',
+  'Izin plugin tidak valid.': 'Plugin permissions are not valid.',
+  'Akses workspace tidak tersedia.': 'Workspace access is not available.',
   'ZIP plugin rusak.': 'Plugin ZIP is corrupted.',
   'File plugin terlalu besar.': 'Plugin file is too large.',
   'Terlalu banyak file di plugin.': 'Too many files in the plugin.',

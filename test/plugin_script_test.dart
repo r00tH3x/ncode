@@ -352,4 +352,174 @@ return result + ":" + str(y) + ":" + str("a" < "b") + ":" + (2 + 2);
       expect(error.message, 'Script plugin gagal dijalankan.');
     });
   });
+
+  group('API host plugin', () {
+    const editorPerm = <String>{'editor:write'};
+    const uiPerm = <String>{'ui:notify'};
+    const workspacePerm = <String>{'workspace:read'};
+    const clipboardPerm = <String>{'clipboard:write'};
+
+    test('editor menolak tanpa izin editor:write', () {
+      final error = captureError(() => run('editor.insert("x");'));
+      expect(error.message, 'Izin plugin tidak mencukupi.');
+      expect(error.detail, 'editor:write');
+    });
+
+    test('editor.insert dan replaceSelection mengubah buffer', () {
+      const env = PluginScriptEnvironment(
+        text: 'halo dunia',
+        selectionStart: 4,
+        selectionEnd: 4,
+        permissions: editorPerm,
+      );
+      final inserted = run('editor.insert(", indah");', environment: env);
+      expect(inserted.text, 'halo, indah dunia');
+      expect(inserted.selectionStart, 11);
+      expect(inserted.selectionEnd, 11);
+
+      final replaced = run(
+        'editor.selectAll(); editor.replaceSelection("X"); return editor.text;',
+        environment: env,
+      );
+      expect(replaced.text, 'X');
+      expect(replaced.selectionStart, 1);
+      expect(replaced.selectionEnd, 1);
+    });
+
+    test('editor.setSelection, lineAt, dan deleteSelection', () {
+      const env = PluginScriptEnvironment(
+        text: 'a\nb\nc',
+        permissions: editorPerm,
+      );
+      final outcome = run(
+        'editor.setSelection(2, 3); '
+        'let line = editor.lineAt(1); '
+        'editor.deleteSelection(); '
+        'return { text: editor.text, message: line };',
+        environment: env,
+      );
+      expect(outcome.text, 'a\n\nc');
+      expect(outcome.message, 'b');
+      expect(outcome.selectionStart, 2);
+      expect(outcome.selectionEnd, 2);
+    });
+
+    test('ui.notify mengumpulkan pesan dan butuh izin', () {
+      final denied = captureError(() => run('ui.notify("halo");'));
+      expect(denied.message, 'Izin plugin tidak mencukupi.');
+      final outcome = run(
+        'ui.notify("satu"); ui.notify("dua");',
+        environment: const PluginScriptEnvironment(
+          text: 'x',
+          permissions: uiPerm,
+        ),
+      );
+      expect(outcome.messages, <String>['satu', 'dua']);
+      expect(outcome.text, isNull);
+    });
+
+    test('ui.confirm meminta konfirmasi lalu bisa dijalankan ulang', () {
+      const source = 'if (ui.confirm("Yakin?")) { editor.insert("!"); }';
+      Object? caught;
+      try {
+        run(
+          source,
+          environment: const PluginScriptEnvironment(
+            text: 'x',
+            selectionStart: 1,
+            selectionEnd: 1,
+            permissions: editorPerm,
+          ),
+        );
+      } on PluginScriptConfirmationRequired catch (error) {
+        caught = error;
+      }
+      expect(caught, isA<PluginScriptConfirmationRequired>());
+      expect(
+        (caught! as PluginScriptConfirmationRequired).message,
+        'Yakin?',
+      );
+
+      final approved = run(
+        source,
+        environment: const PluginScriptEnvironment(
+          text: 'x',
+          selectionStart: 1,
+          selectionEnd: 1,
+          permissions: editorPerm,
+          confirmAll: true,
+        ),
+      );
+      expect(approved.text, 'x!');
+    });
+
+    test('workspace memakai callback host dan butuh izin', () {
+      const files = <String>['lib/a.dart', 'lib/b.dart'];
+      PluginScriptEnvironment env(Set<String> permissions) {
+        return PluginScriptEnvironment(
+          text: '',
+          permissions: permissions,
+          workspaceFiles: () => files,
+          readWorkspaceText: (path) =>
+              path == 'lib/a.dart' ? 'void main() {}' : null,
+        );
+      }
+
+      final denied = captureError(
+        () => run('workspace.listFiles();', environment: env(const {})),
+      );
+      expect(denied.message, 'Izin plugin tidak mencukupi.');
+
+      final outcome = run(
+        'let daftar = workspace.listFiles(); '
+        'let isi = workspace.readText("lib/a.dart"); '
+        'return { text: isi + "|" + daftar.join(",") };',
+        environment: env(workspacePerm),
+      );
+      expect(outcome.text, 'void main() {}|lib/a.dart,lib/b.dart');
+    });
+
+    test('workspace memberi error jelas tanpa host', () {
+      final error = captureError(
+        () => run(
+          'let daftar = workspace.listFiles();',
+          environment: const PluginScriptEnvironment(
+            text: '',
+            permissions: workspacePerm,
+          ),
+        ),
+      );
+      expect(error.message, 'Akses workspace tidak tersedia.');
+    });
+
+    test('workspace.readText dibatasi jumlah panggilan', () {
+      final error = captureError(
+        () => run(
+          'let i = 0; while (i < 30) { workspace.readText("a"); i = i + 1; }',
+          environment: PluginScriptEnvironment(
+            text: '',
+            permissions: workspacePerm,
+            workspaceFiles: () => const <String>[],
+            readWorkspaceText: (path) => 'a',
+          ),
+        ),
+      );
+      expect(error.message, 'Script plugin gagal dijalankan.');
+      expect(error.detail, 'terlalu banyak baca workspace');
+    });
+
+    test('clipboard.write menyimpan teks dengan izin', () {
+      final denied = captureError(() => run('clipboard.write("x");'));
+      expect(denied.message, 'Izin plugin tidak mencukupi.');
+      final outcome = run(
+        'clipboard.write("salin");',
+        environment: const PluginScriptEnvironment(
+          text: 'a',
+          permissions: clipboardPerm,
+        ),
+      );
+      expect(outcome.clipboardText, 'salin');
+      expect(outcome.text, isNull);
+    });
+  });
 }

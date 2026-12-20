@@ -31,6 +31,7 @@ import '../services/git_credentials_service.dart';
 import '../services/git_worker.dart';
 import '../services/outline_service.dart';
 import '../services/plugin_service.dart';
+import '../services/plugin_workspace_access.dart';
 import '../services/project_index_service.dart';
 import '../services/settings_service.dart';
 import '../services/snippet_service.dart';
@@ -1135,28 +1136,54 @@ class _EditorScreenState extends State<EditorScreen> {
         selection.isValid ? selection.start.clamp(0, length).toInt() : 0;
     final end =
         selection.isValid ? selection.end.clamp(0, length).toInt() : start;
-    final PluginScriptOutcome outcome;
+
+    final access = PluginWorkspaceAccess(
+      context.read<WorkspaceService>(),
+    );
+
+    PluginScriptEnvironment buildEnvironment({required bool confirmed}) {
+      return PluginScriptEnvironment(
+        text: text,
+        selectionStart: start,
+        selectionEnd: end,
+        languageId: active.languageId,
+        fileName: active.title,
+        permissions: entry.permissions.toSet(),
+        workspaceFiles: access.listFiles,
+        readWorkspaceText: access.readText,
+        confirmAll: confirmed,
+      );
+    }
+
+    PluginScriptOutcome outcome;
     try {
       outcome = runPluginScript(
         entry.command.source,
-        environment: PluginScriptEnvironment(
-          text: text,
-          selectionStart: start,
-          selectionEnd: end,
-          languageId: active.languageId,
-          fileName: active.title,
-        ),
+        environment: buildEnvironment(confirmed: false),
       );
+    } on PluginScriptConfirmationRequired catch (request) {
+      final approved = await _confirmPluginAction(request.message);
+      if (!mounted) {
+        return;
+      }
+      if (!approved) {
+        _notify(context.tr('Perintah plugin dibatalkan.'));
+        return;
+      }
+      try {
+        outcome = runPluginScript(
+          entry.command.source,
+          environment: buildEnvironment(confirmed: true),
+        );
+      } on PluginScriptConfirmationRequired {
+        _notify(context.tr('Perintah plugin dibatalkan.'));
+        return;
+      } on PluginScriptException catch (error) {
+        _showPluginScriptError(error);
+        return;
+      }
     } on PluginScriptException catch (error) {
-      final detail = error.detail;
-      final message = detail == null || detail.isEmpty
-          ? context.tr(error.message)
-          : '${context.tr(error.message)} ($detail)';
-      _notify(
-        context.tr('Gagal menjalankan perintah plugin: {error}', {
-          'error': message,
-        }),
-      );
+      _showPluginScriptError(error);
       return;
     } catch (error) {
       _notify(
@@ -1166,13 +1193,26 @@ class _EditorScreenState extends State<EditorScreen> {
       );
       return;
     }
+
+    final clipboardText = outcome.clipboardText;
+    if (clipboardText != null) {
+      await Clipboard.setData(ClipboardData(text: clipboardText));
+    }
+    if (!mounted) {
+      return;
+    }
+
+    final notices = <String>[
+      if (outcome.message != null && outcome.message!.trim().isNotEmpty)
+        context.tr(outcome.message!.trim()),
+      ...outcome.messages.map(context.tr),
+    ];
     final resultText = outcome.text;
-    final message = outcome.message;
     if (resultText == null || resultText == text) {
       _notify(
-        message == null || message.isEmpty
+        notices.isEmpty
             ? context.tr('Tidak ada perubahan dari perintah plugin.')
-            : message,
+            : notices.join(' · '),
       );
       return;
     }
@@ -1192,20 +1232,62 @@ class _EditorScreenState extends State<EditorScreen> {
       }
     }
     final resultLength = resultText.length;
-    final newBase = selection.isValid
-        ? selection.baseOffset.clamp(0, resultLength).toInt()
-        : resultLength;
-    final newExtent = selection.isValid
-        ? selection.extentOffset.clamp(0, resultLength).toInt()
-        : resultLength;
+    final apiStart = outcome.selectionStart;
+    final apiEnd = outcome.selectionEnd;
+    final int newBase;
+    final int newExtent;
+    if (apiStart != null && apiEnd != null) {
+      newBase = apiStart.clamp(0, resultLength).toInt();
+      newExtent = apiEnd.clamp(0, resultLength).toInt();
+    } else {
+      newBase = selection.isValid
+          ? selection.baseOffset.clamp(0, resultLength).toInt()
+          : resultLength;
+      newExtent = selection.isValid
+          ? selection.extentOffset.clamp(0, resultLength).toInt()
+          : resultLength;
+    }
     controller.value = TextEditingValue(
       text: resultText,
       selection: TextSelection(baseOffset: newBase, extentOffset: newExtent),
     );
     _notify(
-      message == null || message.isEmpty
+      notices.isEmpty
           ? context.tr('Perintah plugin dijalankan.')
-          : context.tr(message),
+          : notices.join(' · '),
+    );
+  }
+
+  Future<bool> _confirmPluginAction(String message) async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Konfirmasi perintah plugin')),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.tr('Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.tr('Lanjutkan')),
+          ),
+        ],
+      ),
+    );
+    return approved ?? false;
+  }
+
+  void _showPluginScriptError(PluginScriptException error) {
+    final detail = error.detail;
+    final message = detail == null || detail.isEmpty
+        ? context.tr(error.message)
+        : '${context.tr(error.message)} ($detail)';
+    _notify(
+      context.tr('Gagal menjalankan perintah plugin: {error}', {
+        'error': message,
+      }),
     );
   }
 

@@ -233,9 +233,11 @@ sendiri).
   plugin sendiri** berupa ZIP berisi `plugin.json` untuk menambah tema editor,
   snippet, template proyek, dan perintah **Ncode Script** (`.ncs`), atau
   mencampur keduanya. Plugin terpasang bisa dinonaktifkan, ditimpa, atau
-  dihapus. Script berjalan di sandbox murni Dart tanpa akses file, jaringan,
-  atau proses; plugin tidak menyentuh file proyek sampai kamu memilih template
-  plugin atau menjalankan perintahnya.
+  dihapus. Script berjalan di sandbox murni Dart tanpa akses jaringan atau
+  proses; API host (`editor`, `ui`, `workspace` baca-saja, `clipboard`) hanya
+  aktif sesuai izin yang diminta plugin di `permissions` dan ditampilkan di
+  detail plugin. Plugin tidak menyentuh file proyek sampai kamu memilih
+  template plugin atau menjalankan perintahnya.
 - **Riwayat file lokal** — snapshot otomatis setiap kali file disimpan
   (maksimal tiap 45 detik, 20 snapshot per file). Menu **Riwayat file**
   menampilkan **diff** antara snapshot dan isi editor, lengkap dengan jumlah
@@ -463,6 +465,7 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
     "name": "Paket Senja",
     "version": "1.0.0",
     "author": "Nama Anda",
+    "permissions": ["editor:write", "ui:notify"],
     "contributes": {
       "themes": ["themes/senja.json"],
       "snippets": ["snippets/contoh.json"],
@@ -477,6 +480,20 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
   Contoh lengkap muncul di dialog **Format plugin** dalam aplikasi. Plugin
   tema langsung masuk daftar **Tema editor**, snippet masuk autocomplete dan
   daftar snippet, dan template masuk **Proyek dari template**.
+
+  Izin yang dikenal (opsional, tampil di detail plugin):
+
+  | Izin | Kemampuan |
+  |---|---|
+  | `editor:write` | `editor.insert`, `replaceSelection`, `deleteSelection`, `setSelection`, `selectAll`, `lineAt`, baca `editor.text`/`selection*`/`length` |
+  | `ui:notify` | `ui.notify(pesan)` (maks. 20 pesan) |
+  | `workspace:read` | `workspace.listFiles()` dan `workspace.readText(path)` (hanya file proyek, baca-saja, tanpa symlink/biner, maks. 128 KB per file dan 24 panggilan) |
+  | `clipboard:write` | `clipboard.write(teks)` (maks. 256 KB) |
+
+  `ui.confirm(pesan)` tidak butuh izin: script dijeda, host menampilkan dialog
+  konfirmasi, lalu menjalankan ulang script dengan jawaban `true` bila kamu
+  menyetujui (atau membatalkan perintah bila tidak). Izin yang tidak dikenal
+  ditolak saat impor.
 
 - **Perintah plugin (Ncode Script)** — tambahkan `commands` di
   `contributes`:
@@ -500,6 +517,17 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
   return { text: lines.join("\n"), message: "Baris diurutkan." };
   ```
 
+  Dengan API host (butuh izin di `permissions`):
+
+  ```js
+  // "permissions": ["editor:write", "ui:notify"]
+  let lines = editor.text.lines();
+  lines.sort();
+  editor.selectAll();
+  editor.replaceSelection(lines.join("\n"));
+  ui.notify("Baris diurutkan.");
+  ```
+
   Perintah aktif muncul di **⋮ → Perintah plugin** saat editor terbuka.
   Script menerima variabel `text`, `selection`, `selectionStart`,
   `selectionEnd`, `language`, dan `fileName`; boleh memakai `let`/`const`,
@@ -507,9 +535,11 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
   operator umum, metode teks/daftar/objek (`split`, `trim`, `slice`,
   `replaceAll`, `push`, `sort`, `map`, `filter`, `join`, dll.), serta builtin
   `len`, `lines`, `range`, `str`, `fail`. Kembalikan string (mengganti seluruh
-  teks) atau objek `{ text, message }`; hasil edit bisa di-undo. Batas
-  sandbox: 200.000 langkah, 750 ms, kedalaman fungsi 64, teks 2 juta karakter,
-  tanpa `eval`/import/akses file/jaringan/proses.
+  teks) atau objek `{ text, message }`; hasil edit dari `editor.*` dipakai
+  otomatis bila script tidak mengembalikan apa pun. Perubahan teks bisa
+  di-undo. Batas sandbox: 200.000 langkah, 750 ms, kedalaman fungsi 64, teks
+  2 juta karakter, tanpa `eval`/import/akses jaringan/proses, dan akses
+  workspace hanya baca file proyek sesuai izin `workspace:read`.
 - **Riwayat file** (khusus editor) — pilih snapshot untuk melihat **diff**
   baris per baris terhadap isi editor, lalu **Pulihkan**. Pemulihan tetap
   bisa di-undo.
@@ -996,8 +1026,9 @@ lib/
 │   └── specs.dart               # kata kunci, tag, atribut, snippet
 ├── core/
 │   ├── app_info.dart            # nama & versi tampilan (rebranding)
-│   ├── plugin.dart              # model + validasi plugin + commands
-│   ├── plugin_script.dart       # interpreter sandbox Ncode Script
+│   ├── plugin.dart              # model + validasi plugin + izin + commands
+│   ├── plugin_script.dart       # interpreter sandbox Ncode Script + API host
+│   ├── plugin_workspace.dart    # normalisasi path workspace plugin
 │   ├── dev_server.dart          # server HTTP statis/SPA/proxy/auth/log
 │   ├── dev_server_config.dart   # profil + konfigurasi server per proyek
 │   ├── editor_theme.dart        # daftar tema syntax highlight
@@ -1025,6 +1056,7 @@ lib/
 │   ├── template_service.dart    # template proyek bawaan
 │   ├── snippet_service.dart     # snippet buatan pengguna
 │   ├── plugin_service.dart      # pasang/aktifkan/hapus plugin + perintah
+│   ├── plugin_workspace_access.dart # akses baca workspace read-only plugin
 │   ├── terminal_history_store.dart  # riwayat terminal persisten per proyek
 │   ├── local_history_service.dart   # snapshot file untuk pemulihan
 │   ├── dev_server_service.dart  # start/stop, profil, URL, log server
@@ -1147,11 +1179,13 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   persisten disimpan di preferensi privat aplikasi (belum terenkripsi).
 - **Plugin** berisi JSON (tema, snippet, template) dan opsional perintah
   **Ncode Script** (`.ncs`) yang dijalankan interpreter sandbox murni Dart —
-  bukan QuickJS/WASM/JavaScript penuh dan bukan Dart arbitrer. Script hanya
-  menerima teks/pilihan/nama file dan dibatasi langkah, waktu, kedalaman
-  fungsi, serta ukuran; tidak ada akses file, jaringan, proses, atau pustaka
-  sistem. Plugin disimpan di folder privat aplikasi dan divalidasi ketat (ID,
-  path, sintaks script, ukuran, jumlah file); plugin rusak ditandai dan bisa
+  bukan QuickJS/WASM/JavaScript penuh dan bukan Dart arbitrer. Script menerima
+  teks/pilihan/nama file plus API host terbatas (`editor`, `ui`, `workspace`
+  baca-saja, `clipboard`) yang wajib diminta lewat `permissions`, serta
+  dibatasi langkah, waktu, kedalaman fungsi, ukuran, jumlah baca workspace,
+  dan jumlah pesan; tidak ada akses jaringan, proses, atau file di luar proyek.
+  Plugin disimpan di folder privat aplikasi dan divalidasi ketat (ID, path,
+  izin, sintaks script, ukuran, jumlah file); plugin rusak ditandai dan bisa
   dihapus dari layar plugin.
 - File biner dan gambar tidak diedit di penampil: gambar dibuka di penampil
   zoom (raster maks. 32 MB, SVG maks. 4 MB) dan file biner dibuka di penampil
@@ -1225,7 +1259,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 - Breadcrumb file dan go to line.
 - SSH agent (ditunda; alur PR, Git LFS lock/unlock + prune, dan stash sudah ada).
 - AI completion opsional (endpoint sendiri + API key).
-- Plugin tahap 3: dukungan QuickJS/WASM atau API editor yang lebih kaya.
+- Plugin: API host v1 (`editor`, `ui`, `workspace` baca-saja, `clipboard`)
+  sudah ada; runtime QuickJS/WASM ditunda sampai API ini terbukti cukup.
 
 ---
 
@@ -1268,6 +1303,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Tema plugin hilang setelah plugin dinonaktifkan | tema plugin hanya tersedia saat plugin aktif; aplikasi otomatis kembali ke Monokai Sublime bila tema itu sedang dipakai |
 | Perintah plugin tidak muncul di menu | pastikan plugin aktif di **Pengaturan → Plugin**, file `.ncs` lolos validasi saat impor, dan sudah ada dokumen yang terbuka di editor |
 | Perintah plugin gagal dijalankan | periksa pesan kesalahan di bawah layar: batas langkah/waktu/ukuran atau kesalahan script. Perbaiki `.ncs` lalu impor ulang ZIP plugin |
+| Plugin error "Izin plugin tidak mencukupi" | tambahkan izin yang dibutuhkan di `permissions` pada `plugin.json` (mis. `editor:write`, `ui:notify`, `workspace:read`, `clipboard:write`), lalu impor ulang ZIP plugin |
 | Pintasan keyboard tidak bereaksi | pintasan membutuhkan keyboard fisik (Bluetooth/USB); pastikan editor/terminal punya fokus, lalu cek daftar di **⋮ → Pintasan keyboard** |
 | `Tab` di terminal tidak melengkapi | pelengkapan hanya untuk perintah bawaan dan path di dalam proyek aktif; ketik minimal beberapa huruf path relatif terhadap folder aktif |
 | Riwayat kosong | snapshot dibuat saat file disimpan; tunggu auto-save atau tekan simpan |

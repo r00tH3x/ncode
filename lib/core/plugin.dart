@@ -1,8 +1,10 @@
 /// Model dan validasi plugin Ncode.
 ///
 /// Plugin berisi JSON (tema, snippet, template) dan opsional script sandbox
-/// Ncode Script (`.ncs`). Script tidak pernah mendapat akses file, jaringan,
-/// atau proses. Bagian ini murni Dart supaya bisa diuji tanpa perangkat Android.
+/// Ncode Script (`.ncs`). Script tidak pernah mendapat akses jaringan atau
+/// proses; akses API host (editor, ui, workspace baca-saja, clipboard) dibatasi
+/// izin di `permissions`. Bagian ini murni Dart supaya bisa diuji tanpa
+/// perangkat Android.
 library;
 
 import 'dart:convert';
@@ -28,6 +30,21 @@ const String kPluginThemeIdPrefix = 'plugin:';
 
 String pluginThemeGlobalId(String pluginId, String localId) {
   return '$kPluginThemeIdPrefix$pluginId:$localId';
+}
+
+/// Label Indonesia untuk nama izin plugin (kunci terjemahan i18n).
+String pluginPermissionLabel(String permission) {
+  switch (permission) {
+    case 'editor:write':
+      return 'Ubah isi editor';
+    case 'workspace:read':
+      return 'Baca file proyek';
+    case 'clipboard:write':
+      return 'Tulis clipboard';
+    case 'ui:notify':
+      return 'Tampilkan notifikasi';
+  }
+  return permission;
 }
 
 /// Kesalahan format plugin. [message] adalah kunci teks Indonesia yang juga
@@ -145,6 +162,7 @@ class PluginDefinition {
     required this.snippets,
     required this.templates,
     required this.commands,
+    this.permissions = const <String>[],
   });
 
   final String id;
@@ -156,6 +174,9 @@ class PluginDefinition {
   final List<PluginSnippetDefinition> snippets;
   final List<PluginTemplateDefinition> templates;
   final List<PluginCommandDefinition> commands;
+
+  /// Izin API host yang diminta plugin (lihat [kPluginPermissions]).
+  final List<String> permissions;
 
   bool get isEmpty =>
       themes.isEmpty &&
@@ -297,6 +318,8 @@ DecodedPlugin parsePluginFiles(Map<String, String> files) {
         'Plugin.json tidak valid.', 'description');
   }
 
+  final permissions = _parsePermissions(manifest['permissions']);
+
   final rawContributes = manifest['contributes'];
   final Map<String, Object?> contributes;
   if (rawContributes == null) {
@@ -388,11 +411,43 @@ DecodedPlugin parsePluginFiles(Map<String, String> files) {
     snippets: List<PluginSnippetDefinition>.unmodifiable(snippets),
     templates: List<PluginTemplateDefinition>.unmodifiable(templates),
     commands: List<PluginCommandDefinition>.unmodifiable(commands),
+    permissions: List<String>.unmodifiable(permissions),
   );
   return DecodedPlugin(
     definition: definition,
     files: Map<String, String>.unmodifiable(files),
   );
+}
+
+/// Memvalidasi daftar izin API host yang diminta plugin.
+///
+/// Izin yang tidak dikenal ditolak supaya plugin tidak diam-diam meminta
+/// akses yang belum didukung aplikasi.
+List<String> _parsePermissions(Object? raw) {
+  if (raw == null) {
+    return const <String>[];
+  }
+  if (raw is! List || raw.length > kPluginPermissions.length) {
+    throw const PluginFormatException(
+        'Izin plugin tidak valid.', 'permissions');
+  }
+  final result = <String>[];
+  for (final item in raw) {
+    if (item is! String) {
+      throw const PluginFormatException(
+        'Izin plugin tidak valid.',
+        'permissions',
+      );
+    }
+    final name = item.trim();
+    if (!kPluginPermissions.contains(name)) {
+      throw PluginFormatException('Izin plugin tidak dikenal.', name);
+    }
+    if (!result.contains(name)) {
+      result.add(name);
+    }
+  }
+  return result;
 }
 
 /// Memvalidasi daftar perintah plugin beserta script sandbox-nya.

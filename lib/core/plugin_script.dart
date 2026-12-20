@@ -1,9 +1,12 @@
 /// Interpreter sandbox Ncode Script untuk perintah plugin.
 ///
-/// Bahasa ini sengaja kecil dan deterministik: tidak ada akses file, jaringan,
-/// proses, atau pustaka Dart. Setiap eksekusi dibatasi jumlah langkah, waktu,
-/// kedalaman fungsi, panjang teks, dan ukuran keluaran. Semua kode di sini
-/// murni Dart agar bisa diuji tanpa perangkat Android.
+/// Bahasa ini sengaja kecil dan deterministik: tidak ada akses jaringan,
+/// proses, atau pustaka Dart. Akses ke editor, workspace (baca-saja), UI, dan
+/// clipboard hanya lewat namespace host (`editor`, `workspace`, `ui`,
+/// `clipboard`) sesuai izin plugin di [PluginScriptEnvironment.permissions].
+/// Setiap eksekusi dibatasi jumlah langkah, waktu, kedalaman fungsi, panjang
+/// teks, dan ukuran keluaran. Semua kode di sini murni Dart agar bisa diuji
+/// tanpa perangkat Android.
 library;
 
 const int kPluginScriptMaxCodeBytes = 64 * 1024;
@@ -15,6 +18,22 @@ const int kPluginScriptMaxOutputChars = 2000000;
 const int kPluginScriptMaxListLength = 50000;
 const int kPluginScriptMaxMapEntries = 5000;
 const int kPluginScriptMaxMessageLength = 500;
+const int kPluginScriptMaxMessages = 20;
+const int kPluginScriptMaxWorkspaceFiles = 2000;
+const int kPluginScriptMaxWorkspaceReadCalls = 24;
+const int kPluginScriptMaxWorkspaceReadChars = 128 * 1024;
+const int kPluginScriptMaxClipboardChars = 256 * 1024;
+
+/// Izin yang bisa diminta plugin lewat `permissions` di `plugin.json`.
+///
+/// Semua izin hanya memberi akses ke API host yang dibatasi; tidak ada izin
+/// untuk jaringan, proses, atau file di luar proyek.
+const Set<String> kPluginPermissions = <String>{
+  'editor:write',
+  'workspace:read',
+  'clipboard:write',
+  'ui:notify',
+};
 
 /// Kesalahan script plugin. [message] adalah kunci teks Indonesia yang juga
 /// tersedia terjemahannya di `i18n_en.dart`; [detail] berisi info teknis.
@@ -28,6 +47,20 @@ class PluginScriptException implements Exception {
   String toString() => detail == null ? message : '$message ($detail)';
 }
 
+/// Permintaan konfirmasi dari `ui.confirm()`.
+///
+/// Sandbox berjalan sinkron, jadi host menangkap sinyal ini, menampilkan
+/// dialog, lalu menjalankan ulang script dengan `confirmAll: true` bila
+/// pengguna menyetujui.
+class PluginScriptConfirmationRequired implements Exception {
+  const PluginScriptConfirmationRequired(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Data yang diberikan host kepada script.
 class PluginScriptEnvironment {
   const PluginScriptEnvironment({
@@ -36,6 +69,10 @@ class PluginScriptEnvironment {
     this.selectionEnd = 0,
     this.languageId = 'plaintext',
     this.fileName = '',
+    this.permissions = const <String>{},
+    this.workspaceFiles,
+    this.readWorkspaceText,
+    this.confirmAll = false,
   });
 
   final String text;
@@ -43,6 +80,21 @@ class PluginScriptEnvironment {
   final int selectionEnd;
   final String languageId;
   final String fileName;
+
+  /// Izin yang diberikan plugin (lihat [kPluginPermissions]).
+  final Set<String> permissions;
+
+  /// Callback daftar path relatif proyek untuk `workspace.listFiles()`.
+  final List<String> Function()? workspaceFiles;
+
+  /// Callback baca teks proyek untuk `workspace.readText(path)`.
+  ///
+  /// Mengembalikan `null` bila file tidak ada, terlalu besar, atau biner.
+  final String? Function(String path)? readWorkspaceText;
+
+  /// `true` saat script dijalankan ulang setelah pengguna menyetujui
+  /// `ui.confirm()`.
+  final bool confirmAll;
 
   String get selection {
     final length = text.length;
@@ -59,10 +111,27 @@ class PluginScriptEnvironment {
 
 /// Hasil eksekusi script. [text] null berarti dokumen tidak diubah.
 class PluginScriptOutcome {
-  const PluginScriptOutcome({this.text, this.message});
+  const PluginScriptOutcome({
+    this.text,
+    this.message,
+    this.messages = const <String>[],
+    this.clipboardText,
+    this.selectionStart,
+    this.selectionEnd,
+  });
 
   final String? text;
   final String? message;
+
+  /// Pesan dari `ui.notify()`.
+  final List<String> messages;
+
+  /// Teks yang diminta ditulis ke clipboard lewat `clipboard.write()`.
+  final String? clipboardText;
+
+  /// Posisi kursor baru bila script memakai API `editor`.
+  final int? selectionStart;
+  final int? selectionEnd;
 }
 
 void _checkScriptSource(String source) {
@@ -105,8 +174,13 @@ PluginScriptOutcome runPluginScript(
   globals.define('selectionEnd', environment.selectionEnd);
   globals.define('language', environment.languageId);
   globals.define('fileName', environment.fileName);
+  globals.define('editor', const _HostObject('editor'));
+  globals.define('ui', const _HostObject('ui'));
+  globals.define('workspace', const _HostObject('workspace'));
+  globals.define('clipboard', const _HostObject('clipboard'));
 
   final interpreter = _Interpreter(
+    environment: environment,
     maxSteps: maxSteps,
     timeout: timeout,
     maxOutputChars: maxOutputChars,
@@ -1326,18 +1400,47 @@ class _BreakSignal {}
 
 class _ContinueSignal {}
 
+/// Namespace API host yang aman untuk plugin (`editor`, `ui`, dst.).
+class _HostObject {
+  const _HostObject(this.namespace);
+
+  final String namespace;
+}
+
 class _Interpreter {
   _Interpreter({
+    required this.environment,
     required this.maxSteps,
     required Duration timeout,
     required this.maxOutputChars,
-  }) : _deadline = DateTime.now().add(timeout);
+  })  : _deadline = DateTime.now().add(timeout),
+        _buffer = environment.text,
+        _selectionStart = environment.selectionStart
+            .clamp(0, environment.text.length)
+            .toInt(),
+        _selectionEnd =
+            environment.selectionEnd.clamp(0, environment.text.length).toInt() {
+    if (_selectionEnd < _selectionStart) {
+      final temp = _selectionStart;
+      _selectionStart = _selectionEnd;
+      _selectionEnd = temp;
+    }
+  }
 
+  final PluginScriptEnvironment environment;
   final int maxSteps;
   final DateTime _deadline;
   final int maxOutputChars;
   int _steps = 0;
   int _depth = 0;
+
+  String _buffer;
+  int _selectionStart;
+  int _selectionEnd;
+  bool _editorDirty = false;
+  final List<String> _messages = <String>[];
+  String? _clipboardText;
+  int _workspaceReads = 0;
 
   void executeProgram(List<_Stmt> program, _Env env) {
     _execStatements(program, env);
@@ -1756,6 +1859,9 @@ class _Interpreter {
   }
 
   Object? _getProperty(Object? object, String name) {
+    if (object is _HostObject) {
+      return _getHostProperty(object.namespace, name);
+    }
     if (object is String) {
       if (name == 'length') {
         return object.length;
@@ -1846,7 +1952,37 @@ class _Interpreter {
     );
   }
 
+  Object? _getHostProperty(String namespace, String name) {
+    switch (namespace) {
+      case 'editor':
+        switch (name) {
+          case 'text':
+            return _buffer;
+          case 'selectionStart':
+            return _selectionStart;
+          case 'selectionEnd':
+            return _selectionEnd;
+          case 'selection':
+            return _buffer.substring(_selectionStart, _selectionEnd);
+          case 'length':
+            return _buffer.length;
+        }
+        throw PluginScriptException(
+          'Script plugin gagal dijalankan.',
+          'properti editor.$name tidak ada',
+        );
+      default:
+        throw PluginScriptException(
+          'Script plugin gagal dijalankan.',
+          'properti $namespace.$name tidak ada',
+        );
+    }
+  }
+
   Object? _callMethod(Object? target, String name, List<Object?> args) {
+    if (target is _HostObject) {
+      return _callHostMethod(target.namespace, name, args);
+    }
     if (target is String) {
       return _callStringMethod(target, name, args);
     }
@@ -2238,6 +2374,207 @@ class _Interpreter {
     }
   }
 
+  Object? _callHostMethod(String namespace, String name, List<Object?> args) {
+    switch (namespace) {
+      case 'editor':
+        return _callEditorMethod(name, args);
+      case 'ui':
+        return _callUiMethod(name, args);
+      case 'workspace':
+        return _callWorkspaceMethod(name, args);
+      case 'clipboard':
+        return _callClipboardMethod(name, args);
+    }
+    throw PluginScriptException(
+      'Script plugin gagal dijalankan.',
+      'namespace "$namespace" tidak dikenal',
+    );
+  }
+
+  Object? _callEditorMethod(String name, List<Object?> args) {
+    _requirePermission('editor:write');
+    switch (name) {
+      case 'insert':
+        _expectArgs(args, 1, 'editor.insert');
+        return _editInsert(_requireString(args[0], 'editor.insert()'));
+      case 'replaceSelection':
+        _expectArgs(args, 1, 'editor.replaceSelection');
+        return _editInsert(
+          _requireString(args[0], 'editor.replaceSelection()'),
+        );
+      case 'deleteSelection':
+        _expectArgs(args, 0, 'editor.deleteSelection');
+        return _editInsert('');
+      case 'setSelection':
+        if (args.length != 2) {
+          _argError('editor.setSelection', '2 argumen');
+        }
+        final first = _requireInt(args[0], 'editor.setSelection()');
+        final second = _requireInt(args[1], 'editor.setSelection()');
+        final a = first.clamp(0, _buffer.length).toInt();
+        final b = second.clamp(0, _buffer.length).toInt();
+        _selectionStart = a < b ? a : b;
+        _selectionEnd = a < b ? b : a;
+        return null;
+      case 'selectAll':
+        _expectArgs(args, 0, 'editor.selectAll');
+        _selectionStart = 0;
+        _selectionEnd = _buffer.length;
+        return null;
+      case 'lineAt':
+        _expectArgs(args, 1, 'editor.lineAt');
+        final index = _requireInt(args[0], 'editor.lineAt()');
+        final lines = _buffer.split('\n');
+        if (index < 0 || index >= lines.length) {
+          return null;
+        }
+        return lines[index];
+    }
+    throw PluginScriptException(
+      'Script plugin gagal dijalankan.',
+      'metode editor.$name tidak dikenal',
+    );
+  }
+
+  Object? _editInsert(String inserted) {
+    final next = _buffer.substring(0, _selectionStart) +
+        inserted +
+        _buffer.substring(_selectionEnd);
+    if (next.length > kPluginScriptMaxStringLength) {
+      throw const PluginScriptException(
+        'Script plugin gagal dijalankan.',
+        'teks hasil edit terlalu panjang',
+      );
+    }
+    final caret = _selectionStart + inserted.length;
+    _buffer = next;
+    _selectionStart = caret;
+    _selectionEnd = caret;
+    _editorDirty = true;
+    return _buffer;
+  }
+
+  Object? _callUiMethod(String name, List<Object?> args) {
+    switch (name) {
+      case 'notify':
+        _requirePermission('ui:notify');
+        _expectArgs(args, 1, 'ui.notify');
+        final message = _requireString(args[0], 'ui.notify()').trim();
+        if (message.isEmpty) {
+          throw const PluginScriptException(
+            'Script plugin gagal dijalankan.',
+            'pesan ui.notify() kosong',
+          );
+        }
+        if (message.length > kPluginScriptMaxMessageLength) {
+          throw const PluginScriptException(
+            'Script plugin gagal dijalankan.',
+            'pesan ui.notify() terlalu panjang',
+          );
+        }
+        if (_messages.length >= kPluginScriptMaxMessages) {
+          throw const PluginScriptException(
+            'Script plugin gagal dijalankan.',
+            'terlalu banyak pesan ui.notify()',
+          );
+        }
+        _messages.add(message);
+        return null;
+      case 'confirm':
+        _expectArgs(args, 1, 'ui.confirm');
+        final message = _requireString(args[0], 'ui.confirm()').trim();
+        if (message.isEmpty || message.length > kPluginScriptMaxMessageLength) {
+          throw const PluginScriptException(
+            'Script plugin gagal dijalankan.',
+            'pesan ui.confirm() tidak valid',
+          );
+        }
+        if (environment.confirmAll) {
+          return true;
+        }
+        throw PluginScriptConfirmationRequired(message);
+    }
+    throw PluginScriptException(
+      'Script plugin gagal dijalankan.',
+      'metode ui.$name tidak dikenal',
+    );
+  }
+
+  Object? _callWorkspaceMethod(String name, List<Object?> args) {
+    _requirePermission('workspace:read');
+    switch (name) {
+      case 'listFiles':
+        _expectArgs(args, 0, 'workspace.listFiles');
+        final lister = environment.workspaceFiles;
+        if (lister == null) {
+          throw const PluginScriptException(
+            'Akses workspace tidak tersedia.',
+          );
+        }
+        final files = lister().take(kPluginScriptMaxWorkspaceFiles).toList();
+        _checkListLength(files.length);
+        return <Object?>[...files];
+      case 'readText':
+        _expectArgs(args, 1, 'workspace.readText');
+        final path = _requireString(args[0], 'workspace.readText()');
+        if (_workspaceReads >= kPluginScriptMaxWorkspaceReadCalls) {
+          throw const PluginScriptException(
+            'Script plugin gagal dijalankan.',
+            'terlalu banyak baca workspace',
+          );
+        }
+        _workspaceReads++;
+        final reader = environment.readWorkspaceText;
+        if (reader == null) {
+          throw const PluginScriptException(
+            'Akses workspace tidak tersedia.',
+          );
+        }
+        final text = reader(path);
+        if (text != null && text.length > kPluginScriptMaxWorkspaceReadChars) {
+          throw const PluginScriptException(
+            'Script plugin gagal dijalankan.',
+            'file terlalu besar untuk dibaca plugin',
+          );
+        }
+        return text;
+    }
+    throw PluginScriptException(
+      'Script plugin gagal dijalankan.',
+      'metode workspace.$name tidak dikenal',
+    );
+  }
+
+  Object? _callClipboardMethod(String name, List<Object?> args) {
+    _requirePermission('clipboard:write');
+    switch (name) {
+      case 'write':
+        _expectArgs(args, 1, 'clipboard.write');
+        final value = _requireString(args[0], 'clipboard.write()');
+        if (value.length > kPluginScriptMaxClipboardChars) {
+          throw const PluginScriptException(
+            'Script plugin gagal dijalankan.',
+            'teks clipboard terlalu panjang',
+          );
+        }
+        _clipboardText = value;
+        return null;
+    }
+    throw PluginScriptException(
+      'Script plugin gagal dijalankan.',
+      'metode clipboard.$name tidak dikenal',
+    );
+  }
+
+  void _requirePermission(String permission) {
+    if (!environment.permissions.contains(permission)) {
+      throw PluginScriptException(
+        'Izin plugin tidak mencukupi.',
+        permission,
+      );
+    }
+  }
+
   void _expectArgs(List<Object?> args, int count, String name) {
     if (args.length != count) {
       _argError(name, '$count argumen');
@@ -2432,14 +2769,18 @@ class _Interpreter {
   }
 
   PluginScriptOutcome toOutcome(Object? returned) {
+    final messages = List<String>.unmodifiable(_messages);
     if (returned == null) {
-      return const PluginScriptOutcome();
+      return _finishOutcome(
+        text: _editorDirty ? _buffer : null,
+        messages: messages,
+      );
     }
     if (returned is String) {
       if (returned.length > maxOutputChars) {
         throw const PluginScriptException('Hasil script terlalu besar.');
       }
-      return PluginScriptOutcome(text: returned);
+      return _finishOutcome(text: returned, messages: messages);
     }
     if (returned is Map) {
       final textValue = returned['text'];
@@ -2467,11 +2808,31 @@ class _Interpreter {
           'message terlalu panjang',
         );
       }
-      return PluginScriptOutcome(text: text, message: message);
+      return _finishOutcome(
+        text: text ?? (_editorDirty ? _buffer : null),
+        message: message,
+        messages: messages,
+      );
     }
     throw PluginScriptException(
       'Hasil script tidak valid.',
       'tipe ${returned.runtimeType}',
+    );
+  }
+
+  PluginScriptOutcome _finishOutcome({
+    required String? text,
+    String? message,
+    required List<String> messages,
+  }) {
+    final usesEditor = _editorDirty && text == _buffer;
+    return PluginScriptOutcome(
+      text: text,
+      message: message,
+      messages: messages,
+      clipboardText: _clipboardText,
+      selectionStart: usesEditor ? _selectionStart : null,
+      selectionEnd: usesEditor ? _selectionEnd : null,
     );
   }
 }

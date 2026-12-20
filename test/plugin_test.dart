@@ -598,4 +598,41 @@ void main() {
       }
     });
   });
+
+  group('izin plugin', () {
+    Map<String, String> withPermissions(Object? value) {
+      final files = sampleFiles();
+      final manifest =
+          jsonDecode(files['plugin.json']!) as Map<String, Object?>;
+      manifest['permissions'] = value;
+      files['plugin.json'] = jsonEncode(manifest);
+      return files;
+    }
+
+    test('membaca izin valid dan membuang duplikat', () {
+      final plugin = parsePluginFiles(
+        withPermissions(<String>['editor:write', 'ui:notify', 'editor:write']),
+      ).definition;
+      expect(plugin.permissions, <String>['editor:write', 'ui:notify']);
+    });
+
+    test('plugin tanpa izin memiliki daftar kosong', () {
+      final plugin = parsePluginFiles(sampleFiles()).definition;
+      expect(plugin.permissions, isEmpty);
+    });
+
+    test('menolak izin tidak dikenal atau bentuk salah', () {
+      for (final value in <Object?>[
+        <String>['jaringan'],
+        'editor:write',
+        <Object?>[1],
+      ]) {
+        expect(
+          () => parsePluginFiles(withPermissions(value)),
+          throwsA(isA<PluginFormatException>()),
+          reason: '$value',
+        );
+      }
+    });
+  });
 }

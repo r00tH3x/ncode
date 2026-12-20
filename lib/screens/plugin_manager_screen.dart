@@ -636,6 +636,15 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
                   'Perintah',
                   plugin.commands.map((command) => command.name).toList(),
                 ),
+                section(
+                  'Izin',
+                  plugin.permissions
+                      .map(
+                        (permission) =>
+                            dialogContext.tr(pluginPermissionLabel(permission)),
+                      )
+                      .toList(),
+                ),
               ],
             ),
           ),
@@ -657,6 +666,7 @@ class _PluginManagerScreenState extends State<PluginManagerScreen> {
   "name": "Paket Senja",
   "version": "1.0.0",
   "author": "Nama Anda",
+  "permissions": ["editor:write", "ui:notify"],
   "contributes": {
     "themes": ["themes/senja.json"],
     "snippets": ["snippets/contoh.json"],
@@ -702,7 +712,9 @@ templates/starter.json
 scripts/urutkan.ncs
 let lines = text.lines();
 lines.sort();
-return { text: lines.join("\n"), message: "Baris diurutkan." };''';
+editor.selectAll();
+editor.replaceSelection(lines.join("\n"));
+ui.notify("Baris diurutkan.");''';
 
     showDialog<void>(
       context: context,
@@ -716,10 +728,12 @@ return { text: lines.join("\n"), message: "Baris diurutkan." };''';
               Text(
                 dialogContext.tr(
                   'Plugin berisi JSON dan script sandbox Ncode Script (.ncs). '
-                  'Script hanya menerima teks, pilihan, bahasa, dan nama file; '
-                  'tidak ada akses file, jaringan, atau perintah sistem. Impor '
-                  'sebagai ZIP berisi plugin.json di akar atau dalam satu '
-                  'folder.',
+                  'Script menerima teks, pilihan, bahasa, dan nama file. '
+                  'API host (editor, ui, workspace, clipboard) hanya aktif '
+                  'sesuai izin di "permissions": editor:write, workspace:read, '
+                  'clipboard:write, ui:notify. Tidak ada akses jaringan, '
+                  'proses, atau file di luar proyek. Impor sebagai ZIP berisi '
+                  'plugin.json di akar atau dalam satu folder.',
                 ),
               ),
               const SizedBox(height: 12),

@@ -6,9 +6,18 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.41.0)
+## 1. Status sekarang (v1.42.0)
 
 Sudah jalan di source:
+
+- **Plugin API host v1**: plugin boleh meminta izin di `plugin.json`
+  (`editor:write`, `ui:notify`, `workspace:read`, `clipboard:write`) untuk
+  memakai `editor.*` (insert/replaceSelection/deleteSelection/setSelection/
+  selectAll/lineAt), `ui.notify`/`ui.confirm` (dua tahap dengan dialog),
+  `workspace.listFiles`/`readText` baca-saja file proyek (tanpa symlink/biner,
+  maks. 128 KB per file, 24 panggilan), dan `clipboard.write`. Izin ditampilkan
+  di detail plugin dan divalidasi saat impor; tanpa izin, API menolak dengan
+  pesan jelas. Tetap tanpa jaringan/proses/file di luar proyek.
 
 - **autocomplete semantik offline**: indeks simbol proyek untuk JS/TS/JSX/TSX,
   HTML, CSS/SCSS tanpa server atau type checker; saran lintas file dengan
@@ -73,8 +82,10 @@ Sudah jalan di source:
 - **plugin deklaratif + sandbox script** — katalog plugin resmi bawaan Ncode
   yang bisa dipasang/uninstal kembali ke daftar tersedia, plus impor ZIP
   `plugin.json` sendiri untuk menambah tema, snippet, template proyek, dan
-  perintah **Ncode Script** (`.ncs`) yang berjalan di sandbox tanpa akses
-  file/jaringan/proses; plugin bisa diaktifkan/nonaktifkan/dihapus,
+  perintah **Ncode Script** (`.ncs`) yang berjalan di sandbox dengan API host
+  berizin (`editor`, `ui`, `workspace` baca-saja, `clipboard`) tanpa akses
+  jaringan/proses/file di luar proyek; plugin bisa
+  diaktifkan/nonaktifkan/dihapus,
 - tema editor dan preferensi, plus **pencarian pengaturan** yang menyaring
   semua bagian/item,
 - **ikon launcher adaptif + splash screen** dan kartu Tentang berlogo,
@@ -516,7 +527,9 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
 - [x] Tahap 2 (v1.32): interpreter **Ncode Script** murni Dart untuk perintah
       plugin (`.ncs`) dengan batas langkah/waktu/kedalaman/ukuran, tanpa akses
       file, jaringan, proses, atau pustaka Dart; lihat bagian v1.32
-- [ ] Tahap 3: mesin QuickJS/WASM atau API editor yang lebih kaya (belum)
+- [x] Tahap 3 awal (v1.42): API host v1 (`editor`, `ui`, `workspace`;
+      lihat bagian v1.42) dengan izin eksplisit
+- [ ] Tahap 3 lanjut: mesin QuickJS/WASM untuk script JS/WASM (ditunda)
 
 ### v1.32 — Sandbox script plugin tahap 2 (selesai)
 - [x] Interpreter Ncode Script murni Dart (`lib/core/plugin_script.dart`):
@@ -630,8 +643,10 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
 
 ### v2.1 — Sistem plugin (tahap 1 & 2 selesai di v1.31–v1.32)
 Plugin **deklaratif** (tema, snippet, template) sudah dikirim di v1.31,
-disusul perintah script sandbox **Ncode Script** di v1.32. Belum ada akses
-file/jaringan/proses dan belum ada QuickJS/WASM.
+disusul perintah script sandbox **Ncode Script** di v1.32 dan API host v1
+dengan izin eksplisit di v1.42 (`editor`, `ui`, `workspace` baca-saja,
+`clipboard`). Tetap tanpa akses jaringan/proses/file di luar proyek dan belum
+ada QuickJS/WASM.
 
 Struktur usulan:
 
@@ -664,8 +679,9 @@ Lalu di aplikasi:
 - plugin snippet masuk autocomplete dan daftar snippet,
 - plugin template masuk ke menu "New from template",
 - plugin perintah menjalankan `.ncs` lewat interpreter sandbox
-  (`lib/core/plugin_script.dart`) dengan batas langkah/waktu dan tanpa akses
-  file/jaringan/proses,
+  (`lib/core/plugin_script.dart`) dengan batas langkah/waktu dan API host
+  terbatas menurut `permissions` (editor, ui, workspace baca-saja, clipboard),
+  tanpa akses jaringan/proses/file di luar proyek,
 - plugin tidak menyentuh file proyek kecuali saat template plugin dipilih
   pengguna; perubahan teks dari perintah plugin bisa di-undo.
 
@@ -828,9 +844,16 @@ memakainya.
     dan atribut class/id HTML/JSX, **Ke definisi** via toolbar/menu/`F12`,
     serta tab stop snippet (`$1`, `${1:nama}`, `$0`). Tanpa LSP, server, atau
     pemeriksaan tipe.
-37. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
+37. **v1.42 "Plugin API v1"** — izin plugin di `plugin.json`
+    (`editor:write`, `ui:notify`, `workspace:read`, `clipboard:write`),
+    namespace host `editor` (insert/replaceSelection/deleteSelection/
+    setSelection/selectAll/lineAt), `ui.notify` + `ui.confirm` dua tahap,
+    `workspace.listFiles`/`readText` baca-saja file proyek dengan batas,
+    `clipboard.write`, dan tampilan izin di detail plugin. QuickJS/WASM tetap
+    ditunda sampai API ini cukup.
+38. **v2.0 "Rilis publik"** — persiapan Play Store, folder eksternal SAF/VFS,
     dan plugin tahap lanjut.
-38. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+39. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -845,7 +868,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.41.0+60` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.42.0+61` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
