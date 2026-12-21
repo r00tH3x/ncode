@@ -33,9 +33,6 @@ def patch(path: Path) -> None:
         if marker not in text:
             raise SystemExit(f"Blok defaultConfig tidak ditemukan di {path}")
         native_default = (
-            "        ndk {\n"
-            '            abiFilters "arm64-v8a", "armeabi-v7a", "x86_64"\n'
-            "        }\n"
             "        externalNativeBuild {\n"
             "            cmake {\n"
             '                arguments "-DANDROID_STL=c++_shared"\n'
