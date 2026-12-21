@@ -3,7 +3,7 @@
 const String kAppName = 'Ncode';
 
 /// Versi yang ditampilkan di halaman Pengaturan.
-const String kAppVersion = '1.46.0';
+const String kAppVersion = '1.46.1';
 
 /// Tagline singkat.
 const String kAppTagline = 'Nusacode · Editor kode & proyek di Android';

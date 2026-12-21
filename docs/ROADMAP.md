@@ -6,9 +6,15 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.46.0)
+## 1. Status sekarang (v1.46.1)
 
 Sudah jalan di source:
+
+- **Perbaikan v1.46.1**: argumen `argv` runtime Node.js disusun dalam satu blok
+  memori kontigu sesuai syarat libuv/nodejs-mobile sehingga `node::Start` tidak
+  crash dan proses `:node` tidak ditandai "process is bad"; kegagalan
+  `startForeground`/pemuatan library ditangkap tanpa mematikan proses; tahap
+  start dicatat ke log Node untuk diagnosis.
 
 - **Node.js tertanam (v1.46)**: profil Dev Server bisa memilih runtime
   **Node.js Mobile 18.20.4** (fork Stremio, ELF 16 KB) tanpa Termux. Entry
@@ -911,6 +917,8 @@ memakainya.
     konsol stdout/stderr di tab Log, foreground service + notifikasi, dan CI
     memverifikasi `libnode.so` serta `zipalign -P 16`. Batas: tanpa npm di HP,
     `child_process`/`cluster`/ICU/`intl`/debugger/addon native tidak didukung.
+    Perbaikan v1.46.1: `argv` kontigu untuk libuv/nodejs-mobile, penanganan
+    error foreground service/library, dan log tahap start.
 42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -927,7 +935,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.46.0+66` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.46.1+67` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

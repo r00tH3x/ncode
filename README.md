@@ -1347,6 +1347,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Halaman preview tidak auto-reload | pastikan `usesCleartextTraffic="true"` ada |
 | Dev server gagal mulai: port dipakai | ganti **Port** (mis. 8080 → 8081) atau hentikan proses lain yang memakai port itu |
 | Node.js gagal dijalankan: entry tidak ditemukan | isi **Entry Node** relatif terhadap **Folder kerja** (mis. `server.js` atau `src/index.js`) dan pastikan file benar-benar ada |
+| `Gagal menjalankan Node.js: ... process is bad` | proses `:node` sempat crash sebelum v1.46.1; perbarui ke v1.46.1 (argumen `argv` kini di blok memori kontigu). Jika masih muncul, tutup paksa Ncode atau restart HP lalu mulai lagi, dan periksa tab **Log** |
 | Node.js berhenti dengan kode atau tanpa kode keluar | buka tab **Log** untuk melihat stdout/stderr. Cek `node_modules` sudah ada, hindari `child_process`/`cluster`/addon native, dan pastikan aplikasi membaca `process.env.PORT` |
 | Node.js tidak bisa `require` modul | Ncode tidak menjalankan `npm install` di HP; salin folder `node_modules` ke proyek dari PC, dan modul harus murni JavaScript (bukan addon native) |
 | Dev server hanya menampilkan `127.0.0.1` / tidak bisa dibuka dari HP lain | menyalakan **CORS** tidak membuka akses LAN. Pilih **Jaringan lokal (0.0.0.0)** di **Alamat bind** atau tekan **Buka ke jaringan lokal** di kartu status, pastikan HP dan perangkat lain di Wi-Fi yang sama, lalu buka URL IP HP yang muncul di kartu status. Cek juga firewall/router |

@@ -34,7 +34,15 @@ class NodeRuntimeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createChannel()
+        try {
+            createChannel()
+        } catch (t: Throwable) {
+            NodeRuntimeFiles.appendLog(
+                this,
+                "[ncode] notification channel failed: " +
+                    "${t.javaClass.simpleName}: ${t.message}\n",
+            )
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -96,7 +104,26 @@ class NodeRuntimeService : Service() {
                 } catch (_: Exception) {
                     // Native akan mencoba membuka file log lagi.
                 }
-                startForegroundCompat(title, text)
+                try {
+                    startForegroundCompat(title, text)
+                } catch (t: Throwable) {
+                    val message = "${t.javaClass.simpleName}: " +
+                        (t.message ?: "no detail")
+                    NodeRuntimeFiles.appendLog(
+                        this,
+                        "[ncode] startForeground failed: $message\n",
+                    )
+                    NodeRuntimeFiles.writeStatus(
+                        this,
+                        mapOf(
+                            "state" to "error",
+                            "pid" to "",
+                            "error" to message,
+                        ),
+                    )
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 NodeRuntimeFiles.writeStatus(
                     this,
                     mapOf(
@@ -125,8 +152,20 @@ class NodeRuntimeService : Service() {
 
                 nodeThread = Thread({
                     try {
+                        NodeRuntimeFiles.appendLog(
+                            this,
+                            "[ncode] memuat libnode...\n",
+                        )
                         System.loadLibrary("node")
+                        NodeRuntimeFiles.appendLog(
+                            this,
+                            "[ncode] memuat jembatan native...\n",
+                        )
                         System.loadLibrary("node_bridge")
+                        NodeRuntimeFiles.appendLog(
+                            this,
+                            "[ncode] memanggil node::Start...\n",
+                        )
                         val code = nativeStart(
                             argv.toTypedArray(),
                             cwd,
@@ -163,7 +202,28 @@ class NodeRuntimeService : Service() {
                             stopSelf()
                         }
                     }
-                }, "ncode-node-runtime").apply { start() }
+                }, "ncode-node-runtime")
+                try {
+                    nodeThread?.start()
+                } catch (t: Throwable) {
+                    nodeThread = null
+                    val message = "${t.javaClass.simpleName}: " +
+                        (t.message ?: "no detail")
+                    NodeRuntimeFiles.appendLog(
+                        this,
+                        "[ncode] thread start failed: $message\n",
+                    )
+                    NodeRuntimeFiles.writeStatus(
+                        this,
+                        mapOf(
+                            "state" to "error",
+                            "pid" to "",
+                            "error" to message,
+                        ),
+                    )
+                    stopForegroundCompat()
+                    stopSelf()
+                }
                 return START_NOT_STICKY
             }
             else -> return START_NOT_STICKY

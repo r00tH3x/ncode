@@ -159,11 +159,21 @@ Java_com_nusacode_ncode_NodeRuntimeService_nativeStart(
     return 1;
   }
 
-  // nodejs-mobile/docs mensyaratkan argv berada di memori kontigu.
-  std::vector<char*> argv;
-  argv.reserve(argumentStorage.size());
-  for (auto& argument : argumentStorage) {
-    argv.push_back(argument.data());
+  // nodejs-mobile/libuv mewajibkan seluruh string argv berada di satu blok
+  // memori kontigu (bukan hasil alokasi std::string terpisah).
+  size_t totalBytes = 0;
+  for (const auto& argument : argumentStorage) {
+    totalBytes += argument.size() + 1;
+  }
+  std::vector<char> argumentBuffer(totalBytes);
+  std::vector<char*> argv(argumentStorage.size() + 1, nullptr);
+  size_t offset = 0;
+  for (size_t index = 0; index < argumentStorage.size(); ++index) {
+    const std::string& argument = argumentStorage[index];
+    std::memcpy(argumentBuffer.data() + offset, argument.c_str(),
+                argument.size() + 1);
+    argv[index] = argumentBuffer.data() + offset;
+    offset += argument.size() + 1;
   }
 
   const std::string logPath = toStdString(env, jLogPath);
@@ -181,6 +191,6 @@ Java_com_nusacode_ncode_NodeRuntimeService_nativeStart(
   appendLogLine("starting Node.js " +
                 std::string(NODE_VERSION_STRING) + " (" +
                 argumentStorage[1] + ")");
-  return static_cast<jint>(
-      node::Start(static_cast<int>(argv.size()), argv.data()));
+  return static_cast<jint>(node::Start(
+      static_cast<int>(argumentStorage.size()), argv.data()));
 }
