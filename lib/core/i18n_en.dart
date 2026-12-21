@@ -895,6 +895,8 @@ const Map<String, String> kEnglishText = <String, String>{
   'Nonaktifkan JIT V8 bila Node.js langsung berhenti atau crash di perangkat tertentu. Lebih lambat, tetapi lebih stabil.':
       'Disable V8 JIT if Node.js exits or crashes immediately on certain devices. Slower, but more stable.',
   'Layanan Node.js tidak merespons': 'The Node.js service is not responding',
+  'Layanan Node.js tidak merespons. Izinkan Ncode berjalan di latar belakang (hapus optimasi baterai) lalu coba lagi.':
+      'The Node.js service is not responding. Allow Ncode to run in the background (remove battery optimization) and try again.',
   'Jenis server': 'Server type',
   'Gagal menjalankan Node.js: {error}': 'Failed to run Node.js: {error}',
   'Fitur khusus file statis (fallback SPA, CORS, Basic auth, HTTPS, reverse proxy) tidak dipakai saat mode Node.js.':

@@ -70,6 +70,21 @@ class NodeRuntimeService : Service() {
             }
             ACTION_START -> {
                 if (nodeThread != null) {
+                    // Permintaan start ganda saat :node masih berjalan:
+                    // jangan biarkan status tertahan di "starting".
+                    NodeRuntimeFiles.writeStatus(
+                        this,
+                        mapOf(
+                            "state" to "running",
+                            "pid" to Process.myPid(),
+                            "exitCode" to "",
+                            "error" to "",
+                        ),
+                    )
+                    NodeRuntimeFiles.appendLog(
+                        this,
+                        "[ncode] duplicate start ignored; Node.js is running\n",
+                    )
                     return START_NOT_STICKY
                 }
                 nodeFinished = false
@@ -405,6 +420,7 @@ class NodeRuntimeService : Service() {
 internal object NodeRuntimeFiles {
     private const val DIR_NAME = "node_runtime"
     private const val STATUS_NAME = "status.txt"
+    private const val LOCK_NAME = "status.lock"
     private const val LOG_NAME = "node.log"
     private const val MAX_LOG_TAIL_BYTES = 65536
 
@@ -415,8 +431,37 @@ internal object NodeRuntimeFiles {
 
     fun logFile(context: Context): File = File(dir(context), LOG_NAME)
 
-    @Synchronized
-    fun resetStatus(context: Context) {
+    /**
+     * Kunci file lintas proses (UI dan `:node`) supaya read-modify-write
+     * status tidak saling menimpa. [block] tidak boleh memanggil method
+     * publik yang mengambil kunci yang sama.
+     */
+    private inline fun <T> withStatusLock(context: Context, block: () -> T): T {
+        val lockFile = File(dir(context), LOCK_NAME)
+        val raf = try {
+            RandomAccessFile(lockFile, "rw")
+        } catch (_: Exception) {
+            return block()
+        }
+        raf.use {
+            val lock = try {
+                it.channel.lock()
+            } catch (_: Exception) {
+                return block()
+            }
+            try {
+                return block()
+            } finally {
+                try {
+                    lock.release()
+                } catch (_: Exception) {
+                    // Abaikan.
+                }
+            }
+        }
+    }
+
+    private fun resetStatusUnlocked(context: Context) {
         try {
             statusFile(context).delete()
         } catch (_: Exception) {
@@ -424,8 +469,43 @@ internal object NodeRuntimeFiles {
         }
     }
 
-    @Synchronized
+    fun resetStatus(context: Context) {
+        withStatusLock(context) {
+            resetStatusUnlocked(context)
+        }
+    }
+
+    fun replaceStatus(context: Context, values: Map<String, Any?>) {
+        withStatusLock(context) {
+            resetStatusUnlocked(context)
+            writeStatusUnlocked(context, values)
+        }
+    }
+
     fun readStatus(context: Context): Map<String, String> {
+        return withStatusLock(context) {
+            readStatusUnlocked(context)
+        }
+    }
+
+    /**
+     * Membaca dan mengubah status secara atomik lintas proses. [transform]
+     * mengembalikan `true` bila [status] diubah dan perlu ditulis balik.
+     */
+    fun mutateStatus(
+        context: Context,
+        transform: (MutableMap<String, String>) -> Boolean,
+    ): Map<String, String> {
+        return withStatusLock(context) {
+            val status = LinkedHashMap(readStatusUnlocked(context))
+            if (transform(status)) {
+                writeStatusUnlocked(context, status)
+            }
+            status
+        }
+    }
+
+    private fun readStatusUnlocked(context: Context): Map<String, String> {
         val file = statusFile(context)
         val result = LinkedHashMap<String, String>()
         if (!file.exists()) {
@@ -444,9 +524,17 @@ internal object NodeRuntimeFiles {
         return result
     }
 
-    @Synchronized
     fun writeStatus(context: Context, values: Map<String, Any?>) {
-        val merged = LinkedHashMap(readStatus(context))
+        withStatusLock(context) {
+            writeStatusUnlocked(context, values)
+        }
+    }
+
+    private fun writeStatusUnlocked(
+        context: Context,
+        values: Map<String, Any?>,
+    ) {
+        val merged = LinkedHashMap(readStatusUnlocked(context))
         for ((key, value) in values) {
             merged[key] = (value?.toString() ?: "")
                 .replace("\r", " ")
@@ -454,8 +542,10 @@ internal object NodeRuntimeFiles {
         }
         val dir = dir(context)
         val dest = File(dir, STATUS_NAME)
-        val tmp = File(dir, "$STATUS_NAME.tmp")
-        val text = merged.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        val tmp = File(dir, "$STATUS_NAME.tmp.${Process.myPid()}")
+        val text = merged.entries.joinToString("\n") {
+            "${it.key}=${it.value}"
+        }
         try {
             tmp.writeText(text, Charsets.UTF_8)
             if (!tmp.renameTo(dest)) {
@@ -465,6 +555,7 @@ internal object NodeRuntimeFiles {
         } catch (_: Exception) {
             try {
                 dest.writeText(text, Charsets.UTF_8)
+                tmp.delete()
             } catch (_: Exception) {
                 // Status gagal ditulis; UI akan menganggap layanan berhenti.
             }

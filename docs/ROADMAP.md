@@ -6,9 +6,18 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.46.2)
+## 1. Status sekarang (v1.46.3)
 
 Sudah jalan di source:
+
+- **Perbaikan v1.46.3**: status layanan `:node` kini sinkron lintas proses
+  (file lock + tulis atomik) sehingga status tidak macet di `starting`;
+  permintaan start ganda saat Node sudah berjalan mempertahankan status
+  `running`; deteksi proses `:node` lewat `ActivityManager` memulihkan status
+  bila file sempat tertimpa dan tidak bergantung penuh pada `/proc`; batas
+  waktu start diperpanjang ke 20 detik dengan petunjuk optimasi baterai.
+  Pesan error layanan tidak merespons kini menyarankan mengizinkan Ncode
+  berjalan di latar belakang.
 
 - **Perbaikan v1.46.2**: stdout/stderr Node.js ditulis langsung ke file log
   (`O_APPEND`) sehingga pesan error terakhir tidak hilang saat Node keluar atau
@@ -931,7 +940,9 @@ memakainya.
     error foreground service/library, dan log tahap start. Perbaikan v1.46.2:
     log stdout/stderr langsung ke file, pencatatan crash native + kode keluar,
     mode kompatibilitas `--jitless`, dan template Server HTTP Node.js tanpa
-    dependensi eksternal.
+    dependensi eksternal. Perbaikan v1.46.3: sinkronisasi status lintas
+    proses, pemulihan status `running` saat start ganda/proses `:node` aktif,
+    dan batas waktu start yang lebih toleran terhadap optimasi baterai.
 42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -948,7 +959,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.46.2+68` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.46.3+69` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

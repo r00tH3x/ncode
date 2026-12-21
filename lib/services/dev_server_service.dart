@@ -361,7 +361,9 @@ class DevServerService extends ChangeNotifier {
     _resetRunningState(clearNodeExit: false);
     if (status.state == 'error') {
       if (status.error == 'service_unresponsive') {
-        _lastNodeExitMessage = 'Layanan Node.js tidak merespons';
+        _lastNodeExitMessage =
+            'Layanan Node.js tidak merespons. Izinkan Ncode berjalan di '
+            'latar belakang (hapus optimasi baterai) lalu coba lagi.';
         _lastNodeExitArgs = const <String, Object?>{};
       } else {
         _lastNodeExitMessage = 'Node.js gagal dijalankan: {error}';

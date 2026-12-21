@@ -1,6 +1,7 @@
 package com.nusacode.ncode
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -69,23 +70,35 @@ class MainActivity : FlutterActivity() {
                     }
                     try {
                         requestNotificationPermissionIfNeeded()
-                        NodeRuntimeFiles.resetStatus(this)
-                        NodeRuntimeFiles.writeStatus(
-                            this,
-                            mapOf(
-                                "state" to "starting",
-                                "pid" to "",
-                                "exitCode" to "",
-                                "error" to "",
-                                "startedAt" to System.currentTimeMillis(),
-                                "cwd" to cwd,
-                                "entry" to entry,
-                                "host" to host,
-                                "port" to port,
-                                "project" to project,
-                                "profile" to profile,
-                            ),
-                        )
+                        val existing = NodeRuntimeFiles.readStatus(this)
+                        val existingPort = existing["port"]?.toIntOrNull()
+                        val sameRunningRequest =
+                            existing["state"] == "running" &&
+                                existing["cwd"] == cwd &&
+                                existing["entry"] == entry &&
+                                existing["host"] == host &&
+                                existingPort == port &&
+                                isNodeProcessAlive(
+                                    existing["pid"]?.toIntOrNull(),
+                                )
+                        if (!sameRunningRequest) {
+                            NodeRuntimeFiles.replaceStatus(
+                                this,
+                                mapOf(
+                                    "state" to "starting",
+                                    "pid" to "",
+                                    "exitCode" to "",
+                                    "error" to "",
+                                    "startedAt" to System.currentTimeMillis(),
+                                    "cwd" to cwd,
+                                    "entry" to entry,
+                                    "host" to host,
+                                    "port" to port,
+                                    "project" to project,
+                                    "profile" to profile,
+                                ),
+                            )
+                        }
                         NodeRuntimeService.start(
                             this,
                             cwd,
@@ -113,48 +126,52 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "status" -> {
-                    val map = HashMap(NodeRuntimeFiles.readStatus(this))
-                    val state = map["state"]
-                    if (state == "running" || state == "starting") {
-                        val pid = map["pid"]?.toIntOrNull()
-                        val startedAt = map["startedAt"]?.toLongOrNull() ?: 0L
-                        val pidAlive = pid != null && pid > 0 &&
-                            File("/proc/$pid").exists()
-                        val stale = if (state == "running") {
-                            !pidAlive
-                        } else {
-                            pid == null &&
-                                System.currentTimeMillis() - startedAt > 10000L
+                    val map = NodeRuntimeFiles.mutateStatus(this) { status ->
+                        val state = status["state"]
+                        if (state != "running" && state != "starting") {
+                            return@mutateStatus false
                         }
-                        if (stale) {
-                            if (state == "running") {
-                                map["state"] = "exited"
-                                map["pid"] = ""
-                                map["exitCode"] = ""
-                                map["error"] = "process_exit_without_code"
-                                NodeRuntimeFiles.writeStatus(
-                                    this,
-                                    mapOf(
-                                        "state" to "exited",
-                                        "pid" to "",
-                                        "exitCode" to "",
-                                        "error" to "process_exit_without_code",
-                                    ),
-                                )
-                            } else {
-                                map["state"] = "error"
-                                map["error"] = "service_unresponsive"
-                                NodeRuntimeFiles.writeStatus(
-                                    this,
-                                    mapOf(
-                                        "state" to "error",
-                                        "error" to "service_unresponsive",
-                                    ),
-                                )
+                        val pid = status["pid"]?.toIntOrNull()
+                        val startedAt =
+                            status["startedAt"]?.toLongOrNull() ?: 0L
+                        val nodePid = findNodeProcessPid()
+                        val pidAlive = isNodeProcessAlive(pid)
+                        when {
+                            state == "starting" && nodePid != null -> {
+                                // Layanan :node sudah hidup tetapi status
+                                // sempat tertimpa "starting"; pulihkan.
+                                status["state"] = "running"
+                                status["pid"] = nodePid.toString()
+                                status["exitCode"] = ""
+                                status["error"] = ""
+                                true
                             }
+                            state == "running" && !pidAlive &&
+                                nodePid != null -> {
+                                status["pid"] = nodePid.toString()
+                                status["exitCode"] = ""
+                                status["error"] = ""
+                                true
+                            }
+                            state == "running" && !pidAlive -> {
+                                status["state"] = "exited"
+                                status["pid"] = ""
+                                status["exitCode"] = ""
+                                status["error"] =
+                                    "process_exit_without_code"
+                                true
+                            }
+                            state == "starting" &&
+                                System.currentTimeMillis() - startedAt >
+                                    NODE_START_TIMEOUT_MS -> {
+                                status["state"] = "error"
+                                status["error"] = "service_unresponsive"
+                                true
+                            }
+                            else -> false
                         }
                     }
-                    result.success(map)
+                    result.success(HashMap(map))
                 }
                 "readLogs" -> {
                     result.success(NodeRuntimeFiles.readLogs(this))
@@ -212,6 +229,37 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    private fun findNodeProcessPid(): Int? {
+        try {
+            val manager =
+                getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val expected = "$packageName:node"
+            val processes = manager.runningAppProcesses ?: return null
+            for (info in processes) {
+                if (info.processName == expected && info.pid > 0) {
+                    return info.pid
+                }
+            }
+        } catch (_: Exception) {
+            // Izin proses bisa dibatasi; pakai fallback /proc.
+        }
+        return null
+    }
+
+    private fun isNodeProcessAlive(pid: Int?): Boolean {
+        if (findNodeProcessPid() != null) {
+            return true
+        }
+        if (pid == null || pid <= 0) {
+            return false
+        }
+        return try {
+            File("/proc/$pid").exists()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun toStringList(raw: Any?): ArrayList<String> {
         val result = ArrayList<String>()
         if (raw is List<*>) {
@@ -234,5 +282,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_NOTIFICATION = 0x5A12
+        private const val NODE_START_TIMEOUT_MS = 20000L
     }
 }

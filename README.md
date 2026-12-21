@@ -179,6 +179,9 @@ Server, or ZIP extraction. Files stay on your device; the
   hilang saat error/exit), crash native dicatat sebagai baris `Node.js crash:
   ...`, dan tersedia **Mode kompatibilitas (tanpa JIT)** yang menambahkan
   `--jitless`. PHP/Python/MySQL tetap dijalankan di PC lewat reverse proxy.
+  Mulai v1.46.3 status `:node` disinkronkan lintas proses dan dipulihkan dari
+  proses `:node` yang benar-benar hidup, sehingga UI tidak salah melaporkan
+  "layanan Node.js tidak merespons" saat server masih melayani di browser.
 - **SQLite Studio** — buka file `.db`/`.sqlite`/`.sqlite3` di dalam proyek,
   impor database dari penyimpanan HP, atau buat database baru. Jelajah tabel
   dan view dengan paginasi, jalankan banyak perintah SQL sekaligus di tab
@@ -1359,6 +1362,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | `Gagal menjalankan Node.js: ... process is bad` | proses `:node` sempat crash sebelum v1.46.1; perbarui ke versi terbaru (argumen `argv` kontigu, log langsung ke file, dan pencatatan crash native sejak v1.46.2). Jika masih muncul, tutup paksa Ncode atau restart HP lalu mulai lagi, dan periksa tab **Log** |
 | Node.js berhenti dengan kode atau tanpa kode keluar | buka tab **Log** untuk melihat stdout/stderr dan kode keluar. Cek `node_modules` sudah ada, hindari `child_process`/`cluster`/addon native, dan pastikan aplikasi membaca `process.env.PORT`/`process.env.HOST`. Jika log menampilkan `Node.js crash: sinyal ...` atau Node langsung berhenti, coba aktifkan **Mode kompatibilitas (tanpa JIT)** di profil Node |
 | Node.js tidak bisa `require`/`import` modul | Ncode tidak menjalankan `npm install` di HP. Gunakan modul bawaan Node (mis. `node:http` seperti template **Server HTTP Node.js**), atau salin folder `node_modules` dari PC dan pastikan modul hanya JavaScript murni (bukan addon native) |
+| Pesan "Layanan Node.js tidak merespons" padahal notifikasi Dev Server masih muncul dan halaman di browser tetap jalan | mulai v1.46.3 status proses `:node` disinkronkan dan dipulihkan otomatis; perbarui APK. Jika layanan benar-benar tidak mulai (tidak ada notifikasi), buka **Pengaturan baterai → Ncode → Tanpa batasan / Izinkan aktivitas latar belakang**, lalu tekan **Mulai server** lagi |
 | Dev server hanya menampilkan `127.0.0.1` / tidak bisa dibuka dari HP lain | menyalakan **CORS** tidak membuka akses LAN. Pilih **Jaringan lokal (0.0.0.0)** di **Alamat bind** atau tekan **Buka ke jaringan lokal** di kartu status, pastikan HP dan perangkat lain di Wi-Fi yang sama, lalu buka URL IP HP yang muncul di kartu status. Cek juga firewall/router |
 | Gagal memindahkan: "Nama sudah dipakai di folder tujuan" | ganti nama dulu lewat **Ganti nama**, atau pakai **Salin ke…** yang otomatis memberi akhiran unik `(1)`, `(2)`, dst. |
 | Proxy dev server menghasilkan 502 | pastikan URL target benar, backend hidup, dan target bisa diakses dari HP (untuk backend di komputer, jangan bind ke `127.0.0.1` komputer) |
