@@ -8,6 +8,12 @@ import 'dart:convert';
 /// Alamat tempat server mengikat socket.
 enum DevServerBindMode { localhost, lan, custom }
 
+/// Runtime yang menjalankan profil Dev Server.
+///
+/// [staticFiles] memakai server HTTP Dart bawaan Ncode. [node] menjalankan
+/// aplikasi Node.js pengguna memakai runtime Node.js Mobile tertanam.
+enum DevServerRuntime { staticFiles, node }
+
 /// Satu aturan reverse proxy: prefix path lokal diteruskan ke URL target.
 class DevServerProxyRule {
   const DevServerProxyRule({
@@ -72,6 +78,9 @@ class DevServerConfig {
     this.proxies = const <DevServerProxyRule>[],
     this.tlsCertPath = '',
     this.tlsKeyPath = '',
+    this.runtime = DevServerRuntime.staticFiles,
+    this.nodeEntry = 'server.js',
+    this.nodeArgs = '',
   });
 
   static const int defaultPort = 8080;
@@ -96,6 +105,18 @@ class DevServerConfig {
 
   /// Path file private key PEM, relatif terhadap akar proyek.
   final String tlsKeyPath;
+
+  /// Runtime server: file statis Dart atau Node.js tertanam.
+  final DevServerRuntime runtime;
+
+  /// Entry script Node.js relatif terhadap folder kerja (`root`).
+  final String nodeEntry;
+
+  /// Argumen tambahan untuk Node.js (dipisah spasi, mendukung tanda kutip).
+  final String nodeArgs;
+
+  /// Apakah profil menjalankan runtime Node.js.
+  bool get runsNode => runtime == DevServerRuntime.node;
 
   bool get tlsEnabled =>
       tlsCertPath.trim().isNotEmpty || tlsKeyPath.trim().isNotEmpty;
@@ -141,6 +162,9 @@ class DevServerConfig {
     List<DevServerProxyRule>? proxies,
     String? tlsCertPath,
     String? tlsKeyPath,
+    DevServerRuntime? runtime,
+    String? nodeEntry,
+    String? nodeArgs,
   }) {
     return DevServerConfig(
       root: root ?? this.root,
@@ -155,6 +179,9 @@ class DevServerConfig {
       proxies: proxies ?? this.proxies,
       tlsCertPath: tlsCertPath ?? this.tlsCertPath,
       tlsKeyPath: tlsKeyPath ?? this.tlsKeyPath,
+      runtime: runtime ?? this.runtime,
+      nodeEntry: nodeEntry ?? this.nodeEntry,
+      nodeArgs: nodeArgs ?? this.nodeArgs,
     );
   }
 
@@ -169,6 +196,10 @@ class DevServerConfig {
       (mode) => mode.name == rawMode,
       orElse: () => DevServerBindMode.localhost,
     );
+    final rawRuntime = _stringValue(map['runtime']).toLowerCase();
+    final runtime = rawRuntime == 'node'
+        ? DevServerRuntime.node
+        : DevServerRuntime.staticFiles;
     final rawProxies = map['proxies'];
     final proxies = <DevServerProxyRule>[];
     if (rawProxies is List) {
@@ -193,6 +224,9 @@ class DevServerConfig {
       proxies: proxies,
       tlsCertPath: _stringValue(map['tlsCertPath']),
       tlsKeyPath: _stringValue(map['tlsKeyPath']),
+      runtime: runtime,
+      nodeEntry: _stringValue(map['nodeEntry'], fallback: 'server.js'),
+      nodeArgs: _stringValue(map['nodeArgs']),
     );
   }
 
@@ -210,6 +244,9 @@ class DevServerConfig {
       'proxies': <Object?>[for (final rule in proxies) rule.toJson()],
       'tlsCertPath': tlsCertPath,
       'tlsKeyPath': tlsKeyPath,
+      'runtime': runtime == DevServerRuntime.node ? 'node' : 'static',
+      'nodeEntry': nodeEntry,
+      'nodeArgs': nodeArgs,
     };
   }
 }

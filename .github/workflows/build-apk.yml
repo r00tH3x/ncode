@@ -39,6 +39,21 @@ jobs:
           echo "ANDROID_HOME=${ANDROID_HOME:-}"
           flutter doctor -v
 
+      - name: Pasang NDK & CMake untuk Node.js
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT" -name sdkmanager -type f | head -n 1)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager tidak ditemukan" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "ndk;28.2.13676358" "cmake;3.22.1" "build-tools;35.0.0"
+          ls -d "$SDK_ROOT"/ndk/28.2.13676358 "$SDK_ROOT"/cmake/3.22.1 "$SDK_ROOT"/build-tools/35.0.0
+
       - name: Buat scaffold android/
         run: |
           TMP_DIR="$(mktemp -d)"
@@ -73,6 +88,27 @@ jobs:
             echo "==> Memakai development signing key (bukan untuk Play Store)"
           fi
 
+      - name: Unduh runtime Node.js Mobile (16 KB aligned)
+        run: |
+          NODE_ZIP=/tmp/nodejs-mobile-android.zip
+          curl -L --retry 3 --retry-delay 2 -o "$NODE_ZIP" \
+            "https://github.com/Stremio/nodejs-mobile/releases/download/v18.20.4-stremio01/nodejs-mobile-android.zip"
+          echo "b62f0d03b08a164a4c837b850b04bb9018ef0b2ce028a63304c41de4f29c886d  $NODE_ZIP" | sha256sum -c -
+          rm -rf /tmp/nodejs-mobile /tmp/nodejs-mobile-unzip
+          mkdir -p /tmp/nodejs-mobile-unzip
+          unzip -q "$NODE_ZIP" -d /tmp/nodejs-mobile-unzip
+          ls /tmp/nodejs-mobile-unzip
+          mkdir -p android/app/cpp/libnode
+          cp -R /tmp/nodejs-mobile-unzip/bin android/app/cpp/libnode/bin
+          cp -R /tmp/nodejs-mobile-unzip/include android/app/cpp/libnode/include
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            test -f "android/app/cpp/libnode/bin/$abi/libnode.so"
+            readelf -lW "android/app/cpp/libnode/bin/$abi/libnode.so" \
+              | awk '$1=="LOAD"{print $NF}' | sort -u | grep -qx '0x4000' \
+              || { echo "libnode $abi bukan 16 KB aligned" >&2; exit 1; }
+          done
+          du -sh android/app/cpp/libnode
+
       - name: Patch compileSdk & signing config
         run: |
           BUILD_GRADLE=android/app/build.gradle
@@ -86,14 +122,19 @@ jobs:
           cp -R android_res/. android/app/src/main/res/
           find android/app/src/main/res -name 'ic_launcher*' -o -name 'splash_logo*' | sort
 
-      - name: Pasang jembatan native (SAF + foreground service Dev server)
+      - name: Pasang jembatan native (SAF + Dev server + Node.js)
         run: |
           PKG_DIR=android/app/src/main/kotlin/com/nusacode/ncode
           mkdir -p "$PKG_DIR"
           cp android_src/MainActivity.kt "$PKG_DIR/MainActivity.kt"
           cp android_src/SafImportBridge.kt "$PKG_DIR/SafImportBridge.kt"
           cp android_src/DevServerService.kt "$PKG_DIR/DevServerService.kt"
-          ls -l "$PKG_DIR"
+          cp android_src/NodeRuntimeService.kt "$PKG_DIR/NodeRuntimeService.kt"
+          mkdir -p android/app/cpp
+          cp android_src/cpp/node_bridge.cpp android/app/cpp/node_bridge.cpp
+          cp android_src/cpp/CMakeLists.txt android/app/cpp/CMakeLists.txt
+          python3 tool/patch_node_runtime.py android/app/build.gradle
+          ls -l "$PKG_DIR" android/app/cpp
 
       - name: Patch AndroidManifest
         run: |
@@ -114,7 +155,10 @@ jobs:
           if ! grep -q 'DevServerService' "$MANIFEST"; then
             sed -i 's|</application>|        <service android:name=".DevServerService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>|' "$MANIFEST"
           fi
-          grep -nE 'android:(icon|roundIcon|label)|uses-permission|DevServerService|foregroundServiceType' "$MANIFEST"
+          if ! grep -q 'NodeRuntimeService' "$MANIFEST"; then
+            sed -i 's|</application>|        <service android:name=".NodeRuntimeService" android:exported="false" android:process=":node" android:foregroundServiceType="dataSync" />\n    </application>|' "$MANIFEST"
+          fi
+          grep -nE 'android:(icon|roundIcon|label)|uses-permission|DevServerService|NodeRuntimeService|foregroundServiceType' "$MANIFEST"
 
       - name: Ambil dependency
         run: flutter pub get
@@ -171,6 +215,40 @@ jobs:
             mv app-release.apk ncode-release.apk
           fi
           ls -l
+
+      - name: Selaraskan APK ke 16 KB & tanda tangan ulang
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS="$(ls -d "$SDK_ROOT"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$BUILD_TOOLS" ]; then
+            echo "build-tools tidak ditemukan" >&2
+            exit 1
+          fi
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          for apk in build/app/outputs/flutter-apk/*.apk; do
+            [ -e "$apk" ] || continue
+            if "$ZIPALIGN" -c -P 16 4 "$apk" >/dev/null 2>&1; then
+              echo "==> $apk sudah 16 KB aligned"
+              continue
+            fi
+            echo "==> realign & re-sign $apk"
+            "$ZIPALIGN" -f -P 16 4 "$apk" "$apk.aligned"
+            mv "$apk.aligned" "$apk"
+            "$APKSIGNER" sign \
+              --ks android/app/ncode-release.p12 \
+              --ks-type "${NC_STORE_TYPE:-PKCS12}" \
+              --ks-pass "env:NC_STORE_PASSWORD" \
+              --ks-key-alias "$NC_KEY_ALIAS" \
+              --key-pass "env:NC_KEY_PASSWORD" \
+              "$apk"
+            "$ZIPALIGN" -c -P 16 4 "$apk"
+          done
+          for apk in build/app/outputs/flutter-apk/*.apk; do
+            [ -e "$apk" ] || continue
+            echo "==> $apk"
+            unzip -l "$apk" | grep -E 'libnode\.so|libnode_bridge\.so' || true
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

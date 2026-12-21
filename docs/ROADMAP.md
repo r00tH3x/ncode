@@ -6,9 +6,18 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.45.1)
+## 1. Status sekarang (v1.46.0)
 
 Sudah jalan di source:
+
+- **Node.js tertanam (v1.46)**: profil Dev Server bisa memilih runtime
+  **Node.js Mobile 18.20.4** (fork Stremio, ELF 16 KB) tanpa Termux. Entry
+  `.js`/`.cjs`/`.mjs` dijalankan dengan cwd folder kerja dan env `PORT`,
+  `HOST`, `NODE_ENV=development`, `NCODE=1`; proses berjalan di proses Android
+  `:node` terpisah, log stdout/stderr tampil di tab **Log**, dan foreground
+  service menyediakan tombol **Hentikan**. Batas: tanpa `npm install` di HP,
+  `child_process`/`cluster`/ICU/`intl`/debugger/addon native tidak didukung.
+  PHP/Python/MySQL tetap lewat reverse proxy ke PC.
 
 - **Perbaikan v1.45.1**: `SafFolderService` didaftarkan di `MultiProvider`
   aplikasi sehingga membuka layar Proyek/folder eksternal tidak lagi blank
@@ -895,8 +904,15 @@ memakainya.
     menyimpan, dan penjelasan batas SAF (Terminal/Git/Dev Server/ZIP tetap
     di proyek internal). Perbaikan v1.45.1: provider `SafFolderService`
     didaftarkan di root aplikasi.
-41. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
-42. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
+41. **v1.46 "Node.js tertanam"** — runtime Node.js Mobile 18.20.4 (fork
+    Stremio, 16 KB) di APK tanpa Termux, profil Dev Server memilih
+    **File statis** atau **Node.js tertanam**, entry/cwd/argumen tervalidasi,
+    env `PORT`/`HOST`/`NODE_ENV`/`NCODE`, proses Android `:node` terpisah,
+    konsol stdout/stderr di tab Log, foreground service + notifikasi, dan CI
+    memverifikasi `libnode.so` serta `zipalign -P 16`. Batas: tanpa npm di HP,
+    `child_process`/`cluster`/ICU/`intl`/debugger/addon native tidak didukung.
+42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
+43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
 ---
 
@@ -911,7 +927,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.45.1+65` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.46.0+66` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

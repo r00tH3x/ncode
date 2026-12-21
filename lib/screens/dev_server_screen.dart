@@ -8,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../core/dev_server.dart';
 import '../core/dev_server_config.dart';
 import '../core/i18n.dart';
+import '../core/node_runtime.dart';
 import '../services/dev_server_service.dart';
 
 class DevServerScreen extends StatefulWidget {
@@ -273,11 +274,19 @@ class _DevServerScreenState extends State<DevServerScreen> {
           dialogContext.tr('Buka server ke jaringan?'),
         ),
         content: Text(
-          dialogContext.tr(
-            'Perangkat lain di jaringan yang sama bisa mengakses server ini '
-            'lewat alamat yang ditampilkan. Aktifkan Basic auth kalau tidak '
-            'ingin sembarang orang bisa membuka file proyek.',
-          ),
+          config.runsNode
+              ? dialogContext.tr(
+                  'Perangkat lain di jaringan yang sama bisa mengakses server '
+                  'Node.js lewat alamat yang ditampilkan. Pastikan aplikasi '
+                  'Node Anda memakai process.env.HOST dan tidak membuka data '
+                  'sensitif.',
+                )
+              : dialogContext.tr(
+                  'Perangkat lain di jaringan yang sama bisa mengakses server '
+                  'ini lewat alamat yang ditampilkan. Aktifkan Basic auth '
+                  'kalau tidak ingin sembarang orang bisa membuka file '
+                  'proyek.',
+                ),
         ),
         actions: <Widget>[
           TextButton(
@@ -546,7 +555,7 @@ class _DevServerScreenState extends State<DevServerScreen> {
     if (url == null) {
       return;
     }
-    final config = service.server?.config;
+    final config = service.runningConfig;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => _ServerBrowserScreen(
@@ -723,9 +732,13 @@ class _DevServerScreenState extends State<DevServerScreen> {
                   text: context.tr('Server'),
                 ),
                 Tab(
-                  icon: const Icon(Icons.receipt_long_outlined),
+                  icon: service.logRuntime == DevServerRuntime.node
+                      ? const Icon(Icons.terminal_outlined)
+                      : const Icon(Icons.receipt_long_outlined),
                   text: context.tr('Log ({count})', <String, Object?>{
-                    'count': service.logs.length,
+                    'count': service.logRuntime == DevServerRuntime.node
+                        ? service.nodeLogs.length
+                        : service.logs.length,
                   }),
                 ),
               ],
@@ -784,51 +797,81 @@ class _DevServerScreenState extends State<DevServerScreen> {
         const SizedBox(height: 18),
         _sectionTitle(context, 'Konfigurasi server'),
         _buildConfigFields(context),
-        const SizedBox(height: 18),
-        _sectionTitle(context, 'Reverse proxy'),
-        Text(
-          context.tr(
-            'Teruskan prefix path tertentu ke backend lain, misalnya /api ke '
-            'server Express di port 3000.',
+        if (_draft.config.runsNode) ...<Widget>[
+          const SizedBox(height: 18),
+          _buildNodeNotice(context),
+        ] else ...<Widget>[
+          const SizedBox(height: 18),
+          _sectionTitle(context, 'Reverse proxy'),
+          Text(
+            context.tr(
+              'Teruskan prefix path tertentu ke backend lain, misalnya /api ke '
+              'server Express di port 3000.',
+            ),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
-          style: TextStyle(
-            fontSize: 12,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          const SizedBox(height: 10),
+          ..._buildProxyRules(context),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _addProxyRule,
+            icon: const Icon(Icons.add),
+            label: Text(context.tr('Tambah aturan proxy')),
           ),
-        ),
-        const SizedBox(height: 10),
-        ..._buildProxyRules(context),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: _addProxyRule,
-          icon: const Icon(Icons.add),
-          label: Text(context.tr('Tambah aturan proxy')),
-        ),
-        const SizedBox(height: 18),
-        _sectionTitle(context, 'HTTPS lokal (opsional)'),
-        Text(
-          context.tr(
-            'Isi path sertifikat dan kunci privat PEM (relatif terhadap folder '
-            'proyek) untuk melayani HTTPS. Biarkan kosong untuk HTTP biasa.',
+          const SizedBox(height: 18),
+          _sectionTitle(context, 'HTTPS lokal (opsional)'),
+          Text(
+            context.tr(
+              'Isi path sertifikat dan kunci privat PEM (relatif terhadap folder '
+              'proyek) untuk melayani HTTPS. Biarkan kosong untuk HTTP biasa.',
+            ),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
-          style: TextStyle(
-            fontSize: 12,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          const SizedBox(height: 4),
+          Text(
+            context.tr(
+              'Browser dalam aplikasi bisa menolak sertifikat self-signed; '
+              'gunakan browser eksternal untuk sertifikat seperti itu.',
+            ),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          context.tr(
-            'Browser dalam aplikasi bisa menolak sertifikat self-signed; '
-            'gunakan browser eksternal untuk sertifikat seperti itu.',
+          const SizedBox(height: 10),
+          const SizedBox(height: 18),
+          _sectionTitle(context, 'HTTPS lokal (opsional)'),
+          Text(
+            context.tr(
+              'Isi path sertifikat dan kunci privat PEM (relatif terhadap '
+              'folder proyek) untuk melayani HTTPS. Biarkan kosong untuk '
+              'HTTP biasa.',
+            ),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
-          style: TextStyle(
-            fontSize: 12,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          const SizedBox(height: 4),
+          Text(
+            context.tr(
+              'Browser dalam aplikasi bisa menolak sertifikat self-signed; '
+              'gunakan browser eksternal untuk sertifikat seperti itu.',
+            ),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
-        _buildTlsFields(context),
+          const SizedBox(height: 10),
+          _buildTlsFields(context),
+        ],
       ],
     );
   }
@@ -892,7 +935,14 @@ class _DevServerScreenState extends State<DevServerScreen> {
                 ),
               ),
               if (runningHere)
-                _schemeBadge(context, service.isSecure ? 'HTTPS' : 'HTTP'),
+                _schemeBadge(
+                  context,
+                  service.runningRuntime == DevServerRuntime.node
+                      ? 'NODE'
+                      : service.isSecure
+                          ? 'HTTPS'
+                          : 'HTTP',
+                ),
             ],
           ),
           const SizedBox(height: 4),
@@ -903,6 +953,42 @@ class _DevServerScreenState extends State<DevServerScreen> {
               color: scheme.onSurfaceVariant,
             ),
           ),
+          if (!service.isRunning &&
+              service.logRuntime == DevServerRuntime.node &&
+              service.lastNodeExitMessage != null) ...<Widget>[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: scheme.errorContainer,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(
+                    Icons.error_outline,
+                    size: 16,
+                    color: scheme.onErrorContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      context.tr(
+                        service.lastNodeExitMessage!,
+                        service.lastNodeExitArgs,
+                      ),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (service.isStarting) ...<Widget>[
             const SizedBox(height: 10),
             const LinearProgressIndicator(),
@@ -1130,6 +1216,43 @@ class _DevServerScreenState extends State<DevServerScreen> {
       key: ValueKey<String>('config-form-$gen'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        DropdownButtonFormField<DevServerRuntime>(
+          key: ValueKey<String>('runtime-$gen-${config.runtime.name}'),
+          value: config.runtime,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: context.tr('Jenis server'),
+            helperText: config.runsNode
+                ? context.tr(
+                    'Node.js {version} tertanam di Ncode tanpa Termux atau '
+                    'aplikasi tambahan.',
+                    <String, Object?>{'version': kEmbeddedNodeVersion},
+                  )
+                : context.tr(
+                    'Server statis menyajikan file dan mendukung fallback '
+                    'SPA, proxy, CORS, Basic auth, dan HTTPS.',
+                  ),
+            helperMaxLines: 3,
+            border: const OutlineInputBorder(),
+          ),
+          items: <DropdownMenuItem<DevServerRuntime>>[
+            DropdownMenuItem<DevServerRuntime>(
+              value: DevServerRuntime.staticFiles,
+              child: Text(context.tr('File statis (SPA)')),
+            ),
+            DropdownMenuItem<DevServerRuntime>(
+              value: DevServerRuntime.node,
+              child: Text(context.tr('Node.js tertanam')),
+            ),
+          ],
+          onChanged: (value) {
+            if (value == null) {
+              return;
+            }
+            _markConfigChanged(config.copyWith(runtime: value));
+          },
+        ),
+        const SizedBox(height: 12),
         TextFormField(
           key: ValueKey<String>('port-$gen'),
           initialValue: _portText,
@@ -1149,9 +1272,15 @@ class _DevServerScreenState extends State<DevServerScreen> {
           key: ValueKey<String>('root-$gen'),
           initialValue: config.root,
           decoration: InputDecoration(
-            labelText: context.tr('Folder root (relatif proyek)'),
-            hintText: '. atau public',
-            helperText: context.tr('Folder yang di-serve, mis. . atau dist'),
+            labelText: config.runsNode
+                ? context.tr('Folder kerja (relatif proyek)')
+                : context.tr('Folder root (relatif proyek)'),
+            hintText: config.runsNode ? '. atau backend' : '. atau public',
+            helperText: config.runsNode
+                ? context.tr(
+                    'Direktori kerja Node (cwd), mis. . atau backend',
+                  )
+                : context.tr('Folder yang di-serve, mis. . atau dist'),
             border: const OutlineInputBorder(),
           ),
           onChanged: (value) => _markConfigChanged(
@@ -1215,100 +1344,229 @@ class _DevServerScreenState extends State<DevServerScreen> {
             ),
           ),
         ],
-        const SizedBox(height: 8),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.route_outlined),
-          title: Text(context.tr('Fallback SPA (index.html)')),
-          subtitle: Text(
-            context.tr(
-              'Path tanpa ekstensi diarahkan ke index.html untuk React/Vue',
-            ),
-          ),
-          value: config.spaFallback,
-          onChanged: (value) => _markConfigChanged(
-            config.copyWith(spaFallback: value),
-          ),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.public),
-          title: Text(context.tr('CORS')),
-          subtitle: Text(
-            context.tr(
-              'Izinkan request lintas origin dan preflight OPTIONS. Ini tidak '
-              'membuka server ke perangkat lain — atur Alamat bind untuk itu.',
-            ),
-          ),
-          value: config.cors,
-          onChanged: (value) {
-            _markConfigChanged(config.copyWith(cors: value));
-            if (value && config.bindMode == DevServerBindMode.localhost) {
-              _showSnack(
-                context.tr(
-                  'CORS tidak membuka akses LAN. Pilih Alamat bind '
-                  '"Jaringan lokal (0.0.0.0)" agar perangkat lain bisa '
-                  'membuka URL IP HP.',
-                ),
-              );
-            }
-          },
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.lock_outline),
-          title: Text(context.tr('Basic auth')),
-          subtitle: Text(
-            context.tr('Minta username dan password untuk semua request'),
-          ),
-          value: config.authEnabled,
-          onChanged: (value) => _markConfigChanged(
-            config.copyWith(authEnabled: value),
-          ),
-        ),
-        if (config.authEnabled) ...<Widget>[
-          const SizedBox(height: 4),
+        if (config.runsNode) ...<Widget>[
+          const SizedBox(height: 12),
           TextFormField(
-            key: ValueKey<String>('auth-user-$gen'),
-            initialValue: config.username,
+            key: ValueKey<String>('node-entry-$gen'),
+            initialValue: config.nodeEntry,
+            autocorrect: false,
+            enableSuggestions: false,
             decoration: InputDecoration(
-              labelText: context.tr('Username'),
+              labelText: context.tr('Entry Node (relatif folder kerja)'),
+              hintText: 'server.js',
+              helperText: context.tr(
+                'File .js/.cjs/.mjs yang dijalankan, mis. server.js atau '
+                'src/index.js',
+              ),
+              helperMaxLines: 2,
               border: const OutlineInputBorder(),
             ),
             onChanged: (value) => _markConfigChanged(
-              config.copyWith(username: value),
+              config.copyWith(nodeEntry: value),
             ),
           ),
           const SizedBox(height: 12),
           TextFormField(
-            key: ValueKey<String>('auth-pass-$gen'),
-            initialValue: config.password,
-            obscureText: _obscurePassword,
+            key: ValueKey<String>('node-args-$gen'),
+            initialValue: config.nodeArgs,
+            autocorrect: false,
+            enableSuggestions: false,
             decoration: InputDecoration(
-              labelText: context.tr('Password'),
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                tooltip: _obscurePassword
-                    ? context.tr('Tampilkan password')
-                    : context.tr('Sembunyikan password'),
-                onPressed: () {
-                  setState(() {
-                    _obscurePassword = !_obscurePassword;
-                  });
-                },
-                icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
+              labelText: context.tr('Argumen Node (opsional)'),
+              hintText: '--mode dev',
+              helperText: context.tr(
+                'Argumen dipisah spasi; gunakan tanda kutip untuk nilai '
+                'berspasi',
               ),
+              helperMaxLines: 2,
+              border: const OutlineInputBorder(),
             ),
             onChanged: (value) => _markConfigChanged(
-              config.copyWith(password: value),
+              config.copyWith(nodeArgs: value),
             ),
           ),
         ],
+        if (!config.runsNode) ...<Widget>[
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.route_outlined),
+            title: Text(context.tr('Fallback SPA (index.html)')),
+            subtitle: Text(
+              context.tr(
+                'Path tanpa ekstensi diarahkan ke index.html untuk React/Vue',
+              ),
+            ),
+            value: config.spaFallback,
+            onChanged: (value) => _markConfigChanged(
+              config.copyWith(spaFallback: value),
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.public),
+            title: Text(context.tr('CORS')),
+            subtitle: Text(
+              context.tr(
+                'Izinkan request lintas origin dan preflight OPTIONS. Ini tidak '
+                'membuka server ke perangkat lain — atur Alamat bind untuk itu.',
+              ),
+            ),
+            value: config.cors,
+            onChanged: (value) {
+              _markConfigChanged(config.copyWith(cors: value));
+              if (value && config.bindMode == DevServerBindMode.localhost) {
+                _showSnack(
+                  context.tr(
+                    'CORS tidak membuka akses LAN. Pilih Alamat bind '
+                    '"Jaringan lokal (0.0.0.0)" agar perangkat lain bisa '
+                    'membuka URL IP HP.',
+                  ),
+                );
+              }
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.lock_outline),
+            title: Text(context.tr('Basic auth')),
+            subtitle: Text(
+              context.tr('Minta username dan password untuk semua request'),
+            ),
+            value: config.authEnabled,
+            onChanged: (value) => _markConfigChanged(
+              config.copyWith(authEnabled: value),
+            ),
+          ),
+          if (config.authEnabled) ...<Widget>[
+            const SizedBox(height: 4),
+            TextFormField(
+              key: ValueKey<String>('auth-user-$gen'),
+              initialValue: config.username,
+              decoration: InputDecoration(
+                labelText: context.tr('Username'),
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (value) => _markConfigChanged(
+                config.copyWith(username: value),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              key: ValueKey<String>('auth-pass-$gen'),
+              initialValue: config.password,
+              obscureText: _obscurePassword,
+              decoration: InputDecoration(
+                labelText: context.tr('Password'),
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  tooltip: _obscurePassword
+                      ? context.tr('Tampilkan password')
+                      : context.tr('Sembunyikan password'),
+                  onPressed: () {
+                    setState(() {
+                      _obscurePassword = !_obscurePassword;
+                    });
+                  },
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                ),
+              ),
+              onChanged: (value) => _markConfigChanged(
+                config.copyWith(password: value),
+              ),
+            ),
+          ],
+        ],
       ],
+    );
+  }
+
+  Widget _buildNodeNotice(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.terminal_outlined, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  context.tr(
+                    'Node.js {version} tertanam',
+                    <String, Object?>{'version': kEmbeddedNodeVersion},
+                  ),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _noticeBullet(
+            context,
+            'Pastikan node_modules sudah ada di proyek. Ncode tidak bisa '
+            'menjalankan npm install di HP.',
+          ),
+          _noticeBullet(
+            context,
+            'Aplikasi Node harus membaca process.env.PORT dan '
+            'process.env.HOST. Ncode mengisi PORT, HOST, '
+            'NODE_ENV=development, dan NCODE=1.',
+          ),
+          _noticeBullet(
+            context,
+            'Batasan nodejs-mobile: child_process, cluster, modul intl/ICU, '
+            'debugger V8, dan addon native tidak didukung. Modul npm murni '
+            'JavaScript yang sudah ada di node_modules tetap bisa dipakai.',
+          ),
+          _noticeBullet(
+            context,
+            'Fitur khusus file statis (fallback SPA, CORS, Basic auth, HTTPS, '
+            'reverse proxy) tidak dipakai saat mode Node.js.',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _noticeBullet(BuildContext context, String text) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Icon(Icons.circle, size: 5, color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              context.tr(text),
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1468,6 +1726,9 @@ class _DevServerScreenState extends State<DevServerScreen> {
   }
 
   Widget _buildLogsTab(BuildContext context, DevServerService service) {
+    if (service.logRuntime == DevServerRuntime.node) {
+      return _buildNodeLogsTab(context, service);
+    }
     final logs = service.logs;
     if (logs.isEmpty) {
       return Center(
@@ -1516,7 +1777,7 @@ class _DevServerScreenState extends State<DevServerScreen> {
                 ),
               ),
               TextButton.icon(
-                onPressed: service.clearLogs,
+                onPressed: () => unawaited(service.clearLogs()),
                 icon: const Icon(Icons.delete_sweep_outlined, size: 18),
                 label: Text(context.tr('Bersihkan')),
               ),
@@ -1532,6 +1793,110 @@ class _DevServerScreenState extends State<DevServerScreen> {
             itemBuilder: (context, index) {
               final entry = logs[index];
               return _buildLogTile(context, entry);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNodeLogsTab(BuildContext context, DevServerService service) {
+    final lines = service.nodeLogs;
+    if (lines.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.terminal_outlined,
+                size: 44,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                context.tr(
+                  'Belum ada output Node.js. Jalankan server untuk melihat '
+                  'stdout/stderr.',
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 6),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  context.tr('{count} baris log terbaru', <String, Object?>{
+                    'count': lines.length,
+                  }),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => unawaited(
+                  _copyText(
+                    context,
+                    lines.join('\n'),
+                    context.tr('Semua log disalin'),
+                  ),
+                ),
+                icon: const Icon(Icons.copy_all_outlined, size: 18),
+                label: Text(context.tr('Salin semua')),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => unawaited(service.clearLogs()),
+                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                label: Text(context.tr('Bersihkan')),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView.separated(
+            reverse: true,
+            padding: const EdgeInsets.only(bottom: 96),
+            itemCount: lines.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final line = lines[lines.length - 1 - index];
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                child: SelectableText(
+                  line.isEmpty ? ' ' : line,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11.5,
+                    height: 1.35,
+                  ),
+                ),
+              );
             },
           ),
         ),

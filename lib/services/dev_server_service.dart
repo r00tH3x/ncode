@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -5,39 +6,73 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/dev_server.dart';
 import '../core/dev_server_config.dart';
+import '../core/node_runtime.dart';
 import 'dev_server_foreground.dart';
+import 'node_runtime_bridge.dart';
 
 /// Menyimpan profil Dev Server per proyek dan mengelola satu server aktif.
+///
+/// Server bisa berupa file statis Dart atau runtime Node.js tertanam.
 class DevServerService extends ChangeNotifier {
+  DevServerService({NodeRuntimeBridge? nodeBridge})
+      : _nodeBridge = nodeBridge ?? NodeRuntimeBridge.instance;
+
   static const String _projectsKey = 'dev_server_projects_v1';
   static const int maxLogEntries = 200;
+
+  final NodeRuntimeBridge _nodeBridge;
 
   SharedPreferences? _prefs;
   Map<String, DevServerProjectProfiles> _projects =
       <String, DevServerProjectProfiles>{};
 
   DevServer? _server;
+  bool _nodeActive = false;
+  DevServerRuntime? _runningRuntime;
+  DevServerConfig? _runningConfig;
+  DevServerRuntime _logRuntime = DevServerRuntime.staticFiles;
   String? _runningWorkspaceId;
   String? _runningProjectName;
   String? _runningProfileName;
+  String? _nodeLocalOrigin;
   List<String> _origins = const <String>[];
   List<DevServerLogEntry> _logs = const <DevServerLogEntry>[];
+  List<String> _nodeLogs = const <String>[];
+  String _lastNodeLogsRaw = '';
+  String? _lastNodeExitMessage;
+  Map<String, Object?> _lastNodeExitArgs = const <String, Object?>{};
+  Timer? _nodePollTimer;
+  bool _pollingNode = false;
   bool _starting = false;
   bool _disposed = false;
 
-  bool get isRunning => _server?.isRunning ?? false;
+  bool get isRunning => _nodeActive || (_server?.isRunning ?? false);
   bool get isStarting => _starting;
   String? get runningWorkspaceId => _runningWorkspaceId;
   String? get runningProjectName => _runningProjectName;
   String? get runningProfileName => _runningProfileName;
+  DevServerRuntime? get runningRuntime => isRunning ? _runningRuntime : null;
+  DevServerConfig? get runningConfig => _runningConfig;
+  DevServerRuntime get logRuntime => _logRuntime;
   List<String> get origins => List<String>.unmodifiable(_origins);
   List<DevServerLogEntry> get logs =>
       List<DevServerLogEntry>.unmodifiable(_logs);
+  List<String> get nodeLogs => List<String>.unmodifiable(_nodeLogs);
+  String? get lastNodeExitMessage => _lastNodeExitMessage;
+  Map<String, Object?> get lastNodeExitArgs =>
+      Map<String, Object?>.unmodifiable(_lastNodeExitArgs);
 
   DevServer? get server => _server;
-  String? get localOrigin => _server?.localOrigin;
+  String? get localOrigin {
+    if (_nodeActive) {
+      return _nodeLocalOrigin;
+    }
+    return _server?.localOrigin;
+  }
+
   bool get isSecure => _server?.isSecure ?? false;
-  bool get exposesToNetwork => _server?.config.exposesToNetwork ?? false;
+  bool get exposesToNetwork =>
+      isRunning && (_runningConfig?.exposesToNetwork ?? false);
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -45,9 +80,19 @@ class DevServerService extends ChangeNotifier {
     _projects = decodeDevServerProjects(prefs.getString(_projectsKey));
     await DevServerForeground.instance.initialize(
       onNativeStop: () {
-        stop();
+        unawaited(stop());
       },
     );
+    // Proses :node bisa tertinggal bila proses UI sempat dibunuh sistem.
+    // Runtime tidak bisa disambungkan kembali ke profil, jadi hentikan saja.
+    try {
+      final status = await _nodeBridge.status();
+      if (status.isAlive) {
+        await _nodeBridge.stop();
+      }
+    } catch (_) {
+      // Jembatan native belum siap; abaikan.
+    }
   }
 
   DevServerProjectProfiles projectProfiles(String workspaceId) {
@@ -80,34 +125,25 @@ class DevServerService extends ChangeNotifier {
     _notify();
     try {
       await stop(notify: false);
-      final server = DevServer(
-        projectRoot: projectRoot,
-        config: profile.config,
-        onLog: _onLog,
-      );
-      _server = server;
-      try {
-        await server.start();
-      } catch (_) {
-        _server = null;
-        rethrow;
+      if (profile.config.runsNode) {
+        await _startNode(
+          workspaceId: workspaceId,
+          projectName: projectName,
+          projectRoot: projectRoot,
+          profile: profile,
+        );
+      } else {
+        await _startStatic(
+          workspaceId: workspaceId,
+          projectName: projectName,
+          projectRoot: projectRoot,
+          profile: profile,
+        );
       }
-      _runningWorkspaceId = workspaceId;
-      _runningProjectName = projectName;
-      _runningProfileName = profile.name;
-      _logs = const <DevServerLogEntry>[];
-      _origins = await _computeOrigins(server);
-      await DevServerForeground.instance.start(
-        title: 'Ncode Dev Server · $projectName',
-        text: '${profile.name} · ${_origins.first}',
-      );
       _notify();
     } catch (_) {
-      _server = null;
-      _runningWorkspaceId = null;
-      _runningProjectName = null;
-      _runningProfileName = null;
-      _origins = const <String>[];
+      await _stopActiveQuietly();
+      _resetRunningState(clearNodeExit: false);
       rethrow;
     } finally {
       _starting = false;
@@ -115,13 +151,89 @@ class DevServerService extends ChangeNotifier {
     }
   }
 
+  Future<void> _startStatic({
+    required String workspaceId,
+    required String projectName,
+    required String projectRoot,
+    required DevServerProfile profile,
+  }) async {
+    _logRuntime = DevServerRuntime.staticFiles;
+    _nodeLogs = const <String>[];
+    _lastNodeLogsRaw = '';
+    _lastNodeExitMessage = null;
+    _lastNodeExitArgs = const <String, Object?>{};
+    final server = DevServer(
+      projectRoot: projectRoot,
+      config: profile.config,
+      onLog: _onLog,
+    );
+    _server = server;
+    try {
+      await server.start();
+    } catch (_) {
+      _server = null;
+      rethrow;
+    }
+    _runningRuntime = DevServerRuntime.staticFiles;
+    _runningConfig = profile.config;
+    _runningWorkspaceId = workspaceId;
+    _runningProjectName = projectName;
+    _runningProfileName = profile.name;
+    _logs = const <DevServerLogEntry>[];
+    _origins = await _computeStaticOrigins(server);
+    await DevServerForeground.instance.start(
+      title: 'Ncode Dev Server · $projectName',
+      text: '${profile.name} · ${_origins.first}',
+    );
+  }
+
+  Future<void> _startNode({
+    required String workspaceId,
+    required String projectName,
+    required String projectRoot,
+    required DevServerProfile profile,
+  }) async {
+    final config = profile.config;
+    final plan = await buildNodeLaunchPlan(
+      projectRoot: projectRoot,
+      config: config,
+    );
+    _logRuntime = DevServerRuntime.node;
+    _nodeLogs = const <String>[];
+    _lastNodeLogsRaw = '';
+    _lastNodeExitMessage = null;
+    _lastNodeExitArgs = const <String, Object?>{};
+    _nodeLocalOrigin = null;
+    _origins = const <String>[];
+    await _nodeBridge.clearLogs();
+    _nodeActive = true;
+    await _nodeBridge.start(
+      plan: plan,
+      projectName: projectName,
+      profileName: profile.name,
+      title: 'Ncode Dev Server · $projectName',
+      text: 'Node.js · ${profile.name} · ${plan.localOrigin}',
+    );
+    _runningRuntime = DevServerRuntime.node;
+    _runningConfig = config;
+    _runningWorkspaceId = workspaceId;
+    _runningProjectName = projectName;
+    _runningProfileName = profile.name;
+    _nodeLocalOrigin = plan.localOrigin;
+    try {
+      _origins = await _computeNodeOrigins(config);
+    } catch (_) {
+      _origins = <String>[plan.localOrigin];
+    }
+    _startNodePolling();
+  }
+
   Future<void> stop({bool notify = true}) async {
     final server = _server;
+    final wasNode = _nodeActive;
+    _cancelNodePoll();
     _server = null;
-    _runningWorkspaceId = null;
-    _runningProjectName = null;
-    _runningProfileName = null;
-    _origins = const <String>[];
+    _resetRunningState(clearNodeExit: false);
     if (notify) {
       _notify();
     }
@@ -129,12 +241,163 @@ class DevServerService extends ChangeNotifier {
     if (server != null) {
       await server.stop();
     }
+    if (wasNode) {
+      await _nodeBridge.stop();
+      await _refreshNodeLogs();
+    }
     if (notify) {
       _notify();
     }
   }
 
-  void clearLogs() {
+  Future<void> _stopActiveQuietly() async {
+    final server = _server;
+    final wasNode = _nodeActive;
+    _cancelNodePoll();
+    _server = null;
+    _nodeActive = false;
+    if (server != null) {
+      try {
+        await server.stop();
+      } catch (_) {
+        // Abaikan error saat membersihkan kegagalan start.
+      }
+    }
+    if (wasNode) {
+      try {
+        await _nodeBridge.stop();
+      } catch (_) {
+        // Abaikan.
+      }
+    }
+  }
+
+  void _resetRunningState({required bool clearNodeExit}) {
+    _nodeActive = false;
+    _runningRuntime = null;
+    _runningConfig = null;
+    _runningWorkspaceId = null;
+    _runningProjectName = null;
+    _runningProfileName = null;
+    _nodeLocalOrigin = null;
+    _origins = const <String>[];
+    if (clearNodeExit) {
+      _lastNodeExitMessage = null;
+      _lastNodeExitArgs = const <String, Object?>{};
+    }
+  }
+
+  void _startNodePolling() {
+    _nodePollTimer?.cancel();
+    _nodePollTimer = Timer.periodic(
+      const Duration(milliseconds: 600),
+      (_) => unawaited(_pollNode()),
+    );
+    unawaited(_pollNode());
+  }
+
+  void _cancelNodePoll() {
+    _nodePollTimer?.cancel();
+    _nodePollTimer = null;
+  }
+
+  Future<void> _pollNode() async {
+    if (_pollingNode || _disposed || !_nodeActive) {
+      return;
+    }
+    _pollingNode = true;
+    try {
+      final rawLogs = await _nodeBridge.readLogs();
+      final status = await _nodeBridge.status();
+      if (_disposed || !_nodeActive) {
+        return;
+      }
+      var changed = false;
+      if (rawLogs != _lastNodeLogsRaw) {
+        _lastNodeLogsRaw = rawLogs;
+        _nodeLogs = _parseNodeLogs(rawLogs);
+        changed = true;
+      }
+      if (!status.isAlive) {
+        _handleNodeStopped(status);
+        return;
+      }
+      if (changed) {
+        _notify();
+      }
+    } catch (_) {
+      // Polling berikutnya mencoba lagi.
+    } finally {
+      _pollingNode = false;
+    }
+  }
+
+  Future<void> _refreshNodeLogs() async {
+    try {
+      final rawLogs = await _nodeBridge.readLogs();
+      _lastNodeLogsRaw = rawLogs;
+      _nodeLogs = _parseNodeLogs(rawLogs);
+    } catch (_) {
+      // Biarkan log terakhir yang sudah tampil.
+    }
+  }
+
+  List<String> _parseNodeLogs(String raw) {
+    final normalized = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final lines = normalized.split('\n');
+    if (lines.isNotEmpty && lines.last.isEmpty) {
+      lines.removeLast();
+    }
+    if (lines.length > maxLogEntries) {
+      return List<String>.unmodifiable(
+        lines.sublist(lines.length - maxLogEntries),
+      );
+    }
+    return List<String>.unmodifiable(lines);
+  }
+
+  void _handleNodeStopped(NodeRuntimeStatus status) {
+    _cancelNodePoll();
+    _resetRunningState(clearNodeExit: false);
+    if (status.state == 'error') {
+      if (status.error == 'service_unresponsive') {
+        _lastNodeExitMessage = 'Layanan Node.js tidak merespons';
+        _lastNodeExitArgs = const <String, Object?>{};
+      } else {
+        _lastNodeExitMessage = 'Node.js gagal dijalankan: {error}';
+        _lastNodeExitArgs = <String, Object?>{
+          'error': (status.error ?? '-').trim(),
+        };
+      }
+    } else if (status.state == 'exited') {
+      if (status.exitCode != null) {
+        _lastNodeExitMessage = 'Node.js berhenti dengan kode {code}.';
+        _lastNodeExitArgs = <String, Object?>{'code': status.exitCode};
+      } else if (status.error == 'process_exit_without_code') {
+        _lastNodeExitMessage =
+            'Node.js berhenti tanpa kode keluar (process.exit atau crash).';
+        _lastNodeExitArgs = const <String, Object?>{};
+      } else {
+        _lastNodeExitMessage = 'Node.js berhenti.';
+        _lastNodeExitArgs = const <String, Object?>{};
+      }
+    } else {
+      _lastNodeExitMessage = null;
+      _lastNodeExitArgs = const <String, Object?>{};
+    }
+    _notify();
+  }
+
+  Future<void> clearLogs() async {
+    if (_logRuntime == DevServerRuntime.node) {
+      await _nodeBridge.clearLogs();
+      _lastNodeLogsRaw = '';
+      if (_nodeLogs.isNotEmpty) {
+        _nodeLogs = const <String>[];
+        _notify();
+      }
+      return;
+    }
     if (_logs.isEmpty) {
       return;
     }
@@ -153,7 +416,7 @@ class DevServerService extends ChangeNotifier {
     _notify();
   }
 
-  Future<List<String>> _computeOrigins(DevServer server) async {
+  Future<List<String>> _computeStaticOrigins(DevServer server) async {
     final origins = <String>[server.localOrigin];
     if (!server.config.exposesToNetwork) {
       return origins;
@@ -165,6 +428,39 @@ class DevServerService extends ChangeNotifier {
       }
       return origins;
     }
+    await _appendLanOrigins(
+      origins,
+      server.scheme,
+      server.port,
+    );
+    return origins;
+  }
+
+  Future<List<String>> _computeNodeOrigins(DevServerConfig config) async {
+    final origins = <String>['http://127.0.0.1:${config.port}'];
+    if (!config.exposesToNetwork) {
+      return origins;
+    }
+    if (config.bindMode == DevServerBindMode.custom) {
+      final host = config.bindHostLabel;
+      final lower = host.toLowerCase();
+      if (host.isNotEmpty &&
+          lower != '127.0.0.1' &&
+          lower != 'localhost' &&
+          lower != '::1') {
+        origins.add('http://$host:${config.port}');
+      }
+      return origins;
+    }
+    await _appendLanOrigins(origins, 'http', config.port);
+    return origins;
+  }
+
+  Future<void> _appendLanOrigins(
+    List<String> origins,
+    String scheme,
+    int port,
+  ) async {
     try {
       final interfaces = await NetworkInterface.list(
         type: InternetAddressType.IPv4,
@@ -173,7 +469,7 @@ class DevServerService extends ChangeNotifier {
       );
       for (final interface in interfaces) {
         for (final address in interface.addresses) {
-          final url = '${server.scheme}://${address.address}:${server.port}';
+          final url = '$scheme://${address.address}:$port';
           if (!origins.contains(url)) {
             origins.add(url);
           }
@@ -182,7 +478,6 @@ class DevServerService extends ChangeNotifier {
     } catch (_) {
       // Tetap tampilkan localhost kalau daftar antarmuka gagal dibaca.
     }
-    return origins;
   }
 
   Future<void> _persist() async {
@@ -202,6 +497,7 @@ class DevServerService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelNodePoll();
     super.dispose();
   }
 }

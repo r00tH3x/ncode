@@ -165,6 +165,16 @@ Server, or ZIP extraction. Files stay on your device; the
   (0.0.0.0)** atau tombol **Buka ke jaringan lokal** di kartu status untuk
   menampilkan URL IP HP dan mengizinkan perangkat lain di Wi-Fi yang sama;
   akses LAN selalu dikonfirmasi.
+- **Node.js tertanam (v1.46)** — profil Dev Server bisa memilih **Node.js
+  tertanam** (Node.js Mobile 18.20.4, tanpa Termux/aplikasi tambahan) dan
+  menjalankan entry `.js`/`.cjs`/`.mjs` proyek dengan `cwd` di folder kerja,
+  `PORT`, `HOST`, `NODE_ENV=development`, dan `NCODE=1`. Proses Node berjalan
+  di proses Android terpisah (`:node`) supaya crash/`process.exit` tidak
+  mematikan UI; stdout/stderr tampil di tab **Log**, dan notifikasi foreground
+  menyediakan tombol **Hentikan**. Butuh `node_modules` yang sudah ada di
+  proyek (tidak ada `npm install` di HP); `child_process`, `cluster`, ICU/`intl`,
+  debugger V8, dan addon native tidak didukung. PHP/Python/MySQL tetap
+  dijalankan di PC lewat reverse proxy.
 - **SQLite Studio** — buka file `.db`/`.sqlite`/`.sqlite3` di dalam proyek,
   impor database dari penyimpanan HP, atau buat database baru. Jelajah tabel
   dan view dengan paginasi, jalankan banyak perintah SQL sekaligus di tab
@@ -677,6 +687,20 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
      path, status, durasi, ukuran, remote, user-agent, dan target proxy. Ketuk
      baris untuk detail, lalu **Salin log** atau **Salin URL**. Tombol
      **Bersihkan** menghapus log di sesi itu.
+
+  **Mode Node.js tertanam (v1.46)**: ubah **Jenis server** menjadi **Node.js
+  tertanam**, lalu isi **Folder kerja** (cwd, mis. `.` atau `backend`), **Entry
+  Node** (`server.js`, `src/index.js`, dst.), dan **Argumen Node** opsional.
+  Aplikasi Node sebaiknya membaca `process.env.PORT` dan `process.env.HOST`
+  karena Ncode mengisi `PORT`, `HOST`, `NODE_ENV=development`, dan `NCODE=1`.
+  Pastikan `node_modules` sudah ada di proyek — Ncode tidak menjalankan `npm
+  install` di HP. Opsi khusus file statis (fallback SPA, CORS, Basic auth,
+  HTTPS, reverse proxy) tidak dipakai di mode ini. Tab **Log** berubah menjadi
+  konsol Node (stdout/stderr), dan proses berjalan di proses Android `:node`
+  terpisah sehingga `process.exit()` atau crash tidak mematikan editor.
+  Batasan nodejs-mobile: `child_process`, `cluster`, `intl`/ICU, debugger V8,
+  dan addon native tidak tersedia; modul npm murni JavaScript yang sudah
+  terpasang tetap bisa dipakai.
 
   Saat server berjalan, notifikasi **Ncode Dev Server** muncul (Android 13+
   meminta izin notifikasi). Tombol **Hentikan** di notifikasi mematikan
@@ -1257,15 +1281,19 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   environment dan header Authorization disamarkan di riwayat, tetapi body
   request/respons lain yang memuat rahasia literal di luar environment tetap
   tersimpan apa adanya—bersihkan riwayat bila menguji token pribadi.
-- **Dynamic Dev Server** hanya menyajikan file statis/SPA dan meneruskan
-  proxy HTTP/HTTPS; server ini **tidak menjalankan PHP, Node.js, Python,
+- **Dynamic Dev Server** menyajikan file statis/SPA dan meneruskan proxy
+  HTTP/HTTPS; mode **Node.js tertanam** menjalankan aplikasi Node proyek di
+  proses Android `:node`, tetapi **tidak menyertakan `npm`, PHP, Python,
   MySQL, atau SSH**. Jalankan backend tersebut di komputer/server lain lalu
-  arahkan reverse proxy ke sana. WebSocket upgrade, rewrite path lanjutan,
-  dan proxy authentication belum didukung. HTTPS membutuhkan file sertifikat
-  dan private key PEM milik pengguna (tidak ada pembuatan sertifikat
-  otomatis). Password Basic auth disimpan di preferensi privat aplikasi,
-  belum di keystore. Foreground service bisa dihentikan sistem pada mode
-  hemat baterai ekstrem; notifikasi Android 13+ butuh izin.
+  arahkan reverse proxy ke sana. Node tertanam memakai nodejs-mobile 18.20.4:
+  `child_process`, `cluster`, `intl`/ICU, debugger V8, dan addon native tidak
+  didukung, dan `node_modules` harus sudah ada di proyek. Runtime Node
+  menambah ukuran APK puluhan MB per ABI. WebSocket upgrade, rewrite path
+  lanjutan, dan proxy authentication belum didukung. HTTPS membutuhkan file
+  sertifikat dan private key PEM milik pengguna (tidak ada pembuatan
+  sertifikat otomatis). Password Basic auth disimpan di preferensi privat
+  aplikasi, belum di keystore. Foreground service bisa dihentikan sistem pada
+  mode hemat baterai ekstrem; notifikasi Android 13+ butuh izin.
 - **Remote Git** mendukung HTTP(S) dengan token Basic (disarankan HTTPS; HTTP
   hanya untuk server lokal/tepercaya) dan SSH memakai profil SSH aplikasi yang
   host:port-nya cocok. Clone dangkal (depth 1), **Ambil riwayat penuh**, dan
@@ -1297,7 +1325,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 - **SQLite Studio lanjutan** — ekspor/impor CSV & SQL sebagai file, buat tabel
   dari form, dan opsional endpoint REST lokal.
-- Runtime **PHP opsional** khusus ARM64 setelah fondasi server stabil.
+- Runtime **Node.js tertanam** sudah ada (v1.46, nodejs-mobile 18.20.4);
+  **PHP/Python** opsional menyusul. MySQL/MariaDB tidak dijalankan di HP —
+  pakai SQLite atau server MySQL di PC lewat reverse proxy.
 - Edit folder eksternal langsung lewat SAF (tanpa menyalin) dengan virtual
   filesystem, termasuk pencarian, preview, dan ekspor.
 - Breadcrumb file dan go to line.
@@ -1316,6 +1346,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Preview kosong / "Preview gagal dimuat" | cek izin `INTERNET` di manifest, lalu rebuild |
 | Halaman preview tidak auto-reload | pastikan `usesCleartextTraffic="true"` ada |
 | Dev server gagal mulai: port dipakai | ganti **Port** (mis. 8080 → 8081) atau hentikan proses lain yang memakai port itu |
+| Node.js gagal dijalankan: entry tidak ditemukan | isi **Entry Node** relatif terhadap **Folder kerja** (mis. `server.js` atau `src/index.js`) dan pastikan file benar-benar ada |
+| Node.js berhenti dengan kode atau tanpa kode keluar | buka tab **Log** untuk melihat stdout/stderr. Cek `node_modules` sudah ada, hindari `child_process`/`cluster`/addon native, dan pastikan aplikasi membaca `process.env.PORT` |
+| Node.js tidak bisa `require` modul | Ncode tidak menjalankan `npm install` di HP; salin folder `node_modules` ke proyek dari PC, dan modul harus murni JavaScript (bukan addon native) |
 | Dev server hanya menampilkan `127.0.0.1` / tidak bisa dibuka dari HP lain | menyalakan **CORS** tidak membuka akses LAN. Pilih **Jaringan lokal (0.0.0.0)** di **Alamat bind** atau tekan **Buka ke jaringan lokal** di kartu status, pastikan HP dan perangkat lain di Wi-Fi yang sama, lalu buka URL IP HP yang muncul di kartu status. Cek juga firewall/router |
 | Gagal memindahkan: "Nama sudah dipakai di folder tujuan" | ganti nama dulu lewat **Ganti nama**, atau pakai **Salin ke…** yang otomatis memberi akhiran unik `(1)`, `(2)`, dst. |
 | Proxy dev server menghasilkan 502 | pastikan URL target benar, backend hidup, dan target bisa diakses dari HP (untuk backend di komputer, jangan bind ke `127.0.0.1` komputer) |

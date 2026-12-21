@@ -863,6 +863,70 @@ const Map<String, String> kEnglishText = <String, String>{
   'Contoh: /api/users → /users di target':
       'Example: /api/users → /users on target',
   'Dev server': 'Dev server',
+  '{count} baris log terbaru': '{count} latest log lines',
+  'Server statis menyajikan file dan mendukung fallback SPA, proxy, CORS, Basic auth, dan HTTPS.':
+      'The static server serves files and supports SPA fallback, proxy, CORS, Basic auth, and HTTPS.',
+  'Semua log disalin': 'All logs copied',
+  'Salin semua': 'Copy all',
+  'Runtime Node.js tidak tersedia untuk perangkat ini':
+      'The Node.js runtime is not available for this device',
+  'Runtime Node.js hanya tersedia di Android':
+      'The Node.js runtime is only available on Android',
+  'Profil bukan mode Node.js': 'Profile is not in Node.js mode',
+  'Perangkat lain di jaringan yang sama bisa mengakses server Node.js lewat alamat yang ditampilkan. Pastikan aplikasi Node Anda memakai process.env.HOST dan tidak membuka data sensitif.':
+      'Other devices on the same network can reach the Node.js server via the displayed addresses. Make sure your Node app uses process.env.HOST and does not expose sensitive data.',
+  'Path entry Node harus berada di dalam folder kerja proyek':
+      'Node entry path must stay inside the project working folder',
+  'Pastikan node_modules sudah ada di proyek. Ncode tidak bisa menjalankan npm install di HP.':
+      'Make sure node_modules already exists in the project. Ncode cannot run npm install on the phone.',
+  'Node.js {version} tertanam di Ncode tanpa Termux atau aplikasi tambahan.':
+      'Node.js {version} is embedded in Ncode without Termux or extra apps.',
+  'Node.js {version} tertanam': 'Node.js {version} embedded',
+  'Node.js tertanam': 'Embedded Node.js',
+  'Node.js gagal dijalankan: {error}': 'Node.js failed to start: {error}',
+  'Node.js berhenti tanpa kode keluar (process.exit atau crash).':
+      'Node.js stopped without an exit code (process.exit or crash).',
+  'Node.js berhenti dengan kode {code}.': 'Node.js exited with code {code}.',
+  'Node.js berhenti.': 'Node.js stopped.',
+  'Layanan Node.js tidak merespons': 'The Node.js service is not responding',
+  'Jenis server': 'Server type',
+  'Gagal menjalankan Node.js: {error}': 'Failed to run Node.js: {error}',
+  'Fitur khusus file statis (fallback SPA, CORS, Basic auth, HTTPS, reverse proxy) tidak dipakai saat mode Node.js.':
+      'Static-only features (SPA fallback, CORS, Basic auth, HTTPS, reverse proxy) are not used in Node.js mode.',
+  'Folder kerja "{root}" tidak ditemukan atau bukan folder':
+      'Working folder "{root}" was not found or is not a folder',
+  'Folder kerja harus berada di dalam proyek':
+      'Working folder must be inside the project',
+  'Folder kerja (relatif proyek)': 'Working folder (relative to project)',
+  'File statis (SPA)': 'Static files (SPA)',
+  'File .js/.cjs/.mjs yang dijalankan, mis. server.js atau src/index.js':
+      'JavaScript file to run (.js/.cjs/.mjs), e.g. server.js or src/index.js',
+  'Entry Node "{entry}" tidak ditemukan': 'Node entry "{entry}" was not found',
+  'Entry Node wajib diisi (mis. server.js)':
+      'Node entry is required (e.g. server.js)',
+  'Entry Node harus berupa file .js, .cjs, atau .mjs':
+      'Node entry must be a .js, .cjs, or .mjs file',
+  'Entry Node harus berada di dalam folder kerja proyek':
+      'Node entry must stay inside the project working folder',
+  'Entry Node (relatif folder kerja)':
+      'Node entry (relative to working folder)',
+  'Direktori kerja Node (cwd), mis. . atau backend':
+      'Node working directory (cwd), e.g. . or backend',
+  'Belum ada output Node.js. Jalankan server untuk melihat stdout/stderr.':
+      'No Node.js output yet. Start the server to see stdout/stderr.',
+  'Batasan nodejs-mobile: child_process, cluster, modul intl/ICU, debugger V8, dan addon native tidak didukung. Modul npm murni JavaScript yang sudah ada di node_modules tetap bisa dipakai.':
+      'nodejs-mobile limitations: child_process, cluster, intl/ICU, the V8 debugger, and native addons are not supported. Pure JavaScript npm modules already present in node_modules still work.',
+  'Aplikasi Node harus membaca process.env.PORT dan process.env.HOST. Ncode mengisi PORT, HOST, NODE_ENV=development, dan NCODE=1.':
+      'Your Node app should read process.env.PORT and process.env.HOST. Ncode sets PORT, HOST, NODE_ENV=development, and NCODE=1.',
+  'Argumen Node tidak valid: escape di akhir':
+      'Invalid Node arguments: trailing escape',
+  'Argumen Node tidak valid: tanda kutip belum ditutup':
+      'Invalid Node arguments: unterminated quote',
+  'Argumen Node tidak valid: berisi karakter NUL':
+      'Invalid Node arguments: contains a NUL character',
+  'Argumen dipisah spasi; gunakan tanda kutip untuk nilai berspasi':
+      'Arguments are separated by spaces; use quotes for values with spaces',
+  'Argumen Node (opsional)': 'Node arguments (optional)',
   'Dev server berjalan': 'Dev server is running',
   'Dev server dihentikan': 'Dev server stopped',
   'Duplikat profil': 'Duplicate profile',
