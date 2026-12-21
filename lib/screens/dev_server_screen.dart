@@ -1385,6 +1385,25 @@ class _DevServerScreenState extends State<DevServerScreen> {
               config.copyWith(nodeArgs: value),
             ),
           ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.healing_outlined),
+            title: Text(
+              context.tr('Mode kompatibilitas (tanpa JIT)'),
+            ),
+            subtitle: Text(
+              context.tr(
+                'Nonaktifkan JIT V8 bila Node.js langsung berhenti atau '
+                'crash di perangkat tertentu. Lebih lambat, tetapi lebih '
+                'stabil.',
+              ),
+            ),
+            value: config.nodeCompatMode,
+            onChanged: (value) => _markConfigChanged(
+              config.copyWith(nodeCompatMode: value),
+            ),
+          ),
         ],
         if (!config.runsNode) ...<Widget>[
           const SizedBox(height: 8),

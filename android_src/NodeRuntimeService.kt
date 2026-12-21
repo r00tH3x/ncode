@@ -30,6 +30,9 @@ class NodeRuntimeService : Service() {
 
     private var nodeThread: Thread? = null
 
+    @Volatile
+    private var nodeFinished = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -69,6 +72,7 @@ class NodeRuntimeService : Service() {
                 if (nodeThread != null) {
                     return START_NOT_STICKY
                 }
+                nodeFinished = false
                 val cwd = intent.getStringExtra(EXTRA_CWD) ?: ""
                 val entry = intent.getStringExtra(EXTRA_ENTRY) ?: ""
                 val args = intent.getStringArrayListExtra(EXTRA_ARGS)
@@ -197,6 +201,7 @@ class NodeRuntimeService : Service() {
                             ),
                         )
                     } finally {
+                        nodeFinished = true
                         Handler(Looper.getMainLooper()).post {
                             stopForegroundCompat()
                             stopSelf()
@@ -232,9 +237,10 @@ class NodeRuntimeService : Service() {
 
     override fun onDestroy() {
         stopForegroundCompat()
-        if (nodeThread != null) {
+        if (nodeThread != null && !nodeFinished) {
             // Thread Node tidak bisa dihentikan dengan aman dari Java; matikan
-            // proses :node saja agar proses UI tetap hidup.
+            // proses :node saja agar proses UI tetap hidup. Jika Node sudah
+            // selesai normal, log & status sudah ditulis sinkron ke file.
             Process.killProcess(Process.myPid())
         }
         super.onDestroy()

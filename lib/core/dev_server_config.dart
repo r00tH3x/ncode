@@ -81,6 +81,7 @@ class DevServerConfig {
     this.runtime = DevServerRuntime.staticFiles,
     this.nodeEntry = 'server.js',
     this.nodeArgs = '',
+    this.nodeCompatMode = false,
   });
 
   static const int defaultPort = 8080;
@@ -114,6 +115,10 @@ class DevServerConfig {
 
   /// Argumen tambahan untuk Node.js (dipisah spasi, mendukung tanda kutip).
   final String nodeArgs;
+
+  /// Menonaktifkan JIT V8 (`--jitless`) untuk perangkat yang membuat Node
+  /// crash saat startup.
+  final bool nodeCompatMode;
 
   /// Apakah profil menjalankan runtime Node.js.
   bool get runsNode => runtime == DevServerRuntime.node;
@@ -165,6 +170,7 @@ class DevServerConfig {
     DevServerRuntime? runtime,
     String? nodeEntry,
     String? nodeArgs,
+    bool? nodeCompatMode,
   }) {
     return DevServerConfig(
       root: root ?? this.root,
@@ -182,6 +188,7 @@ class DevServerConfig {
       runtime: runtime ?? this.runtime,
       nodeEntry: nodeEntry ?? this.nodeEntry,
       nodeArgs: nodeArgs ?? this.nodeArgs,
+      nodeCompatMode: nodeCompatMode ?? this.nodeCompatMode,
     );
   }
 
@@ -227,6 +234,8 @@ class DevServerConfig {
       runtime: runtime,
       nodeEntry: _stringValue(map['nodeEntry'], fallback: 'server.js'),
       nodeArgs: _stringValue(map['nodeArgs']),
+      nodeCompatMode:
+          map['nodeCompatMode'] is bool ? map['nodeCompatMode'] as bool : false,
     );
   }
 
@@ -247,6 +256,7 @@ class DevServerConfig {
       'runtime': runtime == DevServerRuntime.node ? 'node' : 'static',
       'nodeEntry': nodeEntry,
       'nodeArgs': nodeArgs,
+      'nodeCompatMode': nodeCompatMode,
     };
   }
 }

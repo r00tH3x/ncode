@@ -25,13 +25,25 @@ void main() {
         runtime: DevServerRuntime.node,
         nodeEntry: 'src/index.js',
         nodeArgs: '--mode dev',
+        nodeCompatMode: true,
       );
       final decoded = DevServerConfig.fromJson(config.toJson());
       expect(decoded.runtime, DevServerRuntime.node);
       expect(decoded.runsNode, isTrue);
       expect(decoded.nodeEntry, 'src/index.js');
       expect(decoded.nodeArgs, '--mode dev');
+      expect(decoded.nodeCompatMode, isTrue);
       expect(decoded.toJson()['runtime'], 'node');
+      expect(decoded.toJson()['nodeCompatMode'], isTrue);
+    });
+
+    test('JSON lama tanpa nodeCompatMode tetap kompatibel', () {
+      final decoded = DevServerConfig.fromJson(<String, dynamic>{
+        'runtime': 'node',
+        'nodeEntry': 'server.js',
+      });
+      expect(decoded.runtime, DevServerRuntime.node);
+      expect(decoded.nodeCompatMode, isFalse);
     });
 
     test('copyWith mengganti runtime tanpa mengubah field lain', () {
@@ -154,6 +166,35 @@ void main() {
       expect(plan.environment['NODE_ENV'], 'development');
       expect(plan.environment['NCODE'], '1');
       expect(plan.localOrigin, 'http://127.0.0.1:3100');
+    });
+
+    test('mode kompatibilitas menyisipkan --jitless sebelum argumen lain',
+        () async {
+      await File('${temp.path}/server.js').writeAsString('');
+      final plan = await buildNodeLaunchPlan(
+        projectRoot: temp.path,
+        config: const DevServerConfig(
+          port: 3100,
+          runtime: DevServerRuntime.node,
+          nodeArgs: '--mode dev',
+          nodeCompatMode: true,
+        ),
+      );
+      expect(plan.args, <String>['--jitless', '--mode', 'dev']);
+    });
+
+    test('mode kompatibilitas tidak menggandakan --jitless manual', () async {
+      await File('${temp.path}/server.js').writeAsString('');
+      final plan = await buildNodeLaunchPlan(
+        projectRoot: temp.path,
+        config: const DevServerConfig(
+          port: 3100,
+          runtime: DevServerRuntime.node,
+          nodeArgs: '--jitless --mode dev',
+          nodeCompatMode: true,
+        ),
+      );
+      expect(plan.args, <String>['--jitless', '--mode', 'dev']);
     });
 
     test('mendukung subfolder kerja dan entry bertingkat', () async {

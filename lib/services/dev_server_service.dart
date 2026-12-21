@@ -370,7 +370,17 @@ class DevServerService extends ChangeNotifier {
         };
       }
     } else if (status.state == 'exited') {
-      if (status.exitCode != null) {
+      final crash = _nodeCrashDetail();
+      final missingModule = _nodeMissingModule();
+      if (crash != null) {
+        _lastNodeExitMessage = 'Node.js crash: {detail}';
+        _lastNodeExitArgs = <String, Object?>{'detail': crash};
+      } else if (missingModule) {
+        _lastNodeExitMessage =
+            'Modul Node.js tidak ditemukan. Pastikan node_modules ada atau '
+            'gunakan modul bawaan Node.';
+        _lastNodeExitArgs = const <String, Object?>{};
+      } else if (status.exitCode != null) {
         _lastNodeExitMessage = 'Node.js berhenti dengan kode {code}.';
         _lastNodeExitArgs = <String, Object?>{'code': status.exitCode};
       } else if (status.error == 'process_exit_without_code') {
@@ -386,6 +396,35 @@ class DevServerService extends ChangeNotifier {
       _lastNodeExitArgs = const <String, Object?>{};
     }
     _notify();
+  }
+
+  String? _nodeCrashDetail() {
+    const marker = 'Node.js crash: ';
+    for (final line in _nodeLogs.reversed) {
+      final index = line.indexOf(marker);
+      if (index >= 0) {
+        final detail = line.substring(index + marker.length).trim();
+        return detail.isEmpty ? null : detail;
+      }
+    }
+    return null;
+  }
+
+  bool _nodeMissingModule() {
+    const needles = <String>[
+      'ERR_MODULE_NOT_FOUND',
+      'MODULE_NOT_FOUND',
+      "Cannot find package '",
+      "Cannot find module '",
+    ];
+    for (final line in _nodeLogs.reversed.take(30)) {
+      for (final needle in needles) {
+        if (line.contains(needle)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   Future<void> clearLogs() async {

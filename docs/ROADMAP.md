@@ -6,9 +6,18 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.46.1)
+## 1. Status sekarang (v1.46.2)
 
 Sudah jalan di source:
+
+- **Perbaikan v1.46.2**: stdout/stderr Node.js ditulis langsung ke file log
+  (`O_APPEND`) sehingga pesan error terakhir tidak hilang saat Node keluar atau
+  crash; handler sinyal native mencatat `Node.js crash: sinyal ...` beserta
+  alamat/errno, `atexit` dan kode keluar `node::Start` ikut dicatat; layanan
+  tidak membunuh proses `:node` setelah Node selesai normal. Ditambah **Mode
+  kompatibilitas (tanpa JIT)** (`--jitless`) dan template **Server HTTP
+  Node.js** berbasis `node:http` tanpa dependensi Express/npm. Pesan UI
+  menampilkan detail crash atau modul yang tidak ditemukan.
 
 - **Perbaikan v1.46.1**: argumen `argv` runtime Node.js disusun dalam satu blok
   memori kontigu sesuai syarat libuv/nodejs-mobile sehingga `node::Start` tidak
@@ -92,7 +101,8 @@ Sudah jalan di source:
 - **find & replace** dalam file (case-sensitive + regex, ganti satu/semua),
 - **quick open** cari nama file dengan fuzzy matching,
 - **pencarian teks seluruh proyek** (case-sensitive + regex, hasil per file),
-- **template proyek** (HTML, landing page, Markdown, Python, Express, Flutter),
+- **template proyek** (HTML, landing page, Markdown, Python, Server HTTP
+  Node.js, Flutter),
 - **riwayat file lokal** (snapshot otomatis + pemulihan + diff),
 - **impor file / folder / ZIP** dan **ekspor ZIP** + dialog berbagi,
 - **preview Markdown** yang dirender,
@@ -757,7 +767,7 @@ editor Android. Kolom "effort" kasar untuk satu orang.
 | --- | --- | --- | --- |
 | **Impor folder (SAF)** | Pengguna ingin membuka proyek dari Download/Drive, bukan menyalin manual | Sedang | Best-effort; ZIP/file sudah ada |
 | **Pencarian seluruh proyek** | Fitur wajib editor "serius"; sangat terasa di proyek banyak file | Sedang | ✅ |
-| **Template proyek** | Onboarding kilat: HTML, landing page, Flutter, Express, Python | Rendah | ✅ |
+| **Template proyek** | Onboarding kilat: HTML, landing page, Flutter, Server Node.js, Python | Rendah | ✅ |
 | **Snippet manager** | Pengguna menyimpan potongan kode sendiri; bikin betah | Rendah | ✅ |
 | **Local history** | "File saya rusak" → bisa kembali ke versi sebelumnya | Sedang | ✅ |
 | **Markdown editor + preview** | Menarik penulis dokumentasi, bukan cuma programmer | Rendah | ✅ |
@@ -918,7 +928,10 @@ memakainya.
     memverifikasi `libnode.so` serta `zipalign -P 16`. Batas: tanpa npm di HP,
     `child_process`/`cluster`/ICU/`intl`/debugger/addon native tidak didukung.
     Perbaikan v1.46.1: `argv` kontigu untuk libuv/nodejs-mobile, penanganan
-    error foreground service/library, dan log tahap start.
+    error foreground service/library, dan log tahap start. Perbaikan v1.46.2:
+    log stdout/stderr langsung ke file, pencatatan crash native + kode keluar,
+    mode kompatibilitas `--jitless`, dan template Server HTTP Node.js tanpa
+    dependensi eksternal.
 42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -935,7 +948,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.46.1+67` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.46.2+68` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

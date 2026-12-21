@@ -209,9 +209,9 @@ const Map<String, String> kEnglishText = <String, String>{
   'Skrip Python': 'Python script',
   'Program Python sederhana dengan argparse':
       'Simple Python program using argparse',
-  'API Express': 'Express API',
-  'Server Node.js dengan endpoint contoh':
-      'Node.js server with sample endpoints',
+  'Server HTTP Node.js': 'Node.js HTTP server',
+  'Server Node.js tanpa dependensi eksternal (siap offline)':
+      'Node.js server with no external dependencies (works offline)',
   'Aplikasi Flutter': 'Flutter app',
   'Struktur awal aplikasi Flutter': 'Starter structure for a Flutter app',
   'Snippet baru': 'New snippet',
@@ -886,8 +886,14 @@ const Map<String, String> kEnglishText = <String, String>{
   'Node.js gagal dijalankan: {error}': 'Node.js failed to start: {error}',
   'Node.js berhenti tanpa kode keluar (process.exit atau crash).':
       'Node.js stopped without an exit code (process.exit or crash).',
+  'Node.js crash: {detail}': 'Node.js crash: {detail}',
   'Node.js berhenti dengan kode {code}.': 'Node.js exited with code {code}.',
   'Node.js berhenti.': 'Node.js stopped.',
+  'Modul Node.js tidak ditemukan. Pastikan node_modules ada atau gunakan modul bawaan Node.':
+      'Node.js module not found. Make sure node_modules exists or use Node built-in modules.',
+  'Mode kompatibilitas (tanpa JIT)': 'Compatibility mode (no JIT)',
+  'Nonaktifkan JIT V8 bila Node.js langsung berhenti atau crash di perangkat tertentu. Lebih lambat, tetapi lebih stabil.':
+      'Disable V8 JIT if Node.js exits or crashes immediately on certain devices. Slower, but more stable.',
   'Layanan Node.js tidak merespons': 'The Node.js service is not responding',
   'Jenis server': 'Server type',
   'Gagal menjalankan Node.js: {error}': 'Failed to run Node.js: {error}',

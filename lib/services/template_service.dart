@@ -278,49 +278,70 @@ python main.py "Nusacode"
   ),
   ProjectTemplate(
     id: 'node',
-    name: 'API Express',
-    description: 'Server Node.js dengan endpoint contoh',
-    folderName: 'api-express',
+    name: 'Server HTTP Node.js',
+    description: 'Server Node.js tanpa dependensi eksternal (siap offline)',
+    folderName: 'server-node',
     icon: 'dns',
     files: <TemplateFile>[
       TemplateFile('package.json', r'''{
-  "name": "api-baru",
+  "name": "server-node",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node server.js"
-  },
-  "dependencies": {
-    "express": "^4.19.2"
   }
 }
 '''),
-      TemplateFile('server.js', r'''import express from "express";
+      TemplateFile('server.js', r'''import http from "node:http";
 
-const app = express();
-const port = process.env.PORT || 3000;
+const host = process.env.HOST || "127.0.0.1";
+const port = Number(process.env.PORT) || 3000;
 
-app.get("/", (req, res) => {
-  res.json({ ok: true, pesan: "Halo dari Ncode" });
+const server = http.createServer((req, res) => {
+  const url = new URL(
+    req.url || "/",
+    `http://${req.headers.host || "localhost"}`,
+  );
+  const kirimJson = (status, data) => {
+    res.writeHead(status, {
+      "Content-Type": "application/json; charset=utf-8",
+    });
+    res.end(JSON.stringify(data));
+  };
+
+  if (url.pathname === "/") {
+    kirimJson(200, { ok: true, pesan: "Halo dari Ncode" });
+    return;
+  }
+  if (url.pathname.startsWith("/halo/")) {
+    const nama = decodeURIComponent(url.pathname.slice("/halo/".length));
+    kirimJson(200, { pesan: `Halo, ${nama}!` });
+    return;
+  }
+  kirimJson(404, { error: "Tidak ditemukan" });
 });
 
-app.get("/halo/:nama", (req, res) => {
-  res.json({ pesan: `Halo, ${req.params.nama}!` });
-});
-
-app.listen(port, () => {
-  console.log(`Server jalan di http://localhost:${port}`);
+server.listen(port, host, () => {
+  console.log(`Server jalan di http://${host}:${port}`);
 });
 '''),
-      TemplateFile('README.md', r'''# API Express
+      TemplateFile('README.md', r'''# Server HTTP Node.js
 
-```bash
-npm install
-npm start
-```
+Template ini hanya memakai modul bawaan Node.js sehingga bisa langsung
+dijalankan di Ncode tanpa `npm install`.
 
-Buka `http://localhost:3000`.
+1. Buka **⋮ → Dev server**.
+2. Pilih **Jenis server → Node.js tertanam**.
+3. Isi **Entry Node** `server.js`, lalu tekan **Mulai server**.
+
+Endpoint contoh:
+
+- `/` → `{ "ok": true, "pesan": "Halo dari Ncode" }`
+- `/halo/Nusacode` → `{ "pesan": "Halo, Nusacode!" }`
+
+Server membaca `PORT` dan `HOST` dari environment yang diisi Ncode
+(`127.0.0.1` untuk lokal atau `0.0.0.0` untuk jaringan lokal).
 '''),
     ],
   ),

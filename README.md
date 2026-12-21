@@ -173,8 +173,12 @@ Server, or ZIP extraction. Files stay on your device; the
   mematikan UI; stdout/stderr tampil di tab **Log**, dan notifikasi foreground
   menyediakan tombol **Hentikan**. Butuh `node_modules` yang sudah ada di
   proyek (tidak ada `npm install` di HP); `child_process`, `cluster`, ICU/`intl`,
-  debugger V8, dan addon native tidak didukung. PHP/Python/MySQL tetap
-  dijalankan di PC lewat reverse proxy.
+  debugger V8, dan addon native tidak didukung. Template bawaan **Server HTTP
+  Node.js** memakai modul `node:http` tanpa dependensi sehingga langsung jalan
+  offline. Mulai v1.46.2 log stdout/stderr ditulis langsung ke file (tidak
+  hilang saat error/exit), crash native dicatat sebagai baris `Node.js crash:
+  ...`, dan tersedia **Mode kompatibilitas (tanpa JIT)** yang menambahkan
+  `--jitless`. PHP/Python/MySQL tetap dijalankan di PC lewat reverse proxy.
 - **SQLite Studio** — buka file `.db`/`.sqlite`/`.sqlite3` di dalam proyek,
   impor database dari penyimpanan HP, atau buat database baru. Jelajah tabel
   dan view dengan paginasi, jalankan banyak perintah SQL sekaligus di tab
@@ -245,9 +249,9 @@ Server, or ZIP extraction. Files stay on your device; the
   client; nilainya menimpa variabel file tanpa mengedit `.http`. Variabel
   bertanda **Rahasia** disamarkan di UI, tidak ditulis ke file proyek, dan
   nilai aslinya tidak muncul di ringkasan request.
-- **Template proyek** — HTML+CSS+JS, landing page, Markdown, Python, API
-  Express, dan aplikasi Flutter. Template membuat folder baru tanpa menimpa
-  file yang sudah ada.
+- **Template proyek** — HTML+CSS+JS, landing page, Markdown, Python, Server
+  HTTP Node.js, dan aplikasi Flutter. Template membuat folder baru tanpa
+  menimpa file yang sudah ada.
 - **Snippet buatan sendiri** — simpan potongan kode dengan kata kunci, bahasa,
   dan penanda kursor `$0`. Snippet muncul di autocomplete bersama saran bawaan.
 - **Plugin + perintah sandbox** — **Pengaturan → Plugin** punya katalog
@@ -694,13 +698,18 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
   Aplikasi Node sebaiknya membaca `process.env.PORT` dan `process.env.HOST`
   karena Ncode mengisi `PORT`, `HOST`, `NODE_ENV=development`, dan `NCODE=1`.
   Pastikan `node_modules` sudah ada di proyek — Ncode tidak menjalankan `npm
-  install` di HP. Opsi khusus file statis (fallback SPA, CORS, Basic auth,
-  HTTPS, reverse proxy) tidak dipakai di mode ini. Tab **Log** berubah menjadi
-  konsol Node (stdout/stderr), dan proses berjalan di proses Android `:node`
-  terpisah sehingga `process.exit()` atau crash tidak mematikan editor.
-  Batasan nodejs-mobile: `child_process`, `cluster`, `intl`/ICU, debugger V8,
-  dan addon native tidak tersedia; modul npm murni JavaScript yang sudah
-  terpasang tetap bisa dipakai.
+  install` di HP. Template bawaan **Server HTTP Node.js** hanya memakai modul
+  `node:http` sehingga bisa langsung dijalankan tanpa dependensi. Opsi khusus
+  file statis (fallback SPA, CORS, Basic auth, HTTPS, reverse proxy) tidak
+  dipakai di mode ini. Tab **Log** berubah menjadi konsol Node (stdout/stderr);
+  stdout/stderr ditulis langsung ke file log sehingga pesan error terakhir tetap
+  tersimpan saat Node keluar atau crash, dan crash native ditandai baris
+  `Node.js crash: ...`. Proses berjalan di proses Android `:node` terpisah
+  sehingga `process.exit()` atau crash tidak mematikan editor. Jika Node
+  langsung berhenti/crash di perangkat tertentu, aktifkan **Mode kompatibilitas
+  (tanpa JIT)** yang menambahkan flag `--jitless`. Batasan nodejs-mobile:
+  `child_process`, `cluster`, `intl`/ICU, debugger V8, dan addon native tidak
+  tersedia; modul npm murni JavaScript yang sudah terpasang tetap bisa dipakai.
 
   Saat server berjalan, notifikasi **Ncode Dev Server** muncul (Android 13+
   meminta izin notifikasi). Tombol **Hentikan** di notifikasi mematikan
@@ -1347,9 +1356,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Halaman preview tidak auto-reload | pastikan `usesCleartextTraffic="true"` ada |
 | Dev server gagal mulai: port dipakai | ganti **Port** (mis. 8080 → 8081) atau hentikan proses lain yang memakai port itu |
 | Node.js gagal dijalankan: entry tidak ditemukan | isi **Entry Node** relatif terhadap **Folder kerja** (mis. `server.js` atau `src/index.js`) dan pastikan file benar-benar ada |
-| `Gagal menjalankan Node.js: ... process is bad` | proses `:node` sempat crash sebelum v1.46.1; perbarui ke v1.46.1 (argumen `argv` kini di blok memori kontigu). Jika masih muncul, tutup paksa Ncode atau restart HP lalu mulai lagi, dan periksa tab **Log** |
-| Node.js berhenti dengan kode atau tanpa kode keluar | buka tab **Log** untuk melihat stdout/stderr. Cek `node_modules` sudah ada, hindari `child_process`/`cluster`/addon native, dan pastikan aplikasi membaca `process.env.PORT` |
-| Node.js tidak bisa `require` modul | Ncode tidak menjalankan `npm install` di HP; salin folder `node_modules` ke proyek dari PC, dan modul harus murni JavaScript (bukan addon native) |
+| `Gagal menjalankan Node.js: ... process is bad` | proses `:node` sempat crash sebelum v1.46.1; perbarui ke versi terbaru (argumen `argv` kontigu, log langsung ke file, dan pencatatan crash native sejak v1.46.2). Jika masih muncul, tutup paksa Ncode atau restart HP lalu mulai lagi, dan periksa tab **Log** |
+| Node.js berhenti dengan kode atau tanpa kode keluar | buka tab **Log** untuk melihat stdout/stderr dan kode keluar. Cek `node_modules` sudah ada, hindari `child_process`/`cluster`/addon native, dan pastikan aplikasi membaca `process.env.PORT`/`process.env.HOST`. Jika log menampilkan `Node.js crash: sinyal ...` atau Node langsung berhenti, coba aktifkan **Mode kompatibilitas (tanpa JIT)** di profil Node |
+| Node.js tidak bisa `require`/`import` modul | Ncode tidak menjalankan `npm install` di HP. Gunakan modul bawaan Node (mis. `node:http` seperti template **Server HTTP Node.js**), atau salin folder `node_modules` dari PC dan pastikan modul hanya JavaScript murni (bukan addon native) |
 | Dev server hanya menampilkan `127.0.0.1` / tidak bisa dibuka dari HP lain | menyalakan **CORS** tidak membuka akses LAN. Pilih **Jaringan lokal (0.0.0.0)** di **Alamat bind** atau tekan **Buka ke jaringan lokal** di kartu status, pastikan HP dan perangkat lain di Wi-Fi yang sama, lalu buka URL IP HP yang muncul di kartu status. Cek juga firewall/router |
 | Gagal memindahkan: "Nama sudah dipakai di folder tujuan" | ganti nama dulu lewat **Ganti nama**, atau pakai **Salin ke…** yang otomatis memberi akhiran unik `(1)`, `(2)`, dst. |
 | Proxy dev server menghasilkan 502 | pastikan URL target benar, backend hidup, dan target bisa diakses dari HP (untuk backend di komputer, jangan bind ke `127.0.0.1` komputer) |

@@ -257,7 +257,11 @@ Future<NodeLaunchPlan> buildNodeLaunchPlan({
   }
 
   final host = _resolveNodeHost(config);
-  final args = parseNodeArgs(config.nodeArgs);
+  final parsedArgs = parseNodeArgs(config.nodeArgs);
+  final args = <String>[
+    if (config.nodeCompatMode && !parsedArgs.contains('--jitless')) '--jitless',
+    ...parsedArgs,
+  ];
   final environment = <String, String>{
     'PORT': '$port',
     'HOST': host,

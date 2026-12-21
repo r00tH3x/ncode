@@ -71,5 +71,18 @@ void main() {
       expect(templateById('html')?.name, isNotNull);
       expect(templateById('tidak-ada'), isNull);
     });
+
+    test('template Node memakai modul bawaan tanpa dependensi npm', () {
+      final template = templateById('node');
+      expect(template, isNotNull);
+      final files = <String, String>{
+        for (final file in template!.files) file.path: file.content,
+      };
+      expect(files['server.js'], contains('node:http'));
+      expect(files['server.js'], isNot(contains('express')));
+      expect(files['package.json'], isNot(contains('dependencies')));
+      expect(files['server.js'], contains('process.env.PORT'));
+      expect(files['server.js'], contains('process.env.HOST'));
+    });
   });
 }
