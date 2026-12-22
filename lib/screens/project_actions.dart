@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/dev_server_config.dart';
 import '../core/file_utils.dart';
 import '../core/i18n.dart';
+import '../services/dev_server_service.dart';
 import '../services/project_io_service.dart';
 import '../services/template_service.dart';
 import '../services/workspace_service.dart';
@@ -24,14 +26,49 @@ Future<void> newProjectFromTemplate(BuildContext context) async {
     if (!context.mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          context.tr('Folder "{name}" dibuat dari template', {
-            'name': baseNameOf(path),
-          }),
+    final folder = baseNameOf(path);
+    String? serverProfile;
+    final devServer = template.devServer;
+    final workspaceId = workspace.activeId;
+    if (devServer != null && workspaceId != null) {
+      final service = context.read<DevServerService>();
+      final profiles = service.projectProfiles(workspaceId);
+      final profileId = 'template-${template.id}';
+      final profile = DevServerProfile(
+        id: profileId,
+        name: template.name,
+        config: DevServerConfig(
+          root: folder,
+          port: devServer.port,
+          runtime: DevServerRuntime.node,
+          nodeEntry: devServer.nodeEntry,
         ),
-      ),
+      );
+      try {
+        await service.saveProjectProfiles(
+          workspaceId,
+          profiles.upsert(profile).withActive(profileId),
+        );
+        serverProfile = template.name;
+      } catch (_) {
+        // Template tetap terpakai walau profil Dev Server gagal disimpan.
+      }
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final message = serverProfile == null
+        ? context.tr('Folder "{name}" dibuat dari template', {'name': folder})
+        : context.tr(
+            'Folder "{folder}" dibuat. Profil Dev Server "{profile}" aktif; '
+            'buka Dev Server lalu tekan Mulai server.',
+            <String, Object?>{
+              'folder': folder,
+              'profile': serverProfile,
+            },
+          );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
     );
   } catch (error) {
     if (!context.mounted) {

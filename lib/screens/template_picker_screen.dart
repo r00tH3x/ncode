@@ -92,6 +92,8 @@ IconData templateIcon(String name) {
       return Icons.terminal;
     case 'dns':
       return Icons.dns_outlined;
+    case 'storage':
+      return Icons.storage_outlined;
     case 'phone_android':
       return Icons.phone_android;
     case 'code':

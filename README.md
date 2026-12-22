@@ -187,6 +187,16 @@ Server, or ZIP extraction. Files stay on your device; the
   selalu dibuat baru, start yang bersamaan dengan proses lama yang sedang
   berhenti ditunda/diulang otomatis, dan UI memulihkan diri bila layanan
   terlambat hidup.
+- **Template Web CRUD Node.js + SQLite (v1.46.7)** — template siap coba untuk
+  menguji **Dynamic Dev Server** dan **SQLite Studio** sekaligus. Isinya
+  server Node.js tanpa dependensi (`node:http`), REST API `/api/catatan`, UI
+  CRUD responsif, penyimpanan `data/catatan.json`, serta database
+  `database/catatan.db` + `schema.sql` yang bisa langsung dibuka di SQLite
+  Studio. Saat template dipakai, Ncode otomatis membuat dan mengaktifkan
+  profil Dev Server (runtime Node.js, entry `server.js`, folder proyek
+  template), jadi cukup buka **Dev Server → Mulai server**. Node.js 18
+  bawaan belum punya `node:sqlite`, jadi CRUD memakai JSON; database SQLite
+  disediakan untuk latihan SQL. Tidak perlu `npm install` dan tetap offline.
 - **SQLite Studio** — buka file `.db`/`.sqlite`/`.sqlite3` di dalam proyek,
   impor database dari penyimpanan HP, atau buat database baru. Jelajah tabel
   dan view dengan paginasi, jalankan banyak perintah SQL sekaligus di tab
@@ -511,7 +521,11 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
   peringatan. File yang sedang terbuka disimpan dulu, lalu dimuat ulang dari
   disk agar isinya tidak menimpa hasil penggantian.
 - **Proyek dari template** — **Pengaturan → Workspace → Proyek dari
-  template**; pilih template; folder baru dibuat di workspace.
+  template**; pilih template; folder baru dibuat di workspace. Template
+  **Web CRUD Node.js + SQLite** langsung membuat profil Dev Server Node.js
+  yang aktif, jadi setelah folder dibuat cukup buka **Dev Server → Mulai
+  server**. Template ini juga menyertakan database SQLite contoh untuk
+  **SQLite Studio**.
 - **Snippet saya** — **Pengaturan → Alat proyek → Snippet saya** untuk
   menambah, mengedit, atau menghapus snippet. Contoh: kata kunci `logx`, isi
   `console.log($0);`.
@@ -718,7 +732,11 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
   karena Ncode mengisi `PORT`, `HOST`, `NODE_ENV=development`, dan `NCODE=1`.
   Pastikan `node_modules` sudah ada di proyek — Ncode tidak menjalankan `npm
   install` di HP. Template bawaan **Server HTTP Node.js** hanya memakai modul
-  `node:http` sehingga bisa langsung dijalankan tanpa dependensi. Opsi khusus
+  `node:http` sehingga bisa langsung dijalankan tanpa dependensi. Template
+  **Web CRUD Node.js + SQLite** menambahkan UI CRUD + REST API dan otomatis
+  menyiapkan profil Dev Server; database SQLite contohnya dibuka lewat
+  **SQLite Studio**, bukan dari dalam Node (Node.js 18 belum punya
+  `node:sqlite`). Opsi khusus
   file statis (fallback SPA, CORS, Basic auth, HTTPS, reverse proxy) tidak
   dipakai di mode ini. Tab **Log** berubah menjadi konsol Node (stdout/stderr);
   stdout/stderr ditulis langsung ke file log sehingga pesan error terakhir tetap
@@ -1414,6 +1432,8 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | `Gagal menjalankan Node.js: ... process is bad` | proses `:node` sempat crash sebelum v1.46.1; perbarui ke versi terbaru (argumen `argv` kontigu, log langsung ke file, dan pencatatan crash native sejak v1.46.2). Jika masih muncul, tutup paksa Ncode atau restart HP lalu mulai lagi, dan periksa tab **Log** |
 | Node.js berhenti dengan kode atau tanpa kode keluar | buka tab **Log** untuk melihat stdout/stderr dan kode keluar. Cek `node_modules` sudah ada, hindari `child_process`/`cluster`/addon native, dan pastikan aplikasi membaca `process.env.PORT`/`process.env.HOST`. Jika log menampilkan `Node.js crash: sinyal ...` atau Node langsung berhenti, coba aktifkan **Mode kompatibilitas (tanpa JIT)** di profil Node |
 | Node.js tidak bisa `require`/`import` modul | Ncode tidak menjalankan `npm install` di HP. Gunakan modul bawaan Node (mis. `node:http` seperti template **Server HTTP Node.js**), atau salin folder `node_modules` dari PC dan pastikan modul hanya JavaScript murni (bukan addon native) |
+| Template **Web CRUD Node.js + SQLite** tidak jalan setelah dibuat | buka **Dev Server**, pilih profil **Web CRUD Node.js + SQLite**, pastikan **Jenis server → Node.js tertanam**, **Folder kerja** = nama folder template, dan **Entry Node** `server.js`, lalu **Mulai server**. Profil ini biasanya sudah dibuat otomatis; kalau belum ada, buat profil baru dengan pengaturan tersebut |
+| CRUD template berjalan, tetapi perubahan tidak terlihat di SQLite Studio | memang dua penyimpanan berbeda. CRUD menyimpan ke `data/catatan.json`; `database/catatan.db` adalah database contoh terpisah untuk latihan SQL di SQLite Studio. Node.js 18 bawaan belum punya `node:sqlite`, jadi CRUD tidak menulis ke file `.db` |
 | Pesan "Layanan Node.js tidak merespons" padahal notifikasi Dev Server masih muncul dan halaman di browser tetap jalan | mulai v1.46.3 status proses `:node` disinkronkan dan dipulihkan otomatis; perbarui APK. Jika layanan benar-benar tidak mulai (tidak ada notifikasi), buka **Pengaturan baterai → Ncode → Tanpa batasan / Izinkan aktivitas latar belakang**, lalu tekan **Mulai server** lagi |
 | Setelah **Hentikan** lalu **Mulai server** langsung gagal/tidak merespons | mulai v1.46.4 proses `:node` lama ditunggu selesai sebelum start baru, intent start diulang otomatis, dan UI memantau pemulihan hingga layanan hidup; perbarui APK dan coba lagi tanpa menunggu |
 | Dev server hanya menampilkan `127.0.0.1` / tidak bisa dibuka dari HP lain | menyalakan **CORS** tidak membuka akses LAN. Pilih **Jaringan lokal (0.0.0.0)** di **Alamat bind** atau tekan **Buka ke jaringan lokal** di kartu status, pastikan HP dan perangkat lain di Wi-Fi yang sama, lalu buka URL IP HP yang muncul di kartu status. Cek juga firewall/router |

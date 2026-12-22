@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ncode/services/project_search_service.dart';
 import 'package:ncode/services/template_service.dart';
@@ -83,6 +85,31 @@ void main() {
       expect(files['package.json'], isNot(contains('dependencies')));
       expect(files['server.js'], contains('process.env.PORT'));
       expect(files['server.js'], contains('process.env.HOST'));
+    });
+
+    test('template CRUD menyiapkan server Node dan database SQLite', () {
+      final template = templateById('crud');
+      expect(template, isNotNull);
+      final files = <String, String>{
+        for (final file in template!.files) file.path: file.content,
+      };
+
+      expect(template.devServer?.nodeEntry, 'server.js');
+      expect(template.devServer?.port, 8080);
+      expect(files['server.js'], contains('node:http'));
+      expect(files['server.js'], isNot(contains('node:sqlite')));
+      expect(files['server.js'], isNot(contains('express')));
+      expect(files['public/index.html'], contains('Catatan Ncode'));
+      expect(files['public/app.js'], contains('/api/catatan'));
+      expect(files['data/catatan.json'], contains('Coba template CRUD Ncode'));
+      expect(files['database/schema.sql'], contains('CREATE TABLE'));
+
+      final database = template.files.singleWhere(
+        (file) => file.path == 'database/catatan.db',
+      );
+      expect(database.bytesBase64, isNotNull);
+      final bytes = base64Decode(database.bytesBase64!);
+      expect(String.fromCharCodes(bytes.take(15)), 'SQLite format 3');
     });
   });
 }

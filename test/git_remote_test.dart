@@ -1728,7 +1728,7 @@ void main() {
       final targetParts = targetHeaders.single.split('|');
       expect(targetParts[0], 'null');
       expect(targetParts[1], 'null');
-      expect(targetParts[2], contains('Ncode/1.46.6'));
+      expect(targetParts[2], contains('Ncode/1.46.7'));
       // Redirect di host yang sama tetap membawa header aksi.
       expect(originSameHeaders, <String>['Bearer signed-2|token-2']);
       expect(errors, isEmpty);

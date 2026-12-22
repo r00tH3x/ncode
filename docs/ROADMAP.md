@@ -6,9 +6,18 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.46.6)
+## 1. Status sekarang (v1.46.7)
 
 Sudah jalan di source:
+
+- **Template CRUD + profil Dev Server otomatis (v1.46.7)**: template
+  **Web CRUD Node.js + SQLite** membuat server `node:http` tanpa dependensi,
+  REST API `/api/catatan`, UI CRUD responsif, data `data/catatan.json`, serta
+  `database/catatan.db` + `schema.sql` untuk SQLite Studio. Setelah folder
+  template dibuat, Ncode menambahkan profil Dev Server Node.js (entry
+  `server.js`, root folder template) dan mengaktifkannya, sehingga pengguna
+  tinggal menekan **Mulai server**. Node.js 18 belum punya `node:sqlite`;
+  CRUD memakai JSON, database SQLite dipakai untuk latihan SQL.
 
 - **FTP / FTPS / WebDAV client (v1.46.6)**: klien murni Dart tanpa dependensi
   baru untuk FTP (PASV/EPSV, MLSD + fallback LIST, RETR/STOR/MKD/RMD/DELE/
@@ -135,7 +144,7 @@ Sudah jalan di source:
 - **quick open** cari nama file dengan fuzzy matching,
 - **pencarian teks seluruh proyek** (case-sensitive + regex, hasil per file),
 - **template proyek** (HTML, landing page, Markdown, Python, Server HTTP
-  Node.js, Flutter),
+  Node.js, Web CRUD Node.js + SQLite, Flutter),
 - **riwayat file lokal** (snapshot otomatis + pemulihan + diff),
 - **impor file / folder / ZIP** dan **ekspor ZIP** + dialog berbagi,
 - **preview Markdown** yang dirender,
@@ -465,6 +474,8 @@ diselesaikan manual (v1.28).
 - [x] WebSocket proxy dua arah untuk aturan reverse proxy (v1.46.5)
 - [x] FTP/FTPS/WebDAV client dengan browser remote dan transfer manual
       (v1.46.6)
+- [x] Template Web CRUD Node.js + SQLite dengan profil Dev Server otomatis
+      dan database contoh untuk SQLite Studio (v1.46.7)
 - [ ] PHP/MySQL/SSH server (milestone berikutnya)
 
 ### v1.23 — Edit file remote langsung (selesai)
@@ -974,7 +985,10 @@ memakainya.
     menunggu proses lama benar-benar berhenti, mengulang start yang hilang,
     dan memulihkan UI bila layanan mulai terlambat. v1.46.5 menambahkan
     WebSocket proxy dua arah di reverse proxy Dev Server. v1.46.6 menambahkan
-    klien FTP/FTPS/WebDAV dengan browser remote dan transfer manual.
+    klien FTP/FTPS/WebDAV dengan browser remote dan transfer manual. v1.46.7
+    menambahkan template Web CRUD Node.js + SQLite yang otomatis menyiapkan
+    profil Dev Server Node.js dan menyertakan database contoh untuk SQLite
+    Studio.
 42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -991,7 +1005,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.46.6+72` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.46.7+73` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
