@@ -529,6 +529,95 @@ void main() {
       expect(response.text, contains('Bad gateway'));
     });
 
+    test('reverse proxy meneruskan WebSocket dua arah', () async {
+      final logs = <DevServerLogEntry>[];
+      final seen = <String>[];
+      final target = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      target.listen((request) async {
+        if (!WebSocketTransformer.isUpgradeRequest(request)) {
+          request.response.statusCode = HttpStatus.notFound;
+          await request.response.close();
+          return;
+        }
+        seen.add(
+          '${request.uri} '
+          'proto=${request.headers.value('sec-websocket-protocol')} '
+          'x-test=${request.headers.value('x-test')} '
+          'cookie=${request.headers.value('cookie')} '
+          'xff=${request.headers.value('x-forwarded-for')}',
+        );
+        if ((request.headers.value('sec-websocket-protocol') ?? '')
+            .contains('chat')) {
+          request.response.headers.set('Sec-WebSocket-Protocol', 'chat');
+        }
+        final socket = await WebSocketTransformer.upgrade(request);
+        socket.listen((data) {
+          socket.add('echo:$data');
+        });
+      });
+      _addCleanup(() async {
+        await target.close(force: true);
+      });
+
+      final started = await startServer(
+        config: DevServerConfig(
+          proxies: <DevServerProxyRule>[
+            DevServerProxyRule(
+              id: 'ws',
+              prefix: '/ws',
+              target: 'http://127.0.0.1:${target.port}',
+            ),
+          ],
+        ),
+        logs: logs,
+      );
+      final socket = await WebSocket.connect(
+        'ws://127.0.0.1:${started.server.port}/ws/socket?token=1',
+        protocols: <String>['chat'],
+        headers: <String, String>{
+          'x-test': 'ws',
+          'cookie': 'sesi=abc',
+        },
+      );
+      _addCleanup(() async {
+        await socket.close();
+      });
+      expect(socket.protocol, 'chat');
+      socket.add('halo');
+      final reply = await socket.first;
+      expect(reply, 'echo:halo');
+      expect(seen.single, contains('/socket?token=1'));
+      expect(seen.single, contains('proto=chat'));
+      expect(seen.single, contains('x-test=ws'));
+      expect(seen.single, contains('cookie=sesi=abc'));
+      expect(seen.single, contains('xff=127.0.0.1'));
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(logs, hasLength(1));
+      expect(logs.single.statusCode, 101);
+      expect(logs.single.path, '/ws/socket');
+      expect(logs.single.query, 'token=1');
+      expect(logs.single.proxiedTo, startsWith('ws://'));
+      expect(logs.single.proxiedTo, contains('/socket?token=1'));
+    });
+
+    test('WebSocket tanpa aturan proxy ditolak 404', () async {
+      final started = await startServer();
+      final client = started.client;
+      final request = await client.getUrl(
+        Uri.parse('${started.base}/socket'),
+      );
+      request.headers.set('connection', 'Upgrade');
+      request.headers.set('upgrade', 'websocket');
+      request.headers.set('sec-websocket-version', '13');
+      request.headers.set(
+        'sec-websocket-key',
+        base64Encode(List<int>.filled(16, 7)),
+      );
+      final response = await request.close();
+      await response.drain<void>();
+      expect(response.statusCode, 404);
+    });
+
     test('log request mencatat method, status, ukuran, remote, dan proxy',
         () async {
       final logs = <DevServerLogEntry>[];

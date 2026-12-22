@@ -93,6 +93,7 @@ class DevServer {
 
   HttpServer? _httpServer;
   HttpClient? _proxyClient;
+  final Set<WebSocket> _webSockets = <WebSocket>{};
   String? _staticRootPath;
   String? _resolvedStaticRoot;
   int _logSequence = 0;
@@ -231,7 +232,13 @@ class DevServer {
       ..autoUncompress = false;
 
     server.listen(
-      _handleRequest,
+      (request) {
+        if (WebSocketTransformer.isUpgradeRequest(request)) {
+          unawaited(_handleWebSocket(request));
+        } else {
+          unawaited(_handleRequest(request));
+        }
+      },
       onError: (Object _) {
         // Koneksi klien yang diputus bukan error fatal bagi server.
       },
@@ -246,6 +253,14 @@ class DevServer {
     _proxyClient = null;
     _staticRootPath = null;
     _resolvedStaticRoot = null;
+    for (final socket in _webSockets.toList()) {
+      try {
+        await socket.close(WebSocketStatus.goingAway, 'Server dihentikan');
+      } catch (_) {
+        // Koneksi mungkin sudah tertutup.
+      }
+    }
+    _webSockets.clear();
     if (client != null) {
       try {
         client.close(force: true);
@@ -412,26 +427,261 @@ class DevServer {
     } catch (error) {
       reply = await _safeServerError(request.response, error);
     } finally {
-      stopwatch.stop();
-      final entry = DevServerLogEntry(
-        id: 'log-${DateTime.now().microsecondsSinceEpoch}-${_logSequence++}',
-        timestamp: DateTime.now(),
+      _emitLog(
+        stopwatch: stopwatch,
         method: method,
-        path: path.isEmpty ? '/' : path,
+        path: path,
         query: request.uri.query,
         statusCode: reply.status,
-        durationMs: stopwatch.elapsedMilliseconds,
         bytesSent: reply.bytes,
-        remoteAddress: remote,
+        remote: remote,
         userAgent: _firstHeader(request.headers, HttpHeaders.userAgentHeader),
         proxiedTo: proxiedTo,
       );
+    }
+  }
+
+  void _emitLog({
+    required Stopwatch stopwatch,
+    required String method,
+    required String path,
+    required String query,
+    required int statusCode,
+    required int bytesSent,
+    required String remote,
+    String? userAgent,
+    String? proxiedTo,
+  }) {
+    stopwatch.stop();
+    final entry = DevServerLogEntry(
+      id: 'log-${DateTime.now().microsecondsSinceEpoch}-${_logSequence++}',
+      timestamp: DateTime.now(),
+      method: method,
+      path: path.isEmpty ? '/' : path,
+      query: query,
+      statusCode: statusCode,
+      durationMs: stopwatch.elapsedMilliseconds,
+      bytesSent: bytesSent,
+      remoteAddress: remote,
+      userAgent: userAgent,
+      proxiedTo: proxiedTo,
+    );
+    try {
+      onLog?.call(entry);
+    } catch (_) {
+      // Jangan biarkan listener log mematikan respons.
+    }
+  }
+
+  Future<void> _handleWebSocket(HttpRequest request) async {
+    final stopwatch = Stopwatch()..start();
+    final method = request.method.toUpperCase();
+    final remote = request.connectionInfo?.remoteAddress.address ?? '-';
+    final path = _decodePath(request.uri.path);
+    var statusCode = HttpStatus.badRequest;
+    String? proxiedTo;
+    WebSocket? upstream;
+    WebSocket? client;
+    try {
+      if (method != 'GET') {
+        await _sendText(
+          request.response,
+          HttpStatus.badRequest,
+          '400 - Bad request',
+        );
+        return;
+      }
+      if (config.authEnabled && !_isAuthorized(request)) {
+        await _sendText(
+          request.response,
+          HttpStatus.unauthorized,
+          '401 - Unauthorized',
+          headers: <String, String>{
+            HttpHeaders.wwwAuthenticateHeader: 'Basic realm="Ncode Dev Server"',
+          },
+        );
+        statusCode = HttpStatus.unauthorized;
+        return;
+      }
+      final rule = _matchProxyRule(path);
+      if (rule == null) {
+        await _sendText(
+          request.response,
+          HttpStatus.notFound,
+          '404 - WebSocket proxy is not configured for this path',
+        );
+        statusCode = HttpStatus.notFound;
+        return;
+      }
+      final target = _buildWebSocketUri(rule, path, request.uri);
+      proxiedTo = target.toString();
+      final protocols = _webSocketProtocols(request);
       try {
-        onLog?.call(entry);
-      } catch (_) {
-        // Jangan biarkan listener log mematikan respons.
+        upstream = await WebSocket.connect(
+          target.toString(),
+          protocols: protocols.isEmpty ? null : protocols,
+          headers: _webSocketForwardHeaders(request, remote),
+        );
+      } catch (error) {
+        await _sendText(
+          request.response,
+          HttpStatus.badGateway,
+          '502 - Bad gateway: $error',
+        );
+        statusCode = HttpStatus.badGateway;
+        return;
+      }
+      final selectedProtocol = upstream.protocol;
+      if (selectedProtocol != null && selectedProtocol.isNotEmpty) {
+        request.response.headers.set(
+          'Sec-WebSocket-Protocol',
+          selectedProtocol,
+        );
+      }
+      client = await WebSocketTransformer.upgrade(request);
+      _webSockets.add(client);
+      _webSockets.add(upstream);
+      statusCode = HttpStatus.switchingProtocols;
+      _emitLog(
+        stopwatch: stopwatch,
+        method: method,
+        path: path,
+        query: request.uri.query,
+        statusCode: statusCode,
+        bytesSent: 0,
+        remote: remote,
+        userAgent: _firstHeader(request.headers, HttpHeaders.userAgentHeader),
+        proxiedTo: proxiedTo,
+      );
+      await _relayWebSocket(client, upstream);
+    } catch (_) {
+      // Koneksi terputus di tengah handshake/relay; tidak fatal.
+    } finally {
+      if (client == null) {
+        try {
+          await request.response.close();
+        } catch (_) {
+          // Respons mungkin sudah dikirim.
+        }
+        if (upstream != null) {
+          try {
+            await upstream.close();
+          } catch (_) {
+            // Target mungkin sudah menutup koneksi.
+          }
+        }
+      }
+      if (client != null) {
+        _webSockets.remove(client);
+      }
+      if (upstream != null) {
+        _webSockets.remove(upstream);
+      }
+      if (statusCode != HttpStatus.switchingProtocols) {
+        _emitLog(
+          stopwatch: stopwatch,
+          method: method,
+          path: path,
+          query: request.uri.query,
+          statusCode: statusCode,
+          bytesSent: 0,
+          remote: remote,
+          userAgent: _firstHeader(request.headers, HttpHeaders.userAgentHeader),
+          proxiedTo: proxiedTo,
+        );
       }
     }
+  }
+
+  Future<void> _relayWebSocket(WebSocket client, WebSocket upstream) async {
+    Future<void> pump(WebSocket source, WebSocket target) async {
+      try {
+        await for (final data in source) {
+          if (data is String) {
+            target.add(data);
+          } else if (data is List<int>) {
+            target.add(data);
+          }
+        }
+        final code = source.closeCode;
+        if (code == null || code == WebSocketStatus.noStatusReceived) {
+          await target.close();
+        } else {
+          await target.close(code, source.closeReason);
+        }
+      } catch (_) {
+        try {
+          await target.close();
+        } catch (_) {
+          // Target mungkin sudah tertutup.
+        }
+      }
+    }
+
+    await Future.wait(<Future<void>>[
+      pump(client, upstream),
+      pump(upstream, client),
+    ]);
+  }
+
+  Uri _buildWebSocketUri(
+    DevServerProxyRule rule,
+    String path,
+    Uri originalUri,
+  ) {
+    final http = _buildProxyUri(rule, path, originalUri);
+    return http.replace(scheme: http.scheme == 'https' ? 'wss' : 'ws');
+  }
+
+  List<String> _webSocketProtocols(HttpRequest request) {
+    final raw = _firstHeader(request.headers, 'sec-websocket-protocol');
+    if (raw == null || raw.trim().isEmpty) {
+      return const <String>[];
+    }
+    return raw
+        .split(',')
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  Map<String, String> _webSocketForwardHeaders(
+    HttpRequest request,
+    String remote,
+  ) {
+    const excluded = <String>{
+      'connection',
+      'keep-alive',
+      'proxy-authenticate',
+      'proxy-authorization',
+      'proxy-connection',
+      'te',
+      'trailer',
+      'transfer-encoding',
+      'upgrade',
+      'host',
+      'content-length',
+      'sec-websocket-key',
+      'sec-websocket-version',
+      'sec-websocket-extensions',
+      'sec-websocket-protocol',
+      'sec-websocket-accept',
+    };
+    final headers = <String, String>{};
+    request.headers.forEach((name, values) {
+      final lower = name.toLowerCase();
+      if (excluded.contains(lower) || values.isEmpty) {
+        return;
+      }
+      headers[lower] = values.join(lower == 'cookie' ? '; ' : ', ');
+    });
+    headers['x-forwarded-for'] = remote;
+    headers['x-forwarded-proto'] = scheme;
+    final hostHeader = _firstHeader(request.headers, HttpHeaders.hostHeader);
+    if (hostHeader != null && hostHeader.isNotEmpty) {
+      headers['x-forwarded-host'] = hostHeader;
+    }
+    return headers;
   }
 
   bool _isAuthorized(HttpRequest request) {

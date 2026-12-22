@@ -153,8 +153,9 @@ Server, or ZIP extraction. Files stay on your device; the
   rahasia environment dan header Authorization disamarkan.
 - **Dynamic Dev Server** — jalankan proyek web langsung dari HP: serve file
   statis dengan MIME lengkap, redirect folder, **fallback SPA** untuk
-  React/Vue, **CORS**, **Basic auth**, **reverse proxy** per prefix (mis.
-  `/api` → server Express), **HTTPS lokal** dengan sertifikat PEM sendiri, dan
+  React/Vue, **CORS**, **Basic auth**, **reverse proxy HTTP/WebSocket** per
+  prefix (mis. `/api` → server Express, `/ws` → server HMR/socket),
+  **HTTPS lokal** dengan sertifikat PEM sendiri, dan
   **log request real-time** (status, durasi, ukuran, remote, target proxy).
   Profil server disimpan per proyek — tambah, duplikat, ganti nama, atau
   hapus profil. **Foreground service Android + notifikasi** menjaga server
@@ -680,7 +681,10 @@ pengaturan, tutup semua tab). Alat proyek dan aksi proyek pindah ke
      membuat `/api/users` diteruskan sebagai `/users`; kalau dimatikan,
      path `/api/users` dipertahankan. Aturan dengan prefix paling spesifik
      menang. Header `X-Forwarded-For`, `X-Forwarded-Proto`, dan
-     `X-Forwarded-Host` ikut dikirim.
+     `X-Forwarded-Host` ikut dikirim. Upgrade **WebSocket** (`ws://`/`wss://`)
+     pada prefix yang cocok juga diteruskan dua arah, termasuk subprotocol,
+     query, cookie, dan header non-hop-by-hop; target `http` menjadi `ws` dan
+     target `https` menjadi `wss`.
   5. **HTTPS lokal (opsional)**: isi path sertifikat dan private key PEM
      relatif terhadap folder proyek (mis. `certs/dev-cert.pem` dan
      `certs/dev-key.pem`). Biarkan kosong untuk HTTP biasa. Ncode tidak
@@ -1304,8 +1308,9 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   arahkan reverse proxy ke sana. Node tertanam memakai nodejs-mobile 18.20.4:
   `child_process`, `cluster`, `intl`/ICU, debugger V8, dan addon native tidak
   didukung, dan `node_modules` harus sudah ada di proyek. Runtime Node
-  menambah ukuran APK puluhan MB per ABI. WebSocket upgrade, rewrite path
-  lanjutan, dan proxy authentication belum didukung. HTTPS membutuhkan file
+  menambah ukuran APK puluhan MB per ABI. Upgrade WebSocket diteruskan untuk
+  aturan proxy yang cocok (subprotocol dinegosiasikan), tetapi rewrite path
+  lanjutan dan verifikasi sertifikat target kustom belum didukung. HTTPS membutuhkan file
   sertifikat dan private key PEM milik pengguna (tidak ada pembuatan
   sertifikat otomatis). Password Basic auth disimpan di preferensi privat
   aplikasi, belum di keystore. Foreground service bisa dihentikan sistem pada

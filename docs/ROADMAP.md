@@ -6,9 +6,16 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.46.4)
+## 1. Status sekarang (v1.46.5)
 
 Sudah jalan di source:
+
+- **WebSocket proxy (v1.46.5)**: aturan reverse proxy Dev Server kini ikut
+  meneruskan upgrade WebSocket dua arah ke target (http→ws, https→wss),
+  termasuk query, subprotocol, cookie, dan header non-hop-by-hop, dengan
+  `X-Forwarded-For`/`Proto`/`Host`; Basic auth tetap berlaku, koneksi ditutup
+  saat server dihentikan, dan log mencatat status `101` serta target `ws`.
+  Tanpa aturan proxy yang cocok, upgrade ditolak `404`.
 
 - **Perbaikan v1.46.4**: stop lalu start ulang Node.js kini bersih. Proses
   `:node` selalu dimatikan dan dibuat baru (tidak memanggil `node::Start`
@@ -445,7 +452,8 @@ diselesaikan manual (v1.28).
       tidak membatalkan seluruh layar
 - [x] Deteksi file kode berat (baris banyak/baris raksasa) untuk mode editor
       ringan dan penampil halaman
-- [ ] PHP/MySQL/SSH server dan WebSocket proxy (milestone berikutnya)
+- [x] WebSocket proxy dua arah untuk aturan reverse proxy (v1.46.5)
+- [ ] PHP/MySQL/SSH server (milestone berikutnya)
 
 ### v1.23 — Edit file remote langsung (selesai)
 - [x] Buka file teks SFTP di editor tanpa unduh manual; salinan cermin disimpan
@@ -952,7 +960,8 @@ memakainya.
     dan batas waktu start yang lebih toleran terhadap optimasi baterai.
     Perbaikan v1.46.4: restart setelah stop memakai proses `:node` baru,
     menunggu proses lama benar-benar berhenti, mengulang start yang hilang,
-    dan memulihkan UI bila layanan mulai terlambat.
+    dan memulihkan UI bila layanan mulai terlambat. v1.46.5 menambahkan
+    WebSocket proxy dua arah di reverse proxy Dev Server.
 42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -969,7 +978,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.46.4+70` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.46.5+71` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

@@ -806,7 +806,8 @@ class _DevServerScreenState extends State<DevServerScreen> {
           Text(
             context.tr(
               'Teruskan prefix path tertentu ke backend lain, misalnya /api ke '
-              'server Express di port 3000.',
+              'server Express di port 3000. Upgrade WebSocket (ws/wss) juga '
+              'ikut diteruskan.',
             ),
             style: TextStyle(
               fontSize: 12,
@@ -1230,7 +1231,7 @@ class _DevServerScreenState extends State<DevServerScreen> {
                   )
                 : context.tr(
                     'Server statis menyajikan file dan mendukung fallback '
-                    'SPA, proxy, CORS, Basic auth, dan HTTPS.',
+                    'SPA, proxy HTTP/WebSocket, CORS, Basic auth, dan HTTPS.',
                   ),
             helperMaxLines: 3,
             border: const OutlineInputBorder(),

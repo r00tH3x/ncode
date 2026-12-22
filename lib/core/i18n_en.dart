@@ -866,6 +866,8 @@ const Map<String, String> kEnglishText = <String, String>{
   '{count} baris log terbaru': '{count} latest log lines',
   'Server statis menyajikan file dan mendukung fallback SPA, proxy, CORS, Basic auth, dan HTTPS.':
       'The static server serves files and supports SPA fallback, proxy, CORS, Basic auth, and HTTPS.',
+  'Server statis menyajikan file dan mendukung fallback SPA, proxy HTTP/WebSocket, CORS, Basic auth, dan HTTPS.':
+      'The static server serves files and supports SPA fallback, HTTP/WebSocket proxy, CORS, Basic auth, and HTTPS.',
   'Semua log disalin': 'All logs copied',
   'Salin semua': 'Copy all',
   'Runtime Node.js tidak tersedia untuk perangkat ini':
@@ -1003,6 +1005,8 @@ const Map<String, String> kEnglishText = <String, String>{
   'Terjadi kesalahan: {error}': 'Something went wrong: {error}',
   'Teruskan prefix path tertentu ke backend lain, misalnya /api ke server Express di port 3000.':
       'Forward a path prefix to another backend, for example /api to an Express server on port 3000.',
+  'Teruskan prefix path tertentu ke backend lain, misalnya /api ke server Express di port 3000. Upgrade WebSocket (ws/wss) juga ikut diteruskan.':
+      'Forward a path prefix to another backend, for example /api to an Express server on port 3000. WebSocket upgrades (ws/wss) are forwarded too.',
   'Tetap mulai': 'Start anyway',
   'URL disalin': 'URL copied',
   'URL target': 'Target URL',
