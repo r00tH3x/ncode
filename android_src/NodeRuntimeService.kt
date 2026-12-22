@@ -31,7 +31,9 @@ class NodeRuntimeService : Service() {
     private var nodeThread: Thread? = null
 
     @Volatile
-    private var nodeFinished = false
+    private var stopping = false
+
+    private var nodeEverStarted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,24 +53,35 @@ class NodeRuntimeService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                NodeRuntimeFiles.writeStatus(
-                    this,
-                    mapOf(
-                        "state" to "stopped",
-                        "pid" to "",
-                        "exitCode" to "",
-                        "error" to "",
-                    ),
-                )
+                stopping = true
+                NodeRuntimeFiles.mutateStatus(this) { status ->
+                    // Jangan timpa permintaan start baru yang datang
+                    // berbarengan dengan proses lama yang sedang berhenti.
+                    if (status["state"] == "starting") {
+                        return@mutateStatus false
+                    }
+                    status["state"] = "stopped"
+                    status["pid"] = ""
+                    status["exitCode"] = ""
+                    status["error"] = ""
+                    true
+                }
                 stopForegroundCompat()
                 stopSelf()
                 Handler(Looper.getMainLooper()).postDelayed(
                     { Process.killProcess(Process.myPid()) },
-                    150,
+                    250,
                 )
                 return START_NOT_STICKY
             }
             ACTION_START -> {
+                if (stopping) {
+                    NodeRuntimeFiles.appendLog(
+                        this,
+                        "[ncode] start ignored; service is stopping\n",
+                    )
+                    return START_NOT_STICKY
+                }
                 if (nodeThread != null) {
                     // Permintaan start ganda saat :node masih berjalan:
                     // jangan biarkan status tertahan di "starting".
@@ -87,7 +100,7 @@ class NodeRuntimeService : Service() {
                     )
                     return START_NOT_STICKY
                 }
-                nodeFinished = false
+                nodeEverStarted = true
                 val cwd = intent.getStringExtra(EXTRA_CWD) ?: ""
                 val entry = intent.getStringExtra(EXTRA_ENTRY) ?: ""
                 val args = intent.getStringArrayListExtra(EXTRA_ARGS)
@@ -216,7 +229,6 @@ class NodeRuntimeService : Service() {
                             ),
                         )
                     } finally {
-                        nodeFinished = true
                         Handler(Looper.getMainLooper()).post {
                             stopForegroundCompat()
                             stopSelf()
@@ -252,13 +264,16 @@ class NodeRuntimeService : Service() {
 
     override fun onDestroy() {
         stopForegroundCompat()
-        if (nodeThread != null && !nodeFinished) {
-            // Thread Node tidak bisa dihentikan dengan aman dari Java; matikan
-            // proses :node saja agar proses UI tetap hidup. Jika Node sudah
-            // selesai normal, log & status sudah ditulis sinkron ke file.
+        val shouldKillProcess = nodeEverStarted || nodeThread != null
+        super.onDestroy()
+        if (shouldKillProcess) {
+            // Thread Node/libuv tidak bisa dihentikan dengan aman dari Java.
+            // Selalu matikan proses :node saat layanan berhenti supaya start
+            // berikutnya memakai proses baru yang bersih; node::Start tidak
+            // dirancang dipanggil ulang di proses yang sama. Status dan log
+            // sudah ditulis sinkron ke file sebelum titik ini.
             Process.killProcess(Process.myPid())
         }
-        super.onDestroy()
     }
 
     @Keep

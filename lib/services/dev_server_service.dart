@@ -10,6 +10,24 @@ import '../core/node_runtime.dart';
 import 'dev_server_foreground.dart';
 import 'node_runtime_bridge.dart';
 
+class _NodeStartSnapshot {
+  const _NodeStartSnapshot({
+    required this.workspaceId,
+    required this.projectName,
+    required this.profileName,
+    required this.config,
+    required this.localOrigin,
+    required this.origins,
+  });
+
+  final String workspaceId;
+  final String projectName;
+  final String profileName;
+  final DevServerConfig config;
+  final String localOrigin;
+  final List<String> origins;
+}
+
 /// Menyimpan profil Dev Server per proyek dan mengelola satu server aktif.
 ///
 /// Server bisa berupa file statis Dart atau runtime Node.js tertanam.
@@ -42,7 +60,11 @@ class DevServerService extends ChangeNotifier {
   String? _lastNodeExitMessage;
   Map<String, Object?> _lastNodeExitArgs = const <String, Object?>{};
   Timer? _nodePollTimer;
+  Timer? _nodeRecoveryTimer;
   bool _pollingNode = false;
+  bool _pollingNodeRecovery = false;
+  int _nodeRecoveryTicks = 0;
+  _NodeStartSnapshot? _nodeStartSnapshot;
   bool _starting = false;
   bool _disposed = false;
 
@@ -122,6 +144,7 @@ class DevServerService extends ChangeNotifier {
       return;
     }
     _starting = true;
+    _cancelNodeRecovery();
     _notify();
     try {
       await stop(notify: false);
@@ -158,6 +181,8 @@ class DevServerService extends ChangeNotifier {
     required DevServerProfile profile,
   }) async {
     _logRuntime = DevServerRuntime.staticFiles;
+    _cancelNodeRecovery();
+    _nodeStartSnapshot = null;
     _nodeLogs = const <String>[];
     _lastNodeLogsRaw = '';
     _lastNodeExitMessage = null;
@@ -198,6 +223,8 @@ class DevServerService extends ChangeNotifier {
       projectRoot: projectRoot,
       config: config,
     );
+    _cancelNodeRecovery();
+    _nodeStartSnapshot = null;
     _logRuntime = DevServerRuntime.node;
     _nodeLogs = const <String>[];
     _lastNodeLogsRaw = '';
@@ -225,6 +252,14 @@ class DevServerService extends ChangeNotifier {
     } catch (_) {
       _origins = <String>[plan.localOrigin];
     }
+    _nodeStartSnapshot = _NodeStartSnapshot(
+      workspaceId: workspaceId,
+      projectName: projectName,
+      profileName: profile.name,
+      config: config,
+      localOrigin: plan.localOrigin,
+      origins: List<String>.unmodifiable(_origins),
+    );
     _startNodePolling();
   }
 
@@ -232,6 +267,8 @@ class DevServerService extends ChangeNotifier {
     final server = _server;
     final wasNode = _nodeActive;
     _cancelNodePoll();
+    _cancelNodeRecovery();
+    _nodeStartSnapshot = null;
     _server = null;
     _resetRunningState(clearNodeExit: false);
     if (notify) {
@@ -254,6 +291,8 @@ class DevServerService extends ChangeNotifier {
     final server = _server;
     final wasNode = _nodeActive;
     _cancelNodePoll();
+    _cancelNodeRecovery();
+    _nodeStartSnapshot = null;
     _server = null;
     _nodeActive = false;
     if (server != null) {
@@ -299,6 +338,79 @@ class DevServerService extends ChangeNotifier {
   void _cancelNodePoll() {
     _nodePollTimer?.cancel();
     _nodePollTimer = null;
+  }
+
+  void _cancelNodeRecovery() {
+    _nodeRecoveryTimer?.cancel();
+    _nodeRecoveryTimer = null;
+    _nodeRecoveryTicks = 0;
+  }
+
+  void _startNodeRecovery() {
+    if (_disposed || _nodeStartSnapshot == null) {
+      return;
+    }
+    _cancelNodeRecovery();
+    _nodeRecoveryTimer = Timer.periodic(
+      const Duration(milliseconds: 1500),
+      (_) => unawaited(_pollNodeRecovery()),
+    );
+  }
+
+  Future<void> _pollNodeRecovery() async {
+    if (_pollingNodeRecovery || _disposed || _nodeActive) {
+      return;
+    }
+    final snapshot = _nodeStartSnapshot;
+    if (snapshot == null) {
+      _cancelNodeRecovery();
+      return;
+    }
+    // Polling lokal ringan; berhenti sendiri saat layanan pulih, user
+    // menekan tombol, atau setelah ~10 menit.
+    if (_nodeRecoveryTicks >= 400) {
+      _cancelNodeRecovery();
+      return;
+    }
+    _nodeRecoveryTicks += 1;
+    _pollingNodeRecovery = true;
+    try {
+      final status = await _nodeBridge.status();
+      if (_disposed || _nodeActive) {
+        return;
+      }
+      if (!status.isAlive) {
+        if (status.state != 'error' || status.error != 'service_unresponsive') {
+          _cancelNodeRecovery();
+        }
+        return;
+      }
+      final rawLogs = await _nodeBridge.readLogs();
+      if (_disposed || _nodeActive) {
+        return;
+      }
+      _cancelNodeRecovery();
+      _lastNodeExitMessage = null;
+      _lastNodeExitArgs = const <String, Object?>{};
+      _nodeActive = true;
+      _logRuntime = DevServerRuntime.node;
+      _lastNodeLogsRaw = rawLogs;
+      _nodeLogs = _parseNodeLogs(rawLogs);
+      _runningRuntime = DevServerRuntime.node;
+      _runningConfig = snapshot.config;
+      _runningWorkspaceId = snapshot.workspaceId;
+      _runningProjectName = snapshot.projectName;
+      _runningProfileName = snapshot.profileName;
+      _nodeLocalOrigin = snapshot.localOrigin;
+      _origins = snapshot.origins;
+      _nodeStartSnapshot = null;
+      _startNodePolling();
+      _notify();
+    } catch (_) {
+      // Coba lagi pada tick berikutnya.
+    } finally {
+      _pollingNodeRecovery = false;
+    }
   }
 
   Future<void> _pollNode() async {
@@ -365,13 +477,20 @@ class DevServerService extends ChangeNotifier {
             'Layanan Node.js tidak merespons. Izinkan Ncode berjalan di '
             'latar belakang (hapus optimasi baterai) lalu coba lagi.';
         _lastNodeExitArgs = const <String, Object?>{};
+        // Proses :node bisa saja mulai terlambat (mis. ditunda sistem).
+        // Tetap pantau status supaya UI pulih otomatis saat layanan hidup.
+        if (_nodeStartSnapshot != null) {
+          _startNodeRecovery();
+        }
       } else {
+        _nodeStartSnapshot = null;
         _lastNodeExitMessage = 'Node.js gagal dijalankan: {error}';
         _lastNodeExitArgs = <String, Object?>{
           'error': (status.error ?? '-').trim(),
         };
       }
     } else if (status.state == 'exited') {
+      _nodeStartSnapshot = null;
       final crash = _nodeCrashDetail();
       final missingModule = _nodeMissingModule();
       if (crash != null) {
@@ -394,6 +513,7 @@ class DevServerService extends ChangeNotifier {
         _lastNodeExitArgs = const <String, Object?>{};
       }
     } else {
+      _nodeStartSnapshot = null;
       _lastNodeExitMessage = null;
       _lastNodeExitArgs = const <String, Object?>{};
     }
@@ -539,6 +659,7 @@ class DevServerService extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelNodePoll();
+    _cancelNodeRecovery();
     super.dispose();
   }
 }

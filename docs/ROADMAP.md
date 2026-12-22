@@ -6,9 +6,16 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.46.3)
+## 1. Status sekarang (v1.46.4)
 
 Sudah jalan di source:
+
+- **Perbaikan v1.46.4**: stop lalu start ulang Node.js kini bersih. Proses
+  `:node` selalu dimatikan dan dibuat baru (tidak memanggil `node::Start`
+  ulang di proses yang pernah dipakai), start baru menunggu proses lama
+  selesai, intent start diulang otomatis bila `:node` belum hidup, status
+  `starting` tidak salah memakai PID lama, dan UI tetap memantau pemulihan
+  otomatis bila layanan terlambat hidup.
 
 - **Perbaikan v1.46.3**: status layanan `:node` kini sinkron lintas proses
   (file lock + tulis atomik) sehingga status tidak macet di `starting`;
@@ -943,6 +950,9 @@ memakainya.
     dependensi eksternal. Perbaikan v1.46.3: sinkronisasi status lintas
     proses, pemulihan status `running` saat start ganda/proses `:node` aktif,
     dan batas waktu start yang lebih toleran terhadap optimasi baterai.
+    Perbaikan v1.46.4: restart setelah stop memakai proses `:node` baru,
+    menunggu proses lama benar-benar berhenti, mengulang start yang hilang,
+    dan memulihkan UI bila layanan mulai terlambat.
 42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -959,7 +969,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.46.3+69` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.46.4+70` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot

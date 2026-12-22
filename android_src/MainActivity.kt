@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,6 +21,29 @@ class MainActivity : FlutterActivity() {
     private var devServerChannel: MethodChannel? = null
     private var nodeRuntimeChannel: MethodChannel? = null
     private var devServerReceiver: BroadcastReceiver? = null
+
+    private data class NodeLaunchRequest(
+        val cwd: String,
+        val entry: String,
+        val args: ArrayList<String>,
+        val env: ArrayList<String>,
+        val host: String,
+        val port: Int,
+        val project: String,
+        val profile: String,
+        val title: String,
+        val text: String,
+        val generation: Int,
+    )
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingNodeLaunch: NodeLaunchRequest? = null
+    private var nodeLaunchRunnable: Runnable? = null
+    private var nodeLaunchGeneration = 0
+    private var nodeLaunchAttempts = 0
+    private var nodeLaunchTicks = 0
+    private var lastNodeLaunchAttempt = 0L
+    private var staleNodePid: Int? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -70,14 +95,18 @@ class MainActivity : FlutterActivity() {
                     }
                     try {
                         requestNotificationPermissionIfNeeded()
+                        val args = toStringList(call.argument<Any?>("args"))
+                        val env = toStringList(call.argument<Any?>("env"))
                         val existing = NodeRuntimeFiles.readStatus(this)
                         val existingPort = existing["port"]?.toIntOrNull()
+                        val existingNodePid = findNodeProcessPid()
                         val sameRunningRequest =
                             existing["state"] == "running" &&
                                 existing["cwd"] == cwd &&
                                 existing["entry"] == entry &&
                                 existing["host"] == host &&
                                 existingPort == port &&
+                                existingNodePid != null &&
                                 isNodeProcessAlive(
                                     existing["pid"]?.toIntOrNull(),
                                 )
@@ -99,18 +128,35 @@ class MainActivity : FlutterActivity() {
                                 ),
                             )
                         }
-                        NodeRuntimeService.start(
-                            this,
-                            cwd,
-                            entry,
-                            toStringList(call.argument<Any?>("args")),
-                            toStringList(call.argument<Any?>("env")),
-                            host,
-                            port,
-                            project,
-                            profile,
-                            title,
-                            text,
+                        // Batalkan retry/antrean start sebelumnya.
+                        nodeLaunchRunnable?.let {
+                            mainHandler.removeCallbacks(it)
+                        }
+                        nodeLaunchRunnable = null
+                        nodeLaunchGeneration += 1
+                        val generation = nodeLaunchGeneration
+                        nodeLaunchAttempts = 0
+                        nodeLaunchTicks = 0
+                        lastNodeLaunchAttempt = System.currentTimeMillis()
+                        staleNodePid =
+                            if (sameRunningRequest) null else existingNodePid
+                        pendingNodeLaunch = NodeLaunchRequest(
+                            cwd = cwd,
+                            entry = entry,
+                            args = args,
+                            env = env,
+                            host = host,
+                            port = port,
+                            project = project,
+                            profile = profile,
+                            title = title,
+                            text = text,
+                            generation = generation,
+                        )
+                        scheduleNodeLaunch(
+                            delayMs = 0L,
+                            generation = generation,
+                            waitForOldProcess = !sameRunningRequest,
                         )
                         result.success(null)
                     } catch (error: Exception) {
@@ -122,24 +168,50 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "stop" -> {
+                    cancelPendingNodeLaunch()
                     NodeRuntimeService.stop(this)
                     result.success(null)
                 }
                 "status" -> {
+                    val now = System.currentTimeMillis()
+                    val rawNodePid = findNodeProcessPid()
+                    if (staleNodePid != null && rawNodePid == null) {
+                        staleNodePid = null
+                    }
                     val map = NodeRuntimeFiles.mutateStatus(this) { status ->
                         val state = status["state"]
-                        if (state != "running" && state != "starting") {
+                        if (state != "running" &&
+                            state != "starting" &&
+                            state != "error"
+                        ) {
                             return@mutateStatus false
                         }
                         val pid = status["pid"]?.toIntOrNull()
                         val startedAt =
                             status["startedAt"]?.toLongOrNull() ?: 0L
-                        val nodePid = findNodeProcessPid()
+                        val nodePid =
+                            if (rawNodePid != null && rawNodePid != staleNodePid) {
+                                rawNodePid
+                            } else {
+                                null
+                            }
                         val pidAlive = isNodeProcessAlive(pid)
                         when {
-                            state == "starting" && nodePid != null -> {
+                            state == "starting" && nodePid != null &&
+                                (now - startedAt >= NODE_PROMOTE_MS ||
+                                    status["pid"] == nodePid.toString()) -> {
                                 // Layanan :node sudah hidup tetapi status
                                 // sempat tertimpa "starting"; pulihkan.
+                                status["state"] = "running"
+                                status["pid"] = nodePid.toString()
+                                status["exitCode"] = ""
+                                status["error"] = ""
+                                true
+                            }
+                            state == "error" &&
+                                status["error"] == "service_unresponsive" &&
+                                nodePid != null -> {
+                                // Layanan mulai terlambat; pulihkan UI.
                                 status["state"] = "running"
                                 status["pid"] = nodePid.toString()
                                 status["exitCode"] = ""
@@ -162,14 +234,18 @@ class MainActivity : FlutterActivity() {
                                 true
                             }
                             state == "starting" &&
-                                System.currentTimeMillis() - startedAt >
-                                    NODE_START_TIMEOUT_MS -> {
+                                now - startedAt > NODE_START_TIMEOUT_MS -> {
                                 status["state"] = "error"
                                 status["error"] = "service_unresponsive"
                                 true
                             }
                             else -> false
                         }
+                    }
+                    if (map["state"] == "stopped") {
+                        cancelPendingNodeLaunch()
+                    } else {
+                        retryNodeLaunchIfNeeded(map)
                     }
                     result.success(HashMap(map))
                 }
@@ -229,6 +305,143 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    private fun cancelPendingNodeLaunch() {
+        nodeLaunchGeneration += 1
+        pendingNodeLaunch = null
+        nodeLaunchRunnable?.let { mainHandler.removeCallbacks(it) }
+        nodeLaunchRunnable = null
+        staleNodePid = null
+    }
+
+    private fun scheduleNodeLaunch(
+        delayMs: Long,
+        generation: Int,
+        waitForOldProcess: Boolean,
+    ) {
+        nodeLaunchRunnable?.let { mainHandler.removeCallbacks(it) }
+        val runnable = object : Runnable {
+            override fun run() {
+                if (generation != nodeLaunchGeneration) {
+                    return
+                }
+                val request = pendingNodeLaunch
+                if (request == null || request.generation != generation) {
+                    return
+                }
+                if (waitForOldProcess) {
+                    val oldPid = findNodeProcessPid()
+                    val waitingForStale =
+                        oldPid != null && oldPid == staleNodePid
+                    if (waitingForStale) {
+                        // Proses :node lama masih mati perlahan. Hentikan
+                        // dulu dan tunggu sebentar supaya intent start baru
+                        // tidak dikirim ke proses yang sedang dibunuh.
+                        if (nodeLaunchTicks == 0) {
+                            try {
+                                stopService(
+                                    Intent(
+                                        this@MainActivity,
+                                        NodeRuntimeService::class.java,
+                                    ),
+                                )
+                            } catch (_: Exception) {
+                                // Proses mungkin sudah hilang.
+                            }
+                        }
+                        if (nodeLaunchTicks < 40) {
+                            nodeLaunchTicks += 1
+                            scheduleNodeLaunch(
+                                delayMs = 100L,
+                                generation = generation,
+                                waitForOldProcess = true,
+                            )
+                        } else {
+                            staleNodePid = null
+                            scheduleNodeLaunch(
+                                delayMs = 0L,
+                                generation = generation,
+                                waitForOldProcess = false,
+                            )
+                        }
+                        return
+                    }
+                    staleNodePid = null
+                }
+                sendNodeStartIntent(request)
+            }
+        }
+        nodeLaunchRunnable = runnable
+        mainHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun sendNodeStartIntent(request: NodeLaunchRequest) {
+        val now = System.currentTimeMillis()
+        lastNodeLaunchAttempt = now
+        nodeLaunchAttempts += 1
+        try {
+            NodeRuntimeService.start(
+                this,
+                request.cwd,
+                request.entry,
+                request.args,
+                request.env,
+                request.host,
+                request.port,
+                request.project,
+                request.profile,
+                request.title,
+                request.text,
+            )
+        } catch (t: Throwable) {
+            val message = "${t.javaClass.simpleName}: " +
+                (t.message ?: "no detail")
+            NodeRuntimeFiles.appendLog(
+                this,
+                "[ncode] start layanan gagal: $message\n",
+            )
+            if (nodeLaunchAttempts < 10 &&
+                request.generation == nodeLaunchGeneration
+            ) {
+                scheduleNodeLaunch(
+                    delayMs = 800L,
+                    generation = request.generation,
+                    waitForOldProcess = false,
+                )
+            }
+        }
+    }
+
+    private fun retryNodeLaunchIfNeeded(status: Map<String, String>) {
+        val state = status["state"]
+        val error = status["error"]
+        val starting = state == "starting"
+        val unresponsive =
+            state == "error" && error == "service_unresponsive"
+        if (!starting && !unresponsive) {
+            return
+        }
+        val request = pendingNodeLaunch ?: return
+        if (request.generation != nodeLaunchGeneration) {
+            return
+        }
+        if (findNodeProcessPid() != null) {
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (now - lastNodeLaunchAttempt < NODE_LAUNCH_RETRY_MS) {
+            return
+        }
+        // Saat masih "starting" batasi retry sampai batas waktu start;
+        // setelah error unresponsive tetap coba pulihkan selama beberapa
+        // menit supaya layanan yang tertunda Android bisa tersambung lagi.
+        val maxAttempts =
+            if (unresponsive) NODE_RETRY_MAX_UNRESPONSIVE else 12
+        if (nodeLaunchAttempts >= maxAttempts) {
+            return
+        }
+        sendNodeStartIntent(request)
+    }
+
     private fun findNodeProcessPid(): Int? {
         try {
             val manager =
@@ -282,6 +495,9 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_NOTIFICATION = 0x5A12
-        private const val NODE_START_TIMEOUT_MS = 20000L
+        private const val NODE_START_TIMEOUT_MS = 30000L
+        private const val NODE_PROMOTE_MS = 1200L
+        private const val NODE_LAUNCH_RETRY_MS = 2000L
+        private const val NODE_RETRY_MAX_UNRESPONSIVE = 200
     }
 }

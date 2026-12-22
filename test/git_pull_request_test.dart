@@ -127,7 +127,7 @@ void main() {
       expect(captured!['path'], '/repos/pemilik/proyek/pulls');
       expect(captured!['authorization'], 'Bearer gh-token');
       expect(captured!['accept'], 'application/vnd.github+json');
-      expect(captured!['user-agent'], contains('Ncode/1.46.3'));
+      expect(captured!['user-agent'], contains('Ncode/1.46.4'));
       expect(captured!['body'], <String, Object?>{
         'title': 'Perbaikan',
         'body': 'Isi PR',
