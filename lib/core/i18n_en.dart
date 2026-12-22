@@ -2024,7 +2024,6 @@ const Map<String, String> kEnglishText = <String, String>{
   'Buka di penampil': 'Open in viewer',
 
   // Operasi file & Dev Server (v1.40)
-  'Aksi item': 'Item actions',
   'Pindah ke…': 'Move to…',
   'Salin ke…': 'Copy to…',
   'Pilih folder tujuan di proyek ini':
@@ -2162,4 +2161,78 @@ const Map<String, String> kEnglishText = <String, String>{
       'Could not save to external folder: {error}',
   'Setiap proyek punya folder dan tab sendiri. Proyek disimpan di penyimpanan internal aplikasi; ekspor ZIP untuk memindahkannya ke perangkat lain. Fitur Proyek dari folder menyalin folder dari penyimpanan HP menjadi proyek baru tanpa mengubah folder aslinya. Clone dari remote mengambil repositori Git HTTPS menjadi proyek baru. Folder eksternal (SAF) dibaca/ditulis langsung lewat izin folder dari sistem tanpa izin storage luas.':
       'Each project has its own folder and tabs. Projects are stored in the app\'s internal storage; export a ZIP to move them to another device. Project from folder copies a folder from device storage into a new project without changing the original folder. Remote clone fetches a Git HTTPS repository into a new project. External folders (SAF) are read/written directly through system folder permissions without broad storage access.',
+
+  // FTP/FTPS/WebDAV (v1.46.6)
+  'FTP / WebDAV': 'FTP / WebDAV',
+  'Aksi folder': 'Folder actions',
+  'Aksi item': 'Item actions',
+  'Belum ada koneksi FTP / WebDAV': 'No FTP / WebDAV connections yet',
+  'Edit koneksi FTP / WebDAV': 'Edit FTP / WebDAV connection',
+  'Koneksi FTP / WebDAV baru': 'New FTP / WebDAV connection',
+  'File': 'File',
+  'File "{name}" sudah ada di server. Timpa?':
+      'File "{name}" already exists on the server. Overwrite?',
+  'File di server remote akan dihapus permanen.':
+      'The file on the remote server will be permanently deleted.',
+  'File diunduh ke {name}': 'File downloaded to {name}',
+  'File diunggah ke {path}': 'File uploaded to {path}',
+  'File lama di server akan diganti.':
+      'The old file on the server will be replaced.',
+  'Folder awal / prefix URL': 'Initial folder / URL prefix',
+  'Folder beserta isinya di server remote akan dihapus permanen.':
+      'The folder and its contents on the remote server will be permanently deleted.',
+  'Folder dibuat.': 'Folder created.',
+  'Gagal membuat folder: {error}': 'Failed to create folder: {error}',
+  'Gagal memuat folder: {error}': 'Failed to load folder: {error}',
+  'Gagal mengubah nama: {error}': 'Failed to rename: {error}',
+  'Gagal mengunduh: {error}': 'Failed to download: {error}',
+  'Gagal mengunggah: {error}': 'Failed to upload: {error}',
+  'Hanya aktifkan untuk server pribadi yang Anda percaya.':
+      'Only enable for private servers you trust.',
+  'Host tidak valid': 'Invalid host',
+  'Item dihapus.': 'Item deleted.',
+  'Izinkan sertifikat self-signed': 'Allow self-signed certificate',
+  'Kata sandi disimpan di preferensi privat aplikasi, bukan di file proyek.':
+      'Passwords are stored in the app\'s private preferences, not in project files.',
+  'Kata sandi untuk {name}': 'Password for {name}',
+  'Kelola profil FTP, FTPS, dan WebDAV untuk transfer file':
+      'Manage FTP, FTPS, and WebDAV profiles for file transfers',
+  'Kosongkan untuk anonim': 'Leave empty for anonymous',
+  'Menghubungkan ke {target}…': 'Connecting to {target}…',
+  'Nama diubah.': 'Renamed.',
+  'Nama pengguna tidak valid': 'Invalid username',
+  'Nama sudah dipakai di folder ini.': 'Name is already used in this folder.',
+  'Kata sandi tidak valid': 'Invalid password',
+  'Path remote tidak valid': 'Invalid remote path',
+  'Profil ini tidak menyimpan kata sandi. Masukkan kata sandi untuk terhubung.':
+      'This profile does not save the password. Enter a password to connect.',
+  'Protokol': 'Protocol',
+  'Simpan profil FTP, FTPS, atau WebDAV untuk mengunggah dan mengunduh file proyek. Koneksi hanya dibuka saat Anda memilih profil.':
+      'Save an FTP, FTPS, or WebDAV profile to upload and download project files. Connections are only opened when you select a profile.',
+  'Ubah nama': 'Rename',
+  'Ukuran file melebihi batas {limit}':
+      'File size exceeds the limit of {limit}',
+  'Nama tidak valid': 'Invalid name',
+  'Nama tidak boleh mengandung / atau \\': 'Name cannot contain / or \\',
+  'Timeout saat menghubungi {host}:{port}':
+      'Timed out connecting to {host}:{port}',
+  'Tidak dapat terhubung ke {host}:{port}: {error}':
+      'Cannot connect to {host}:{port}: {error}',
+  'Perintah FTP gagal ({code}): {message}':
+      'FTP command failed ({code}): {message}',
+  'Gagal memulai TLS FTP: {error}': 'Failed to start FTP TLS: {error}',
+  'Server FTP meminta akun tambahan yang tidak didukung':
+      'FTP server requested an additional account, which is not supported',
+  'Koneksi FTP ditutup server': 'FTP connection closed by server',
+  'Server FTP mengirim respons PASV tidak valid':
+      'FTP server sent an invalid PASV response',
+  'Transfer FTP timeout': 'FTP transfer timed out',
+  'Koneksi FTP bermasalah: {error}': 'FTP connection problem: {error}',
+  'Server FTP tidak merespons': 'FTP server is not responding',
+  'Server FTP mengirim respons tidak valid':
+      'FTP server sent an invalid response',
+  'Perintah FTP tidak valid': 'Invalid FTP command',
+  'Koneksi WebDAV sudah ditutup': 'WebDAV connection is already closed',
+  'Server WebDAV tidak merespons': 'WebDAV server is not responding',
+  'WebDAV gagal ({status} {reason})': 'WebDAV failed ({status} {reason})',
 };

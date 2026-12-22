@@ -6,17 +6,17 @@ proyek**, **multi-proyek**, **template proyek**, **snippet buatan sendiri**,
 **riwayat file**, **live preview**, **pohon proyek di dalam editor**,
 **dukungan JSX/TSX**, **formatter seluruh proyek**, **terminal lokal**,
 **plugin deklaratif** (bawaan maupun impor ZIP sendiri), **SQLite Studio**,
-**SSH/SFTP client**, **Git lokal + remote dengan clone dangkal dan Git LFS
-penuh**, **penampil gambar & file biner heksadesimal**, **autocomplete
-semantik offline lintas file + ke definisi + cari referensi & rename
-simbol**, **folder eksternal via SAF**, serta **antarmuka dua bahasa**
-(Indonesia / English).
+**SSH/SFTP client**, **FTP/FTPS/WebDAV client**, **Git lokal + remote dengan
+clone dangkal dan Git LFS penuh**, **penampil gambar & file biner
+heksadesimal**, **autocomplete semantik offline lintas file + ke definisi +
+cari referensi & rename simbol**, **folder eksternal via SAF**, serta
+**antarmuka dua bahasa** (Indonesia / English).
 
 Dibangun dengan Flutter. Semua data disimpan lokal di penyimpanan aplikasi
 (tidak butuh internet kecuali untuk preview lokal `127.0.0.1`, Dev Server
 yang Anda nyalakan sendiri—termasuk akses LAN dan reverse proxy—request dari
-HTTP client, operasi Git remote, dan koneksi SSH/SFTP yang Anda jalankan
-sendiri).
+HTTP client, operasi Git remote, serta koneksi SSH/SFTP dan FTP/FTPS/WebDAV
+yang Anda jalankan sendiri).
 
 > **Nama & paket:** nama tampilan **Ncode**, payung merek **Nusacode**,
 > applicationId `com.nusacode.ncode`. Sebelum rilis publik, cek dulu
@@ -30,8 +30,8 @@ sendiri).
 > terminal, project templates, custom snippets, declarative plugins (themes,
 > snippets, and templates), local file history, live
 > preview, an HTTP/API client, large-file viewer, image viewer, hex binary
-> viewer, and an Indonesian/English UI. Local Git plus
-> clone/fetch/pull/push (including shallow clone with full-history fetch and
+> viewer, an FTP/FTPS/WebDAV client, and an Indonesian/English UI. Local Git
+> plus clone/fetch/pull/push (including shallow clone with full-history fetch and
 > full Git LFS download/upload), branches, tags, and merge/conflict handling
 > over HTTPS or SSH are built in. External folders can be added through the
 system SAF folder picker: Ncode browses, opens, creates, and deletes files
@@ -87,7 +87,7 @@ Server, or ZIP extraction. Files stay on your device; the
   **Bahasa Indonesia**, atau **English** di **Pengaturan → Bahasa aplikasi**;
   pilihan disimpan dan dipakai juga untuk waktu relatif di daftar file.
 - **Pencarian Pengaturan** — kolom cari di layar Pengaturan menyaring semua
-  bagian dan item (tema, bahasa, HTTP, SSH, Git, plugin, workspace, versi)
+  bagian dan item (tema, bahasa, HTTP, SSH, FTP/WebDAV, Git, plugin, workspace, versi)
   dengan pencocokan kata tanpa peduli besar-kecil huruf, plus tombol hapus
   pencarian dan pesan bila tidak ada yang cocok.
 - **Ikon tipe file** — logo/ikon khas (Python, JavaScript, HTML, CSS, Dart,
@@ -204,6 +204,14 @@ Server, or ZIP extraction. Files stay on your device; the
   tetap hidup saat berpindah layar. Kalau file di server berubah sejak terakhir
   dimuat, unggahan ditahan dan editor menawarkan **Timpa versi server** atau
   **Muat ulang dari server**. Transfer manual dibatasi 64 MB per file.
+- **FTP / FTPS / WebDAV client** — simpan profil FTP, FTPS (TLS eksplisit),
+  WebDAV, dan WebDAV HTTPS dengan pengguna/kata sandi Basic, folder awal atau
+  prefix URL, serta opsi sertifikat self-signed untuk server pribadi. Browser
+  remote mendukung jelajah folder, buat folder, unggah (dengan konfirmasi
+  timpa), unduh ke proyek aktif dengan nama unik, ganti nama, dan hapus. FTP
+  memakai PASV/EPSV dengan MLSD atau fallback LIST; transfer dibatasi 32 MB
+  dan hanya berjalan saat Anda membuka profil dan menekan aksi. Kata sandi
+  disimpan di preferensi privat aplikasi (opsional), bukan di file proyek.
 - **Terminal lokal** — buka **⋮ → Terminal lokal** dari beranda atau editor,
   atau lewat tombol terminal di toolbar **pratinjau samping** editor, untuk
   menjalankan shell Android langsung di folder proyek. Prompt mengikuti folder
@@ -1098,6 +1106,38 @@ Buka **⋮ → SSH / SFTP** dari beranda atau editor, lalu **Tambah koneksi**:
 > Jangan pakai perangkat bersama untuk kunci produksi. Koneksi memakai TCP
 > langsung ke server; tidak ada server perantara Ncode.
 
+### FTP / FTPS / WebDAV
+
+Buka **⋮ → FTP / WebDAV** dari beranda, editor, atau **Pengaturan**, lalu
+**Tambah koneksi**:
+
+1. Isi nama (opsional), pilih protokol **FTP**, **FTPS (TLS eksplisit)**,
+   **WebDAV**, atau **WebDAV HTTPS**, lalu host dan port (default 21/21/80/443;
+   FTPS memakai AUTH TLS di port kontrol yang sama, default 21). Untuk WebDAV,
+   isi **Folder awal / prefix URL** bila server melayani di subpath (mis.
+   `/dav`).
+2. Isi pengguna dan kata sandi. Kosongkan pengguna untuk mode anonim pada FTP.
+   **Simpan kata sandi di perangkat** bisa dimatikan agar kata sandi
+   ditanyakan setiap kali terhubung.
+3. Aktifkan **Izinkan sertifikat self-signed** hanya untuk server pribadi yang
+   Anda percaya; opsi ini tersedia untuk FTPS dan WebDAV HTTPS.
+4. Buka profil untuk terhubung. Jelajah folder dengan ketuk, tombol panah atas,
+   atau **Muat ulang**. Menu ⋮ menyediakan **Folder baru** dan **Unggah file**
+   (maksimal 32 MB, konfirmasi bila file sudah ada). Ketuk file untuk
+   **Unduh ke proyek** (otomatis memakai akhiran `(1)`, `(2)`, … bila nama
+   sudah dipakai), **Ubah nama**, atau **Hapus**.
+
+FTP mendukung PASV dan EPSV (untuk IPv6/NAT), MLSD dengan fallback LIST,
+serta FTPS dengan proteksi data TLS. WebDAV memakai PROPFIND/GET/PUT/MKCOL/
+MOVE/DELETE dengan autentikasi Basic. Ncode tidak membuka koneksi latar
+belakang atau transfer otomatis: koneksi hanya hidup selama layar browser
+remote terbuka dan ditutup saat layar ditutup.
+
+> Kata sandi FTP/WebDAV disimpan di preferensi privat aplikasi, bukan di file
+> proyek atau folder cadangan. Koneksi langsung ke server yang Anda isi; tidak
+> ada server perantara Ncode. Transfer file besar atau sinkronisasi folder
+> otomatis belum didukung.
+
 ---
 
 ## Struktur project
@@ -1127,6 +1167,8 @@ lib/
 │   ├── sqlite_studio.dart       # inti SQLite: pindai, skema, query, CRUD
 │   ├── ansi_terminal.dart       # parser ANSI + buffer terminal SSH
 │   ├── ssh_profile.dart         # profil SSH, known-hosts, validasi
+│   ├── remote_storage.dart      # profil FTP/FTPS/WebDAV + path + URI
+│   ├── remote_storage_client.dart # klien FTP/FTPS/WebDAV tanpa dependensi
 │   ├── sftp_path.dart           # normalisasi path remote SFTP
 │   ├── remote_file.dart         # referensi file remote + path cache
 │   ├── git_merge.dart           # merge teks tiga arah + penanda konflik
@@ -1151,6 +1193,7 @@ lib/
 │   ├── dev_server_foreground.dart   # jembatan foreground service Android
 │   ├── sqlite_studio_service.dart   # operasi SQLite di isolate
 │   ├── ssh_service.dart         # profil SSH + fingerprint host
+│   ├── remote_storage_service.dart # profil FTP/FTPS/WebDAV di preferensi
 │   ├── remote_edit_service.dart # koneksi hidup + unggah file remote
 │   ├── git_worker.dart          # operasi Git di isolate (argumen aman)
 │   └── preview_server.dart      # HTTP lokal + auto-reload

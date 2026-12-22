@@ -16,6 +16,7 @@ import 'http_files_screen.dart';
 import 'plugin_manager_screen.dart';
 import 'project_actions.dart';
 import 'project_format_action.dart';
+import 'remote_storage_screen.dart';
 import 'snippet_manager_screen.dart';
 import 'sqlite_studio_screen.dart';
 import 'ssh_connections_screen.dart';
@@ -271,6 +272,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const SshConnectionsScreen(),
+              ),
+            ),
+          ),
+        ),
+        _SettingsEntry(
+          <String>[
+            context.tr('FTP / WebDAV'),
+            context.tr(
+              'Kelola profil FTP, FTPS, dan WebDAV untuk transfer file',
+            ),
+            'ftp',
+            'webdav',
+            'sftp',
+            'remote',
+          ],
+          ListTile(
+            leading: const Icon(Icons.cloud_queue_outlined),
+            title: Text(context.tr('FTP / WebDAV')),
+            subtitle: Text(
+              context.tr(
+                'Kelola profil FTP, FTPS, dan WebDAV untuk transfer file',
+              ),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const RemoteStorageScreen(),
               ),
             ),
           ),

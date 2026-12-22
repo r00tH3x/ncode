@@ -10,6 +10,7 @@ import 'services/local_history_service.dart';
 import 'services/plugin_service.dart';
 import 'services/project_index_service.dart';
 import 'services/recent_files_service.dart';
+import 'services/remote_storage_service.dart';
 import 'services/saf_folder_service.dart';
 import 'services/remote_edit_service.dart';
 import 'services/settings_service.dart';
@@ -64,6 +65,9 @@ Future<void> main() async {
   final remoteEdit = RemoteEditService(profiles: ssh);
   await remoteEdit.initialize();
 
+  final remoteStorage = RemoteStorageService();
+  await remoteStorage.load();
+
   final projectIndex = ProjectIndexService(workspace: workspace);
   final session = EditorSession(
     workspace: workspace,
@@ -91,6 +95,7 @@ Future<void> main() async {
       devServer: devServer,
       ssh: ssh,
       remoteEdit: remoteEdit,
+      remoteStorage: remoteStorage,
       safFolders: safFolders,
       projectIndex: projectIndex,
     ),

@@ -6,9 +6,19 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.46.5)
+## 1. Status sekarang (v1.46.6)
 
 Sudah jalan di source:
+
+- **FTP / FTPS / WebDAV client (v1.46.6)**: klien murni Dart tanpa dependensi
+  baru untuk FTP (PASV/EPSV, MLSD + fallback LIST, RETR/STOR/MKD/RMD/DELE/
+  RNFR/RNTO), FTPS (AUTH TLS eksplisit + proteksi data TLS), WebDAV, dan
+  WebDAV HTTPS (PROPFIND/GET/PUT/MKCOL/MOVE/DELETE, Basic auth, opsi
+  self-signed). Profil disimpan di preferensi privat aplikasi dengan opsi
+  ingat kata sandi; browser remote mendukung jelajah, buat folder, unggah,
+  unduh ke proyek dengan nama unik, ganti nama, dan hapus. Batas aman 32 MB
+  per file dan 8 MB listing; koneksi hanya dibuka saat pengguna membuka profil
+  dan ditutup saat layar ditutup. Tanpa transfer latar belakang.
 
 - **WebSocket proxy (v1.46.5)**: aturan reverse proxy Dev Server kini ikut
   meneruskan upgrade WebSocket dua arah ke target (http→ws, https→wss),
@@ -453,6 +463,8 @@ diselesaikan manual (v1.28).
 - [x] Deteksi file kode berat (baris banyak/baris raksasa) untuk mode editor
       ringan dan penampil halaman
 - [x] WebSocket proxy dua arah untuk aturan reverse proxy (v1.46.5)
+- [x] FTP/FTPS/WebDAV client dengan browser remote dan transfer manual
+      (v1.46.6)
 - [ ] PHP/MySQL/SSH server (milestone berikutnya)
 
 ### v1.23 — Edit file remote langsung (selesai)
@@ -961,7 +973,8 @@ memakainya.
     Perbaikan v1.46.4: restart setelah stop memakai proses `:node` baru,
     menunggu proses lama benar-benar berhenti, mengulang start yang hilang,
     dan memulihkan UI bila layanan mulai terlambat. v1.46.5 menambahkan
-    WebSocket proxy dua arah di reverse proxy Dev Server.
+    WebSocket proxy dua arah di reverse proxy Dev Server. v1.46.6 menambahkan
+    klien FTP/FTPS/WebDAV dengan browser remote dan transfer manual.
 42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -978,7 +991,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.46.5+71` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.46.6+72` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
