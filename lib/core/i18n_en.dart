@@ -213,8 +213,8 @@ const Map<String, String> kEnglishText = <String, String>{
   'Server Node.js tanpa dependensi eksternal (siap offline)':
       'Node.js server with no external dependencies (works offline)',
   'Web CRUD Node.js + SQLite': 'Node.js CRUD web + SQLite',
-  'CRUD dinamis tanpa dependensi + contoh database SQLite':
-      'Dynamic CRUD without dependencies + sample SQLite database',
+  'CRUD dinamis + database SQLite via WASM':
+      'Dynamic CRUD + SQLite database via WASM',
   'Folder "{folder}" dibuat. Profil Dev Server "{profile}" aktif; '
           'buka Dev Server lalu tekan Mulai server.':
       'Folder "{folder}" created. Dev Server profile "{profile}" is active; '

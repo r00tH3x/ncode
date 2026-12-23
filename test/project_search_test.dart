@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show gzip;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ncode/services/project_search_service.dart';
@@ -87,29 +88,44 @@ void main() {
       expect(files['server.js'], contains('process.env.HOST'));
     });
 
-    test('template CRUD menyiapkan server Node dan database SQLite', () {
+    test('template CRUD memakai SQLite WASM untuk baca/tulis database', () {
       final template = templateById('crud');
       expect(template, isNotNull);
-      final files = <String, String>{
-        for (final file in template!.files) file.path: file.content,
+      final files = <String, TemplateFile>{
+        for (final file in template!.files) file.path: file,
+      };
+      final texts = <String, String>{
+        for (final file in template.files) file.path: file.content,
       };
 
       expect(template.devServer?.nodeEntry, 'server.js');
       expect(template.devServer?.port, 8080);
-      expect(files['server.js'], contains('node:http'));
-      expect(files['server.js'], isNot(contains('node:sqlite')));
-      expect(files['server.js'], isNot(contains('express')));
-      expect(files['public/index.html'], contains('Catatan Ncode'));
-      expect(files['public/app.js'], contains('/api/catatan'));
-      expect(files['data/catatan.json'], contains('Coba template CRUD Ncode'));
-      expect(files['database/schema.sql'], contains('CREATE TABLE'));
+      expect(texts['server.js'], contains('node:http'));
+      expect(texts['server.js'], contains('sql-wasm.cjs'));
+      expect(texts['server.js'], contains('new SQL.Database'));
+      expect(texts['server.js'], isNot(contains('node:sqlite')));
+      expect(texts['server.js'], isNot(contains('express')));
+      expect(texts['public/index.html'], contains('SQLite WASM'));
+      expect(texts['public/app.js'], contains('/api/catatan'));
+      expect(texts['database/schema.sql'], contains('diubah_pada'));
+      expect(files.containsKey('data/catatan.json'), isFalse);
 
-      final database = template.files.singleWhere(
-        (file) => file.path == 'database/catatan.db',
-      );
+      final database = files['database/catatan.db']!;
       expect(database.bytesBase64, isNotNull);
       final bytes = base64Decode(database.bytesBase64!);
       expect(String.fromCharCodes(bytes.take(15)), 'SQLite format 3');
+
+      final js = files['vendor/sql-wasm.cjs']!;
+      expect(js.gzipBase64, isNotNull);
+      expect(js.bytesBase64, isNull);
+      final wasm = files['vendor/sql-wasm.wasm']!;
+      expect(wasm.gzipBase64, isNotNull);
+      final wasmBytes = gzip.decode(base64Decode(wasm.gzipBase64!));
+      expect(
+        wasmBytes.sublist(0, 4),
+        <int>[0x00, 0x61, 0x73, 0x6d],
+      );
+      expect(files.containsKey('vendor/sql.js-LICENSE.txt'), isTrue);
     });
   });
 }

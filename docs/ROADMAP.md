@@ -6,18 +6,20 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.46.7)
+## 1. Status sekarang (v1.47.0)
 
 Sudah jalan di source:
 
-- **Template CRUD + profil Dev Server otomatis (v1.46.7)**: template
-  **Web CRUD Node.js + SQLite** membuat server `node:http` tanpa dependensi,
-  REST API `/api/catatan`, UI CRUD responsif, data `data/catatan.json`, serta
-  `database/catatan.db` + `schema.sql` untuk SQLite Studio. Setelah folder
-  template dibuat, Ncode menambahkan profil Dev Server Node.js (entry
-  `server.js`, root folder template) dan mengaktifkannya, sehingga pengguna
-  tinggal menekan **Mulai server**. Node.js 18 belum punya `node:sqlite`;
-  CRUD memakai JSON, database SQLite dipakai untuk latihan SQL.
+- **Template CRUD SQLite WASM + profil Dev Server otomatis (v1.47.0)**:
+  template **Web CRUD Node.js + SQLite** membuat server `node:http` tanpa
+  dependensi, REST API `/api/catatan`, UI CRUD responsif, `database/schema.sql`,
+  dan database `database/catatan.db` yang benar-benar dibaca/ditulis lewat
+  SQLite WASM (`sql.js`, lisensi MIT, dibundel di `vendor/`) — tanpa
+  `npm install` dan tanpa addon native. Setelah folder template dibuat, Ncode
+  menambahkan profil Dev Server Node.js (entry `server.js`, root folder
+  template) dan mengaktifkannya. Karena `sql.js` memuat database ke memori,
+  SQLite Studio dipakai saat Dev Server berhenti agar perubahan tidak saling
+  menimpa. Template ini pertama kali hadir di v1.46.7 dengan penyimpanan JSON.
 
 - **FTP / FTPS / WebDAV client (v1.46.6)**: klien murni Dart tanpa dependensi
   baru untuk FTP (PASV/EPSV, MLSD + fallback LIST, RETR/STOR/MKD/RMD/DELE/
@@ -476,6 +478,9 @@ diselesaikan manual (v1.28).
       (v1.46.6)
 - [x] Template Web CRUD Node.js + SQLite dengan profil Dev Server otomatis
       dan database contoh untuk SQLite Studio (v1.46.7)
+- [x] Upgrade template CRUD ke SQLite WASM (`sql.js`): baca/tulis langsung
+      `database/catatan.db` tanpa addon native, aset di-gzip di source
+      template (v1.47.0)
 - [ ] PHP/MySQL/SSH server (milestone berikutnya)
 
 ### v1.23 — Edit file remote langsung (selesai)
@@ -988,7 +993,9 @@ memakainya.
     klien FTP/FTPS/WebDAV dengan browser remote dan transfer manual. v1.46.7
     menambahkan template Web CRUD Node.js + SQLite yang otomatis menyiapkan
     profil Dev Server Node.js dan menyertakan database contoh untuk SQLite
-    Studio.
+    Studio. v1.47.0 meng-upgrade template tersebut ke SQLite WASM (`sql.js`
+    yang dibundel offline) sehingga CRUD benar-benar membaca/menulis
+    `database/catatan.db` tanpa addon native.
 42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -1005,7 +1012,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.46.7+73` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.47.0+74` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
