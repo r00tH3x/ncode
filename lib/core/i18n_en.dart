@@ -2242,4 +2242,17 @@ const Map<String, String> kEnglishText = <String, String>{
   'Koneksi WebDAV sudah ditutup': 'WebDAV connection is already closed',
   'Server WebDAV tidak merespons': 'WebDAV server is not responding',
   'WebDAV gagal ({status} {reason})': 'WebDAV failed ({status} {reason})',
+  'Riwayat query': 'Query history',
+  'Belum ada riwayat query.': 'No query history yet.',
+  'Riwayat query dihapus': 'Query history cleared',
+  'Simpan hasil sebagai': 'Save result as',
+  'CSV (pemisah koma)': 'CSV (comma separated)',
+  'JSON (daftar objek)': 'JSON (array of objects)',
+  'SQL (INSERT INTO hasil_query)': 'SQL (INSERT INTO hasil_query)',
+  'Simpan hasil ke file': 'Save result to file',
+  'Hasil disimpan di folder database: {name}':
+      'Result saved in the database folder: {name}',
+  'Gagal menyimpan hasil: {error}': 'Failed to save result: {error}',
+  'Format ekspor tidak dikenal: {format}': 'Unknown export format: {format}',
+  'Gagal menulis file ekspor: {error}': 'Failed to write export file: {error}',
 };

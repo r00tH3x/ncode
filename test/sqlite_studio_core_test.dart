@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
@@ -228,6 +229,79 @@ void main() {
       final lines = csv.split('\r\n');
       expect(lines.first, 'teks,lain,kosong');
       expect(lines[1], '"a,b","kutip""dalam",');
+    });
+
+    test('ekspor JSON dan SQL memakai header dan literal yang benar', () {
+      final result = executeSqliteQuery(
+        dbPath,
+        "SELECT 1 AS id, 'O''Neil' AS nama, NULL AS kosong, "
+        "X'0102' AS bin;",
+      );
+      final json = jsonDecode(sqliteResultToJson(result)) as List<dynamic>;
+      expect(json, hasLength(1));
+      final row = json.first as Map<String, dynamic>;
+      expect(row['id'], 1);
+      expect(row['nama'], "O'Neil");
+      expect(row['kosong'], isNull);
+      expect(row['bin'], base64Encode(<int>[1, 2]));
+
+      final sql = sqliteResultToSqlInserts(result);
+      expect(
+        sql,
+        'INSERT INTO "hasil_query" ("id", "nama", "kosong", "bin") '
+        "VALUES (1, 'O''Neil', NULL, X'0102');",
+      );
+      final custom = sqliteResultToSqlInserts(result, table: 'salinan');
+      expect(custom, contains('INSERT INTO "salinan"'));
+    });
+
+    test('ekspor hasil query menulis file unik di folder database', () {
+      final result = executeSqliteQuery(
+        dbPath,
+        "SELECT 1 AS id, 'satu' AS nama;",
+      );
+      final first = writeSqliteQueryExportSync(
+        databasePath: dbPath,
+        result: result,
+        format: 'csv',
+      );
+      expect(first, endsWith('/app-hasil.csv'));
+      expect(File(first).readAsStringSync(), 'id,nama\r\n1,satu');
+
+      final second = writeSqliteQueryExportSync(
+        databasePath: dbPath,
+        result: result,
+        format: 'json',
+      );
+      expect(second, endsWith('/app-hasil.json'));
+      final decoded = jsonDecode(File(second).readAsStringSync());
+      expect(decoded, <dynamic>[
+        <String, dynamic>{'id': 1, 'nama': 'satu'},
+      ]);
+
+      final again = writeSqliteQueryExportSync(
+        databasePath: dbPath,
+        result: result,
+        format: 'csv',
+      );
+      expect(again, endsWith('/app-hasil(1).csv'));
+      expect(File(first).readAsStringSync(), 'id,nama\r\n1,satu');
+      expect(
+        () => writeSqliteQueryExportSync(
+          databasePath: dbPath,
+          result: result,
+          format: 'xml',
+        ),
+        throwsA(isA<SqliteStudioException>()),
+      );
+      expect(
+        () => writeSqliteQueryExportSync(
+          databasePath: '${dir.path}/tidak-ada.db',
+          result: result,
+          format: 'csv',
+        ),
+        throwsA(isA<SqliteStudioException>()),
+      );
     });
 
     test('format nilai menangani NULL, BLOB, dan teks panjang', () {

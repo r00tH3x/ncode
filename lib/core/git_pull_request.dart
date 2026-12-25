@@ -122,7 +122,7 @@ class GitPullRequestClient {
   final HttpClient _client;
   final bool _ownsClient;
 
-  static const String _userAgent = 'Ncode/1.47.0';
+  static const String _userAgent = 'Ncode/1.48.0';
   static const int _maxResponseBytes = 2 * 1024 * 1024;
   static const Set<int> _acceptedStatuses = <int>{200, 201};
 

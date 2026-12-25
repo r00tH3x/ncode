@@ -202,9 +202,12 @@ Server, or ZIP extraction. Files stay on your device; the
   impor database dari penyimpanan HP, atau buat database baru. Jelajah tabel
   dan view dengan paginasi, jalankan banyak perintah SQL sekaligus di tab
   **Query**, lihat hasil sebagai grid yang bisa digeser, salin hasil sebagai
-  CSV, edit/tambah/hapus baris (view dan tabel tanpa rowid/primary key tetap
-  hanya-baca), dan periksa SQL skema di tab **Struktur**. Semua query berjalan
-  di isolate terpisah supaya UI tidak membeku.
+  CSV, simpan hasil ke file **CSV/JSON/SQL** di folder database (nama
+  `<database>-hasil.<ext>`, bernomor otomatis kalau sudah ada), dan buka
+  **Riwayat** query per database untuk dipakai lagi. Edit/tambah/hapus baris
+  (view dan tabel tanpa rowid/primary key tetap hanya-baca), dan periksa SQL
+  skema di tab **Struktur**. Semua query berjalan di isolate terpisah supaya
+  UI tidak membeku.
 - **SSH / SFTP client** — simpan profil server (kata sandi atau kunci privat
   OpenSSH/RSA dengan passphrase opsional), verifikasi fingerprint host ala
   `known_hosts` dengan peringatan bila berubah, terminal interaktif berwarna
@@ -365,7 +368,9 @@ Server, or ZIP extraction. Files stay on your device; the
   - viewport bisa dipersempit ke 360 px / 768 px untuk cek layout HP/tablet,
   - CSS, JSON, dan teks punya halaman pratinjau sendiri,
   - **Markdown dirender** jadi HTML (heading, tabel, code block, kutipan),
-  - **auto-reload** setiap file disimpan.
+  - **auto-reload** setiap file disimpan,
+  - file statis/media mendukung **`HEAD` + `Range`** (`206`/`416`) dengan
+    streaming, jadi video/audio bisa di-seek tanpa memuat seluruh file.
 - **Tema editor** (Monokai, Atom One Dark, Dracula, Nord, Night Owl, dll),
   ukuran font, word wrap, tema terang/gelap.
 
@@ -1293,8 +1298,11 @@ WebView membuka `http://127.0.0.1:<port>/...`.
   layar lebih sempit, lebar dipangkas otomatis agar tidak terpotong.
 - File Markdown dirender dengan `package:markdown` (GitHub-flavored) di dalam
   tema gelap yang konsisten.
-- Server hanya melayani file di dalam folder workspace (path traversal
-  diblokir).
+- File statis mendukung `HEAD` dan `Range` (`206 Partial Content`, `416` untuk
+  rentang di luar file); isi file dialirkan per potongan, tidak dimuat penuh ke
+  memori. HTML tetap disajikan utuh dengan script auto-reload.
+- Server hanya melayani file di dalam folder workspace (path traversal dan
+  symlink yang keluar folder diblokir).
 
 ---
 
@@ -1406,8 +1414,11 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 
 ## Ide pengembangan lanjutan
 
-- **SQLite Studio lanjutan** — ekspor/impor CSV & SQL sebagai file, buat tabel
-  dari form, dan opsional endpoint REST lokal.
+- **SQLite Studio lanjutan** — impor CSV/SQL ke tabel, buat tabel dari form,
+  dan opsional endpoint REST lokal (ekspor hasil query ke CSV/JSON/SQL sudah
+  ada di v1.48).
+- **Terminal PTY penuh** — native bridge + emulator layar penuh untuk
+  `vim`/`htop`; proyek terpisah karena butuh NDK dan pengujian perangkat.
 - Runtime **Node.js tertanam** sudah ada (v1.46, nodejs-mobile 18.20.4);
   **PHP/Python** opsional menyusul. MySQL/MariaDB tidak dijalankan di HP —
   pakai SQLite atau server MySQL di PC lewat reverse proxy.
@@ -1435,6 +1446,7 @@ WebView membuka `http://127.0.0.1:<port>/...`.
 | Node.js tidak bisa `require`/`import` modul | Ncode tidak menjalankan `npm install` di HP. Gunakan modul bawaan Node (mis. `node:http` seperti template **Server HTTP Node.js**), atau salin folder `node_modules` dari PC dan pastikan modul hanya JavaScript murni (bukan addon native) |
 | Template **Web CRUD Node.js + SQLite** tidak jalan setelah dibuat | buka **Dev Server**, pilih profil **Web CRUD Node.js + SQLite**, pastikan **Jenis server → Node.js tertanam**, **Folder kerja** = nama folder template, dan **Entry Node** `server.js`, lalu **Mulai server**. Profil ini biasanya sudah dibuat otomatis; kalau belum ada, buat profil baru dengan pengaturan tersebut |
 | CRUD template berjalan, tetapi perubahan tidak terlihat di SQLite Studio | hentikan Dev Server dulu, lalu buka `database/catatan.db` di SQLite Studio. CRUD menulis ke file yang sama lewat SQLite WASM; `sql.js` memuat database ke memori, jadi perubahan dari SQLite Studio saat server masih berjalan bisa tertimpa saat web menyimpan perubahan berikutnya |
+| File hasil ekspor query SQLite ada di mana? | di folder yang sama dengan file database: `<nama>-hasil.csv`, `-hasil.json`, atau `-hasil.sql`. Kalau nama itu sudah ada, Ncode memakai akhiran `(1)`, `(2)`, dst. supaya file lama tidak tertimpa |
 | Template CRUD gagal memuat SQLite WASM (`sql-wasm.cjs`/`.wasm`) | pastikan folder `vendor/` ikut tersalin dan tidak terhapus; buat ulang folder dari template v1.47.0 bila aset hilang |
 | Pesan "Layanan Node.js tidak merespons" padahal notifikasi Dev Server masih muncul dan halaman di browser tetap jalan | mulai v1.46.3 status proses `:node` disinkronkan dan dipulihkan otomatis; perbarui APK. Jika layanan benar-benar tidak mulai (tidak ada notifikasi), buka **Pengaturan baterai → Ncode → Tanpa batasan / Izinkan aktivitas latar belakang**, lalu tekan **Mulai server** lagi |
 | Setelah **Hentikan** lalu **Mulai server** langsung gagal/tidak merespons | mulai v1.46.4 proses `:node` lama ditunggu selesai sebelum start baru, intent start diulang otomatis, dan UI memantau pemulihan hingga layanan hidup; perbarui APK dan coba lagi tanpa menunggu |

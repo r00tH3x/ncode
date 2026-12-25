@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/file_utils.dart';
 import '../core/i18n.dart';
 import '../core/sqlite_studio.dart';
+import '../services/sqlite_query_history_store.dart';
 import '../services/sqlite_studio_service.dart';
 import '../widgets/sqlite_data_grid.dart';
 import 'sqlite_table_screen.dart';
@@ -360,19 +363,171 @@ class _QueryTabState extends State<_QueryTab>
 
   final TextEditingController _sql = TextEditingController();
   final FocusNode _focus = FocusNode();
+  final SqliteQueryHistoryStore _historyStore = const SqliteQueryHistoryStore();
   SqliteQueryResult? _result;
   Object? _error;
   bool _running = false;
   int _maxRows = kSqliteDefaultQueryLimit;
+  List<String> _history = const <String>[];
 
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadHistory());
+  }
 
   @override
   void dispose() {
     _sql.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final stored = await _historyStore.load(widget.databasePath);
+      if (!mounted || stored.isEmpty) {
+        return;
+      }
+      setState(() {
+        _history = <String>[
+          ...stored,
+          ..._history.where((query) => !stored.contains(query)),
+        ];
+      });
+    } catch (_) {
+      // Riwayat bersifat tambahan; kegagalan baca tidak boleh mengganggu UI.
+    }
+  }
+
+  Future<void> _saveHistory(List<String> entries) async {
+    try {
+      await _historyStore.save(widget.databasePath, entries);
+    } catch (_) {
+      // Abaikan kegagalan penyimpanan riwayat.
+    }
+  }
+
+  void _rememberQuery(String sql) {
+    final query = sql.trim();
+    if (query.isEmpty) {
+      return;
+    }
+    final next = <String>[
+      for (final item in _history)
+        if (item != query) item,
+      query,
+    ];
+    final limited = next.length > 50 ? next.sublist(next.length - 50) : next;
+    if (mounted) {
+      setState(() => _history = List<String>.unmodifiable(limited));
+    }
+    unawaited(_saveHistory(limited));
+  }
+
+  Future<void> _showHistorySheet() async {
+    final action = await showModalBottomSheet<({String? query, bool clear})>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          sheetContext.tr('Riwayat query'),
+                          style: Theme.of(sheetContext).textTheme.titleMedium,
+                        ),
+                      ),
+                      if (_history.isNotEmpty)
+                        TextButton(
+                          onPressed: () => Navigator.of(sheetContext).pop(
+                            (query: null, clear: true),
+                          ),
+                          child: Text(sheetContext.tr('Hapus riwayat')),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_history.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        sheetContext.tr('Belum ada riwayat query.'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: _history.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final query = _history[_history.length - 1 - index];
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.history, size: 20),
+                            title: Text(
+                              query,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            onTap: () => Navigator.of(sheetContext).pop(
+                              (query: query, clear: false),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (action == null || !mounted) {
+      return;
+    }
+    if (action.clear) {
+      setState(() => _history = const <String>[]);
+      await _saveHistory(const <String>[]);
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('Riwayat query dihapus'))),
+      );
+      return;
+    }
+    final query = action.query;
+    if (query != null) {
+      _sql.value = TextEditingValue(
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
+      );
+      setState(() {});
+    }
   }
 
   String _errorText(Object error) {
@@ -382,6 +537,13 @@ class _QueryTabState extends State<_QueryTab>
     return context.tr('Query gagal: {error}', <String, Object?>{
       'error': error,
     });
+  }
+
+  String _exportErrorText(Object error) {
+    if (error is SqliteStudioException) {
+      return context.tr(error.message, error.args);
+    }
+    return '$error';
   }
 
   Future<void> _run() async {
@@ -415,6 +577,7 @@ class _QueryTabState extends State<_QueryTab>
         _result = result;
         _running = false;
       });
+      _rememberQuery(sql);
     } catch (error) {
       if (!mounted) {
         return;
@@ -435,6 +598,71 @@ class _QueryTabState extends State<_QueryTab>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(context.tr('Hasil disalin sebagai CSV'))),
     );
+  }
+
+  Future<void> _exportResult() async {
+    final result = _result;
+    if (result == null || !result.hasRows) {
+      return;
+    }
+    final format = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(dialogContext.tr('Simpan hasil sebagai')),
+        children: <Widget>[
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop('csv'),
+            child: Text(dialogContext.tr('CSV (pemisah koma)')),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop('json'),
+            child: Text(dialogContext.tr('JSON (daftar objek)')),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(dialogContext).pop('sql'),
+            child: Text(dialogContext.tr('SQL (INSERT INTO hasil_query)')),
+          ),
+        ],
+      ),
+    );
+    if (format == null || !mounted) {
+      return;
+    }
+    try {
+      final path = await SqliteStudioService.exportQueryResult(
+        databasePath: widget.databasePath,
+        result: result,
+        format: format,
+      );
+      if (!mounted) {
+        return;
+      }
+      final name = path.split('/').last;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              'Hasil disimpan di folder database: {name}',
+              <String, Object?>{'name': name},
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              'Gagal menyimpan hasil: {error}',
+              <String, Object?>{'error': _exportErrorText(error)},
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -494,6 +722,11 @@ class _QueryTabState extends State<_QueryTab>
                       },
                 icon: const Icon(Icons.lightbulb_outline),
                 label: Text(context.tr('Contoh')),
+              ),
+              OutlinedButton.icon(
+                onPressed: _running ? null : _showHistorySheet,
+                icon: const Icon(Icons.history),
+                label: Text(context.tr('Riwayat')),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -602,6 +835,11 @@ class _QueryTabState extends State<_QueryTab>
                         tooltip: context.tr('Salin CSV'),
                         onPressed: result.hasRows ? _copyCsv : null,
                         icon: const Icon(Icons.copy_all_outlined),
+                      ),
+                      IconButton(
+                        tooltip: context.tr('Simpan hasil ke file'),
+                        onPressed: result.hasRows ? _exportResult : null,
+                        icon: const Icon(Icons.save_alt),
                       ),
                     ],
                   ),

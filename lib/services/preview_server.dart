@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:markdown/markdown.dart' as md;
 
+import '../core/http_range.dart';
 import '../core/i18n.dart';
 
 /// Server HTTP kecil di 127.0.0.1 untuk live preview.
@@ -17,6 +18,7 @@ class PreviewServer {
 
   HttpServer? _server;
   String? _root;
+  String? _resolvedRoot;
   int _version = 1;
 
   bool get isRunning => _server != null;
@@ -28,6 +30,15 @@ class PreviewServer {
 
     await stop();
     _root = rootPath;
+    try {
+      var resolved = await Directory(rootPath).resolveSymbolicLinks();
+      if (resolved.length > 1 && resolved.endsWith('/')) {
+        resolved = resolved.substring(0, resolved.length - 1);
+      }
+      _resolvedRoot = resolved;
+    } catch (_) {
+      _resolvedRoot = _normalize(rootPath);
+    }
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     _server = server;
     server.listen(
@@ -54,6 +65,7 @@ class PreviewServer {
     final server = _server;
     _server = null;
     _root = null;
+    _resolvedRoot = null;
     if (server != null) {
       await server.close(force: true);
     }
@@ -90,22 +102,33 @@ class PreviewServer {
       );
       request.response.headers.set(HttpHeaders.pragmaHeader, 'no-cache');
 
+      final method = request.method;
+      if (method != 'GET' && method != 'HEAD') {
+        request.response.statusCode = HttpStatus.methodNotAllowed;
+        request.response.headers.set(HttpHeaders.allowHeader, 'GET, HEAD');
+        await request.response.close();
+        return;
+      }
+
       final path = _decodePath(request.uri.path);
 
       if (path == '/__ncode/version') {
-        await _writeJson(request.response, <String, dynamic>{
-          'version': _version,
-        });
+        await _writeJson(
+            request.response,
+            <String, dynamic>{
+              'version': _version,
+            },
+            head: method == 'HEAD');
         return;
       }
 
       if (path == '/__ncode/run') {
         final file = request.uri.queryParameters['file'] ?? '';
-        await _serveRunner(request.response, file);
+        await _serveRunner(request.response, file, head: method == 'HEAD');
         return;
       }
 
-      await _serveStatic(request.response, path);
+      await _serveStatic(request, request.response, path);
     } catch (error) {
       try {
         request.response.statusCode = HttpStatus.internalServerError;
@@ -122,7 +145,11 @@ class PreviewServer {
     }
   }
 
-  Future<void> _serveStatic(HttpResponse response, String requestPath) async {
+  Future<void> _serveStatic(
+    HttpRequest request,
+    HttpResponse response,
+    String requestPath,
+  ) async {
     final root = _root;
     if (root == null) {
       await _notFound(response);
@@ -150,20 +177,78 @@ class PreviewServer {
       return;
     }
 
+    // Cegah symlink keluar dari folder proyek.
+    final resolvedRoot = _resolvedRoot;
+    if (resolvedRoot != null) {
+      try {
+        final resolvedFile = await file.resolveSymbolicLinks();
+        if (resolvedFile != resolvedRoot &&
+            !resolvedFile.startsWith('$resolvedRoot/')) {
+          await _notFound(response);
+          return;
+        }
+      } catch (_) {
+        await _notFound(response);
+        return;
+      }
+    }
+
+    final method = request.method;
     final ext = _extensionOf(filePath);
     if (ext == 'html' || ext == 'htm' || ext == 'xhtml') {
       final html = await file.readAsString();
+      final body = utf8.encode(_withReload(html));
       response.headers.contentType = ContentType.html;
-      response.write(_withReload(html));
-    } else {
-      response.headers.contentType = _contentTypeFor(ext);
-      response.add(await file.readAsBytes());
+      response.contentLength = body.length;
+      if (method != 'HEAD') {
+        response.add(body);
+      }
+      await response.close();
+      return;
     }
 
+    final stat = await file.stat();
+    final length = stat.size;
+    final range = parseHttpRange(
+      request.headers.value(HttpHeaders.rangeHeader),
+      length,
+    );
+    response.headers.contentType = _contentTypeFor(ext);
+    response.headers.set('accept-ranges', 'bytes');
+    if (range.isUnsatisfiable) {
+      response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+      response.headers.set('content-range', 'bytes */$length');
+      response.contentLength = 0;
+      await response.close();
+      return;
+    }
+
+    final start = range.isPartial ? range.start! : 0;
+    final end = range.isPartial ? range.end! : length - 1;
+    final bytesToSend = range.isPartial ? range.length : length;
+    response.statusCode =
+        range.isPartial ? HttpStatus.partialContent : HttpStatus.ok;
+    if (range.isPartial) {
+      response.headers.set('content-range', 'bytes $start-$end/$length');
+    }
+    response.contentLength = bytesToSend;
+    if (method == 'HEAD') {
+      await response.close();
+      return;
+    }
+    if (bytesToSend > 0) {
+      await for (final chunk in file.openRead(start, end + 1)) {
+        response.add(chunk);
+      }
+    }
     await response.close();
   }
 
-  Future<void> _serveRunner(HttpResponse response, String relative) async {
+  Future<void> _serveRunner(
+    HttpResponse response,
+    String relative, {
+    bool head = false,
+  }) async {
     final root = _root;
     if (root == null) {
       await _notFound(response);
@@ -201,8 +286,12 @@ class PreviewServer {
       );
     }
 
+    final body = utf8.encode(_withReload(html));
     response.headers.contentType = ContentType.html;
-    response.write(_withReload(html));
+    response.contentLength = body.length;
+    if (!head) {
+      response.add(body);
+    }
     await response.close();
   }
 
@@ -435,8 +524,26 @@ $body
         return ContentType('font', 'ttf');
       case 'mp4':
         return ContentType('video', 'mp4');
+      case 'webm':
+        return ContentType('video', 'webm');
       case 'mp3':
         return ContentType('audio', 'mpeg');
+      case 'wav':
+        return ContentType('audio', 'wav');
+      case 'ogg':
+        return ContentType('audio', 'ogg');
+      case 'pdf':
+        return ContentType('application', 'pdf');
+      case 'zip':
+        return ContentType('application', 'zip');
+      case 'wasm':
+        return ContentType('application', 'wasm');
+      case 'xml':
+        return ContentType('application', 'xml', charset: 'utf-8');
+      case 'txt':
+      case 'csv':
+      case 'md':
+        return ContentType('text', 'plain', charset: 'utf-8');
       case 'html':
       case 'htm':
         return ContentType.html;
@@ -445,9 +552,17 @@ $body
     }
   }
 
-  Future<void> _writeJson(HttpResponse response, Object data) async {
+  Future<void> _writeJson(
+    HttpResponse response,
+    Object data, {
+    bool head = false,
+  }) async {
+    final body = utf8.encode(jsonEncode(data));
     response.headers.contentType = ContentType.json;
-    response.write(jsonEncode(data));
+    response.contentLength = body.length;
+    if (!head) {
+      response.add(body);
+    }
     await response.close();
   }
 

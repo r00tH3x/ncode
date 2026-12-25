@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -1096,6 +1097,137 @@ String sqliteResultToCsv(SqliteQueryResult result) {
     for (final row in result.rows) row.map(_cellToCsv).join(','),
   ];
   return lines.join('\r\n');
+}
+
+String _sqlLiteral(Object? value) {
+  if (value == null) {
+    return 'NULL';
+  }
+  if (value is int || value is double) {
+    return '$value';
+  }
+  if (value is Uint8List) {
+    final buffer = StringBuffer("X'");
+    for (final byte in value) {
+      buffer.write(byte.toRadixString(16).padLeft(2, '0').toUpperCase());
+    }
+    buffer.write("'");
+    return buffer.toString();
+  }
+  return "'${'$value'.replaceAll("'", "''")}'";
+}
+
+/// Mengubah hasil query menjadi array objek JSON (BLOB ditulis base64).
+String sqliteResultToJson(SqliteQueryResult result) {
+  final rows = <Map<String, Object?>>[];
+  for (final row in result.rows) {
+    final map = <String, Object?>{};
+    for (var i = 0; i < result.columns.length; i++) {
+      final value = i < row.length ? row[i] : null;
+      map[result.columns[i]] = value is Uint8List ? base64Encode(value) : value;
+    }
+    rows.add(map);
+  }
+  return const JsonEncoder.withIndent('  ').convert(rows);
+}
+
+/// Mengubah hasil query menjadi pernyataan `INSERT INTO` SQL.
+///
+/// Nama tabel bawaan `hasil_query` karena hasil query tidak menyimpan nama
+/// tabel sumbernya.
+String sqliteResultToSqlInserts(
+  SqliteQueryResult result, {
+  String table = 'hasil_query',
+}) {
+  final columns = result.columns.map(_quoteIdent).join(', ');
+  final lines = <String>[];
+  for (final row in result.rows) {
+    final values = <String>[
+      for (var i = 0; i < result.columns.length; i++)
+        _sqlLiteral(i < row.length ? row[i] : null),
+    ];
+    lines.add(
+      'INSERT INTO ${_quoteIdent(table)} ($columns) '
+      'VALUES (${values.join(', ')});',
+    );
+  }
+  return lines.join('\n');
+}
+
+/// Format ekspor hasil query yang didukung SQLite Studio.
+const List<String> kSqliteExportFormats = <String>['csv', 'json', 'sql'];
+
+/// Isi file untuk satu format ekspor hasil query.
+String sqliteQueryExportContent(SqliteQueryResult result, String format) {
+  switch (format) {
+    case 'csv':
+      return sqliteResultToCsv(result);
+    case 'json':
+      return sqliteResultToJson(result);
+    case 'sql':
+      return sqliteResultToSqlInserts(result);
+    default:
+      throw SqliteStudioException(
+        'Format ekspor tidak dikenal: {format}',
+        <String, Object?>{'format': format},
+      );
+  }
+}
+
+String _exportDirectory(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  final slash = normalized.lastIndexOf('/');
+  if (slash < 0) {
+    return '.';
+  }
+  if (slash == 0) {
+    return '/';
+  }
+  return normalized.substring(0, slash);
+}
+
+String _baseNameWithoutExtension(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  final slash = normalized.lastIndexOf('/');
+  var name = normalized.substring(slash + 1);
+  final dot = name.lastIndexOf('.');
+  if (dot > 0) {
+    name = name.substring(0, dot);
+  }
+  return name.isEmpty ? 'database' : name;
+}
+
+/// Menulis hasil query ke file di folder yang sama dengan database.
+///
+/// Nama file memakai akhiran `-hasil.<format>`; kalau sudah ada, diberi
+/// nomor `(1)`, `(2)`, dan seterusnya supaya tidak menimpa file pengguna.
+String writeSqliteQueryExportSync({
+  required String databasePath,
+  required SqliteQueryResult result,
+  required String format,
+}) {
+  if (!File(databasePath).existsSync()) {
+    throw const SqliteStudioException('Database tidak ditemukan.');
+  }
+  final content = sqliteQueryExportContent(result, format);
+  final directory = _exportDirectory(databasePath);
+  final base = _baseNameWithoutExtension(databasePath);
+  final separator = directory == '/' ? '' : '/';
+  var candidate = '$directory$separator$base-hasil.$format';
+  var counter = 1;
+  while (File(candidate).existsSync()) {
+    candidate = '$directory$separator$base-hasil($counter).$format';
+    counter++;
+  }
+  try {
+    File(candidate).writeAsStringSync(content, flush: true);
+  } on FileSystemException catch (error) {
+    throw SqliteStudioException(
+      'Gagal menulis file ekspor: {error}',
+      <String, Object?>{'error': error.message},
+    );
+  }
+  return candidate;
 }
 
 /// Format nilai sel untuk ditampilkan di grid.

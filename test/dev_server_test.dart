@@ -285,6 +285,71 @@ void main() {
       expect(method.headers['allow'], isNot(contains('OPTIONS')));
     });
 
+    test('range request mendukung 206, akhiran, dan 416', () async {
+      final data = List<int>.generate(100, (index) => index);
+      await File('${temp.path}/assets/data.bin').writeAsBytes(data);
+      final started = await startServer();
+      final client = started.client;
+
+      final full =
+          await _request(client, 'GET', '${started.base}/assets/data.bin');
+      expect(full.status, 200);
+      expect(full.headers['accept-ranges'], 'bytes');
+      expect(full.headers['content-length'], '100');
+      expect(full.bytes, data);
+
+      final partial = await _request(
+        client,
+        'GET',
+        '${started.base}/assets/data.bin',
+        headers: const <String, String>{'range': 'bytes=10-19'},
+      );
+      expect(partial.status, 206);
+      expect(partial.headers['content-range'], 'bytes 10-19/100');
+      expect(partial.headers['content-length'], '10');
+      expect(partial.bytes, data.sublist(10, 20));
+
+      final tail = await _request(
+        client,
+        'GET',
+        '${started.base}/assets/data.bin',
+        headers: const <String, String>{'range': 'bytes=-5'},
+      );
+      expect(tail.status, 206);
+      expect(tail.headers['content-range'], 'bytes 95-99/100');
+      expect(tail.bytes, data.sublist(95));
+
+      final head = await _request(
+        client,
+        'HEAD',
+        '${started.base}/assets/data.bin',
+        headers: const <String, String>{'range': 'bytes=0-49'},
+      );
+      expect(head.status, 206);
+      expect(head.headers['content-range'], 'bytes 0-49/100');
+      expect(head.headers['content-length'], '50');
+      expect(head.bytes, isEmpty);
+
+      final invalid = await _request(
+        client,
+        'GET',
+        '${started.base}/assets/data.bin',
+        headers: const <String, String>{'range': 'bytes=200-'},
+      );
+      expect(invalid.status, 416);
+      expect(invalid.headers['content-range'], 'bytes */100');
+      expect(invalid.bytes, isEmpty);
+
+      final ignored = await _request(
+        client,
+        'GET',
+        '${started.base}/assets/data.bin',
+        headers: const <String, String>{'range': 'items=0-1'},
+      );
+      expect(ignored.status, 200);
+      expect(ignored.bytes, data);
+    });
+
     test('root subfolder proyek dihormati', () async {
       final started = await startServer(
         config: const DevServerConfig(root: 'site'),

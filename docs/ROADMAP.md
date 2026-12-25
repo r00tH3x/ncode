@@ -6,9 +6,18 @@ patokan wajib.
 
 ---
 
-## 1. Status sekarang (v1.47.0)
+## 1. Status sekarang (v1.48.0)
 
 Sudah jalan di source:
+
+- **Maksimalkan fitur yang ada (v1.48.0)**: **SQLite Studio** kini bisa
+  menyimpan hasil query ke file CSV/JSON/SQL di folder database (nama unik
+  `<db>-hasil.<ext>` + nomor kalau sudah ada) dan menyimpan **riwayat query**
+  per database (ketuk untuk memakai lagi, bisa dihapus). **Preview server**
+  dan **Dev Server** mendukung `HEAD` + `Range` untuk file statis/media
+  (206/416, `Accept-Ranges: bytes`, streaming per potongan sehingga video/audio
+  bisa di-seek tanpa memuat seluruh file ke memori); Preview juga menolak
+  symlink yang keluar dari folder proyek.
 
 - **Template CRUD SQLite WASM + profil Dev Server otomatis (v1.47.0)**:
   template **Web CRUD Node.js + SQLite** membuat server `node:http` tanpa
@@ -274,7 +283,8 @@ Sudah jalan di source:
   lokal (`git gc`) sudah didukung, sementara pack ber-delta
   (`OFS_DELTA`/`REF_DELTA` + thin pack) dibaca saat fetch/clone.
 - **SQLite Studio** — pindai/buat/impor database, jelajah tabel & view,
-  query multi-perintah di isolate, edit baris, inspeksi skema, dan salin CSV,
+  query multi-perintah di isolate, edit baris, inspeksi skema, salin CSV,
+  ekspor hasil query ke file CSV/JSON/SQL, dan riwayat query per database,
 - **SSH/SFTP client** — profil server dengan kata sandi atau kunci privat,
   verifikasi fingerprint host, terminal ANSI interaktif (tombol Ctrl/Tab/Esc/
   panah), browser SFTP untuk unduh/unggah/buat folder/ganti nama/hapus
@@ -451,6 +461,8 @@ diselesaikan manual (v1.28).
 ### v1.20 — Dynamic Dev Server (selesai)
 - [x] Serve file statis + MIME, HEAD, redirect folder, dan proteksi
       file/folder tersembunyi, traversal, serta symlink keluar proyek
+- [x] `Range` request (206/416, `Accept-Ranges`, streaming) untuk file
+      statis/media di Dev Server dan Preview server (v1.48.0)
 - [x] Fallback SPA (`index.html`) hanya untuk navigasi HTML tanpa ekstensi
 - [x] CORS + preflight `OPTIONS`, Basic auth, dan validasi konfigurasi yang
       bisa diterjemahkan
@@ -481,7 +493,11 @@ diselesaikan manual (v1.28).
 - [x] Upgrade template CRUD ke SQLite WASM (`sql.js`): baca/tulis langsung
       `database/catatan.db` tanpa addon native, aset di-gzip di source
       template (v1.47.0)
-- [ ] PHP/MySQL/SSH server (milestone berikutnya)
+- [x] Ekspor hasil query SQLite ke file CSV/JSON/SQL dan riwayat query per
+      database (v1.48.0)
+- [x] `Range` + `HEAD` + streaming file statis di Preview server dan
+      Dev Server, plus proteksi symlink Preview (v1.48.0)
+- [ ] PHP/MySQL/SSH server (ditunda; fokus maksimalkan fitur yang ada)
 
 ### v1.23 — Edit file remote langsung (selesai)
 - [x] Buka file teks SFTP di editor tanpa unduh manual; salinan cermin disimpan
@@ -712,6 +728,8 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       hanya-baca untuk view / tabel tanpa rowid & primary key
 - [x] Tab **Query** multi-perintah, batas 100/300/1000 baris, grid hasil yang
       bisa digeser, ringkasan waktu/baris, dan salin CSV
+- [x] Simpan hasil query ke file CSV/JSON/SQL (v1.48.0) dan riwayat query per
+      database (v1.48.0)
 - [x] Tab **Struktur** untuk SQL tabel, index, trigger, dan view
 - [x] Tambah/edit/hapus baris dengan dialog kolom (dukungan NULL, primary key,
       dan BLOB hanya-baca di editor baris)
@@ -725,7 +743,7 @@ tersedia, dan menormalkan path gaya SCP `git@host:~/repo`.
       dibuka di penampil halaman; pemulihan tab melewati file ekstrem
 - [x] Test murni baru untuk SQLite (split SQL, skema, query, CRUD, CSV, impor,
       pemindaian) dan heuristik file berat
-- [ ] Ekspor/impor CSV & SQL sebagai file, form buat tabel, endpoint REST lokal
+- [ ] Impor CSV/SQL ke tabel, form buat tabel, endpoint REST lokal
 
 ### v1.21.1 — Patch loader SQLite Android lama (selesai)
 - [x] Muat `libsqlite3.so` lewat `sqlite3_flutter_libs` sebelum SQLite Studio
@@ -793,11 +811,14 @@ Kalau nanti mau plugin berupa kode: pakai sandbox (QuickJS/WASM) dengan API
 terbatas. Jangan jalankan Dart/JS bebas dengan akses `dart:io` — risiko
 keamanan dan melanggar kebijakan Play kalau bisa mencuri data.
 
-### v2.2 — Terminal PTY penuh (belum diprioritaskan)
+### v2.2 — Terminal PTY penuh (proyek terpisah, ditunda)
 - Tahap 1 (v1.30) sudah menyediakan shell Android tanpa PTY; cukup untuk
-  perintah file, pipe, redirect, dan script.
+  perintah file, pipe, redirect, dan script, plus riwayat persisten,
+  pelengkapan Tab, dan tombol Hentikan.
 - PTY native + shell binary ala Termux dibutuhkan untuk `vim`/`htop`/job
-  control; ukuran APK naik dan kompleksitas NDK bertambah.
+  control; bukan sekadar polish: perlu native bridge (`forkpty` via NDK),
+  emulator layar penuh (cursor addressing/alternate screen), dan pengujian
+  perangkat. Ukuran APK naik dan kompleksitas NDK bertambah.
 - Kebijakan Play sensitif terhadap eksekusi kode; dokumentasikan jelas.
 - Prioritas berikutnya tetap fitur yang lebih aman dan sering diminta:
   polish editor, Git lanjutan, dan plugin deklaratif.
@@ -995,7 +1016,9 @@ memakainya.
     profil Dev Server Node.js dan menyertakan database contoh untuk SQLite
     Studio. v1.47.0 meng-upgrade template tersebut ke SQLite WASM (`sql.js`
     yang dibundel offline) sehingga CRUD benar-benar membaca/menulis
-    `database/catatan.db` tanpa addon native.
+    `database/catatan.db` tanpa addon native. v1.48.0 memaksimalkan fitur
+    yang ada: ekspor hasil query SQLite ke file CSV/JSON/SQL + riwayat query,
+    serta `Range`/`HEAD`/streaming file statis di Preview dan Dev Server.
 42. **v2.0 "Rilis publik"** — persiapan Play Store dan plugin tahap lanjut.
 43. **v3.0 "AI"** — BYO key dulu, langganan belakangan.
 
@@ -1012,7 +1035,7 @@ memakainya.
    (`NC_KEYSTORE_BASE64`, `NC_KEYSTORE_PASSWORD`, `NC_KEY_ALIAS`,
    `NC_KEY_PASSWORD`); workflow otomatis memakainya. Jangan pernah memakai
    `android_src/ncode-dev.p12` untuk Play Store.
-4. **Versioning** — `version: 1.47.0+74` di `pubspec.yaml`; naikkan `+build`
+4. **Versioning** — `version: 1.48.0+75` di `pubspec.yaml`; naikkan `+build`
    setiap upload.
 5. **Target SDK** — ikuti syarat Play (saat ini minimal target 34/35).
 6. **Ikon & screenshot** — ikon 512×512, feature graphic, minimal 4 screenshot
@@ -1058,8 +1081,8 @@ waktu.
 - Test `WorkspaceService` dengan folder sementara (butuh injeksi path).
 - Ganti `MediaQuery.sizeOf(context)` breakpoint dengan layout adaptif yang
   diuji di tablet.
-- Preview server: dukung `HEAD`, range request untuk video, dan header MIME
-  tambahan.
+- (Selesai di v1.48.0) Preview server mendukung `HEAD`, `Range` untuk video,
+  streaming file statis, dan header MIME tambahan.
 - Autocomplete: batasi pemindaian simbol dengan cache per-dokumen.
 - Find & replace: tampilkan highlight semua hasil (sekarang hanya seleksi
   hasil aktif).

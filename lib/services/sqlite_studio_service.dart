@@ -62,6 +62,20 @@ class SqliteStudioService {
     return _run(() => executeSqliteQuery(path, sql, maxRows: maxRows));
   }
 
+  static Future<String> exportQueryResult({
+    required String databasePath,
+    required SqliteQueryResult result,
+    required String format,
+  }) {
+    return _run(
+      () => writeSqliteQueryExportSync(
+        databasePath: databasePath,
+        result: result,
+        format: format,
+      ),
+    );
+  }
+
   static Future<int> insertRow(
     String path,
     String table,

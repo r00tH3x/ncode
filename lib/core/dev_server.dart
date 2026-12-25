@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'dev_server_config.dart';
+import 'http_range.dart';
 
 /// Error server dengan kunci teks yang diterjemahkan UI.
 class DevServerException implements Exception {
@@ -954,7 +955,7 @@ class DevServer {
       return _sendText(response, HttpStatus.notFound, '404 - Not found');
     }
 
-    return _sendFile(response, file, method);
+    return _sendFile(request, response, file, method);
   }
 
   Future<_Reply?> _trySpaFallback(
@@ -991,31 +992,56 @@ class DevServer {
     } catch (_) {
       return null;
     }
-    return _sendFile(response, index, method);
+    return _sendFile(request, response, index, method);
   }
 
   Future<_Reply> _sendFile(
+    HttpRequest request,
     HttpResponse response,
     File file,
     String method,
   ) async {
     final stat = await file.stat();
     final length = stat.size;
-    response.statusCode = HttpStatus.ok;
+    final range = parseHttpRange(
+      _firstHeader(request.headers, HttpHeaders.rangeHeader),
+      length,
+    );
     response.headers.contentType = _contentTypeFor(file.path);
     response.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
-    response.contentLength = length;
+    response.headers.set('accept-ranges', 'bytes');
+
+    if (range.isUnsatisfiable) {
+      response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+      response.headers.set('content-range', 'bytes */$length');
+      response.contentLength = 0;
+      await response.close();
+      return const _Reply(HttpStatus.requestedRangeNotSatisfiable, 0);
+    }
+
+    final start = range.isPartial ? range.start! : 0;
+    final end = range.isPartial ? range.end! : length - 1;
+    final bytesToSend = range.isPartial ? range.length : length;
+
+    response.statusCode =
+        range.isPartial ? HttpStatus.partialContent : HttpStatus.ok;
+    if (range.isPartial) {
+      response.headers.set('content-range', 'bytes $start-$end/$length');
+    }
+    response.contentLength = bytesToSend;
     if (method == 'HEAD') {
       await response.close();
-      return const _Reply(HttpStatus.ok, 0);
+      return _Reply(response.statusCode, 0);
     }
     var bytes = 0;
-    await for (final chunk in file.openRead()) {
-      response.add(chunk);
-      bytes += chunk.length;
+    if (bytesToSend > 0) {
+      await for (final chunk in file.openRead(start, end + 1)) {
+        response.add(chunk);
+        bytes += chunk.length;
+      }
     }
     await response.close();
-    return _Reply(HttpStatus.ok, bytes);
+    return _Reply(response.statusCode, bytes);
   }
 
   Future<_Reply> _sendText(
